@@ -5,7 +5,7 @@
 
 Download builds from [GitHub Releases](https://github.com/anisharyal09/aniCe/releases). See [installation and permissions](FIRST_INSTALL_GUIDE.md) for OS prompts, or [development setup](../CONTRIBUTING.md) to build from source.
 
-- **Mac:** Apple Silicon and macOS 14 or newer. Extract `aniCe-mac.zip`, move `aniCe.app` to Applications and open it. The current release pipeline uses a self-signed certificate, without Apple notarization; macOS may require explicit approval in System Settings → Privacy & Security. Do not disable Gatekeeper globally.
+- **Mac:** Apple Silicon and macOS 14.2 or newer. Extract `aniCe-mac.zip`, move `aniCe.app` to Applications and open it. The current release pipeline uses a self-signed certificate, without Apple notarization; macOS may require explicit approval in System Settings → Privacy & Security. Do not disable Gatekeeper globally.
 - **Android:** Android 10 or newer. Open `aniCe-android.apk` and approve installation from the app used to download it. Development builds use a different signer; Android cannot update them in place with a production APK. Preserve anything needed before deliberately removing a development installation, since uninstalling removes app data and trust.
 
 ## Pair your devices
@@ -45,7 +45,7 @@ Device-name edits sync to capable paired peers over existing secure connections;
 
 ## Permissions
 
-Grant feature permissions when you use the feature. Notification mirroring needs Android Notification Access; SMS needs the phone's SMS permissions; Mac input needs Event Posting access. DND sync needs configured Mac Shortcuts. Setup and platform limits are described in the [feature guides](../README.md#features).
+Grant feature permissions when you use the feature. Notification mirroring needs Android Notification Access; SMS needs the phone's SMS permissions; Mac input needs Event Posting access; Audio Sharing uses Mac System Audio Recording (Mac → Android) and single-use Android screen-capture consent for audio only (Phone Audio). DND sync needs configured Mac Shortcuts. On Mac, choose **Always Allow** when prompted for login Keychain access so aniCe can use its device identity signing key for pairing and encrypted sessions. Setup and platform limits are described in the [feature guides](../README.md#features).
 
 Automatic receiving is enabled for new pairings. Review each sender's file-transfer preference and save location if you want approval before receiving files.
 

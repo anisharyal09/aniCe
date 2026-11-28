@@ -13,7 +13,7 @@
 
 **aniCe** connects your Android phone and Mac directly over peer-to-peer connections.
 
-Drop files to your screen edge to share them, sync clipboards instantly, reply to phone notifications and SMS from your Mac, control your phone with your Mac keyboard and trackpad (`⌥⌘K`), and control Mac playback or view live system stats from your phone (Desk Deck).
+Drop files to your screen edge to share them, sync clipboards instantly, reply to phone notifications and SMS from your Mac, control your phone with your Mac keyboard and trackpad (`⌥⌘K`), switch audio output between devices, and control Mac playback or view live system stats from your phone (Desk Deck).
 
 <p align="center">
   <a href="https://github.com/anisharyal09/aniCe/releases/download/v0.9.0-beta.4/aniCe-android.apk">
@@ -31,7 +31,7 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 </p>
 
 <p align="center">
-  Latest published: <strong>v0.9.0-beta.4</strong> (Apple Silicon macOS 14+ · Android 10+) <br> <a href="docs/FIRST_INSTALL_GUIDE.md">First Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
+  Latest published: <strong>v0.9.0-beta.4</strong> (Apple Silicon macOS 14.2+ · Android 10+) <br> <a href="docs/FIRST_INSTALL_GUIDE.md">First Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
 </p>
 
 - **Local connections:** No accounts, relays or analytics. BLE/LAN feature data stays peer-to-peer; updates contact GitHub.
@@ -78,7 +78,7 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 - **Cryptographic security:** Mutual P-256 ECDSA authentication, OPAQUE PIN pairing, an EDHOC handshake with ChaCha20-Poly1305, and directional AES-256-GCM record encryption.
 - **[LAN continuity](docs/LAN_CONNECTIONS.md):** Authenticated BLE endpoint hints precede bounded mDNS fallback. Capable peers renew through fresh EDHOC on the existing TCP socket while retaining active feature channels and native work ownership.
   - New file actions can request enabled automatic LAN after transport Disconnect. Other features share the same eligibility policy without that exception; connection Pause remains authoritative.
-- **Platform key storage:** Cryptographic identities use Android Keystore and the macOS Login Keychain; current Mac builds do not claim Secure Enclave isolation.
+- **Platform key storage:** Cryptographic identities use Android Keystore and the macOS Login Keychain; current Mac builds do not claim Secure Enclave isolation. On Mac, macOS may prompt for Login Keychain access when opening aniCe or connecting—choose **Always Allow** for the verified app copy so it can sign pairing and encrypted sessions without repeated prompts (see [First Installation Guide](docs/FIRST_INSTALL_GUIDE.md#keychain-access)).
 - **Zero telemetry:** No analytics, no tracking, and no telemetry uploads.
 
 For full wire specifications, threat models, and architectural boundaries, see [Architecture](ARCHITECTURE.md), [Security Policy](SECURITY.md), and [Protocol Contracts](protocol/README.md).

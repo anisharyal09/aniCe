@@ -26,6 +26,7 @@ enum class GuideTopic(val category: GuideCategory) {
     ControlAndroidAndFloatingKey(GuideCategory.Control),
     MacDeskDeck(GuideCategory.Control),
     NowPlayingAndAudio(GuideCategory.Control),
+    AudioSharing(GuideCategory.Control),
     MessagesAndSms(GuideCategory.SyncAndAlerts),
     NotificationsAndCalls(GuideCategory.SyncAndAlerts),
     DndSync(GuideCategory.SyncAndAlerts),

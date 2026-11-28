@@ -68,6 +68,11 @@ struct MacPermissionSummary: View {
           }.buttonStyle(AniCeButtonStyle())
         }
       }
+      if showGranted {
+        permission("Login Keychain",
+          status: "System prompt",
+          purpose: "Stores this Mac’s identity signing key for pairing and encrypted sessions. macOS may prompt when opening aniCe or connecting—choose Always Allow; updates with a new signature can prompt again.")
+      }
     }
   }
   private func permission(_ title: String, status: String, purpose: String) -> some View {

@@ -330,7 +330,8 @@ struct MainWindowView: View {
       case .files: return .filesAndEdgeDrop
       case .clipboard: return .clipboardAndQuickSend
       case .findDevice: return .findDeviceAndPing
-      case .playback, .audioSharing: return .nowPlayingAndAudio
+      case .playback: return .nowPlayingAndAudio
+      case .audioSharing: return .audioSharing
       }
     }
     switch navigation.destination {

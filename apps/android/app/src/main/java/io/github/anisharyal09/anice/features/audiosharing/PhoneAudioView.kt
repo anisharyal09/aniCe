@@ -53,8 +53,11 @@ fun PhoneAudioView(controller: PhoneAudioController, forwardActive: Boolean) {
         if (granted) launchProjection()
         else { controller.capturePermissionDenied(consentID); consentID = null }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.phone_audio_title), style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.phone_audio_title), style = MaterialTheme.typography.titleSmall)
+            controller.peer?.deviceName?.let { ListeningNote(it) }
+        }
         Text(if (forwardActive && !controller.busy) stringResource(R.string.phone_audio_forward_busy)
             else controller.status, style = MaterialTheme.typography.bodyMedium)
         if (controller.active) {
@@ -73,10 +76,12 @@ fun PhoneAudioView(controller: PhoneAudioController, forwardActive: Boolean) {
                     R.string.phone_audio_waiting_consent else R.string.phone_audio_start))
             }
         }
-        if (!controller.busy) ListeningNote(stringResource(R.string.phone_audio_consent_note))
-        ListeningNote(stringResource(R.string.phone_audio_help))
-        if (controller.active && controller.droppedPackets > 0) {
-            ListeningNote(stringResource(R.string.phone_audio_dropped, controller.droppedPackets))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!controller.busy) ListeningNote(stringResource(R.string.phone_audio_consent_note))
+            ListeningNote(stringResource(R.string.phone_audio_help))
+            if (controller.active && controller.droppedPackets > 0) {
+                ListeningNote(stringResource(R.string.phone_audio_dropped, controller.droppedPackets))
+            }
         }
     }
 }

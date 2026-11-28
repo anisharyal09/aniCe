@@ -368,7 +368,8 @@ private fun currentGuideTopic(navigation: AppNavigation): GuideTopic? {
             AppFeature.DeskDeck -> GuideTopic.MacDeskDeck
             AppFeature.Files -> GuideTopic.FilesAndEdgeDrop
             AppFeature.Clipboard -> GuideTopic.ClipboardAndQuickSend
-            AppFeature.Playback, AppFeature.AudioSharing -> GuideTopic.NowPlayingAndAudio
+            AppFeature.Playback -> GuideTopic.NowPlayingAndAudio
+            AppFeature.AudioSharing -> GuideTopic.AudioSharing
             AppFeature.Sms -> GuideTopic.MessagesAndSms
             null -> null
         }

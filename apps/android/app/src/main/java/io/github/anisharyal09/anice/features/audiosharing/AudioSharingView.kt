@@ -39,14 +39,14 @@ internal fun AudioSharingView(
     LaunchedEffect(lan, needsLan, pauseStatus) {
         if (needsLan && pauseStatus == null) lan?.requestAutomaticConnection()
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         ListeningNote(stringResource(R.string.listening_overview))
         if (lan != null && needsLan) {
             ListeningLanSetupSection(lan, pauseStatus, connectLan, openDevices)
         } else {
             val directions = if (phoneAudio.busy) listOf(true, false) else listOf(false, true)
             directions.forEachIndexed { index, sendingPhone ->
-                if (index > 0) HorizontalDivider()
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 key(sendingPhone) {
                     if (sendingPhone) PhoneAudioView(phoneAudio, controller.busy)
                     else MacAudioReceivingView(controller, app)
@@ -110,8 +110,8 @@ private fun MacAudioReceivingView(controller: AudioSharingController, app: AniCe
     }
     val confirmedRoutes = remember(revision) { app.listeningConfirmedRoutes() }
     val hasHeadphones = outputs.any { AudioSharingRoutes.privateOutput(it, confirmedRoutes) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(R.string.listening_from_mac), style = MaterialTheme.typography.titleSmall)
             controller.peer?.deviceName?.let { ListeningNote(it) }
         }
@@ -121,15 +121,17 @@ private fun MacAudioReceivingView(controller: AudioSharingController, app: AniCe
         } else if (controller.busy) {
             AniCeActionButton(onClick = {}, enabled = false) { Text(stringResource(R.string.listening_stopping)) }
         }
-        AutomaticConnectionToggle(checked = controller.consentEnabled, onCheckedChange = controller::setConsent,
-            enabled = controller.canSetConsent, label = stringResource(R.string.listening_receive),
-            description = stringResource(R.string.listening_setup), compact = true)
-        AutomaticConnectionToggle(checked = controller.speakerFallbackEnabled,
-            enabled = controller.canSetConsent && (!controller.busy || (controller.active && controller.speakerFallbackEnabled)),
-            onCheckedChange = { enabled ->
-                if (enabled) speakerConfirmation = controller.peer else controller.setSpeakerFallback(false)
-            }, label = stringResource(R.string.listening_speaker_fallback),
-            description = stringResource(R.string.listening_speaker_help), compact = true)
+        Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            AutomaticConnectionToggle(checked = controller.consentEnabled, onCheckedChange = controller::setConsent,
+                enabled = controller.canSetConsent, label = stringResource(R.string.listening_receive),
+                description = stringResource(R.string.listening_setup), compact = true)
+            AutomaticConnectionToggle(checked = controller.speakerFallbackEnabled,
+                enabled = controller.canSetConsent && (!controller.busy || (controller.active && controller.speakerFallbackEnabled)),
+                onCheckedChange = { enabled ->
+                    if (enabled) speakerConfirmation = controller.peer else controller.setSpeakerFallback(false)
+                }, label = stringResource(R.string.listening_speaker_fallback),
+                description = stringResource(R.string.listening_speaker_help), compact = true)
+        }
         if (speakerConfirmation != null) AlertDialog(onDismissRequest = { speakerConfirmation = null },
             title = { Text(stringResource(R.string.listening_speaker_confirm_title)) },
             text = { Text(stringResource(R.string.listening_speaker_confirm_help)) },
@@ -141,33 +143,35 @@ private fun MacAudioReceivingView(controller: AudioSharingController, app: AniCe
             dismissButton = { TextButton(shape = MaterialTheme.shapes.small,
                 onClick = { speakerConfirmation = null }) { Text(stringResource(R.string.cancel)) } })
         if (!controller.busy) {
-            if (!hasHeadphones && !controller.speakerFallbackEnabled) {
-                ListeningNote(stringResource(R.string.listening_headphone_hint))
-            }
-            for (route in outputs.filter {
-                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-                    it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY
-            }) {
-                val key = route.confirmationKey
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(route.label, style = MaterialTheme.typography.bodyMedium)
-                    when {
-                        key == null -> ListeningNote(stringResource(R.string.listening_cannot_confirm))
-                        key in confirmedRoutes -> ListeningNote(stringResource(R.string.listening_confirmed))
-                        else -> AniCeActionButton(onClick = {
-                            val storage = context.getSharedPreferences("private_listening_routes", android.content.Context.MODE_PRIVATE)
-                            confirmationError = !storage.edit().putStringSet("headphones",
-                                app.listeningConfirmedRoutes() + key).commit()
-                            if (!confirmationError) revision++
-                        }) {
-                            Text(stringResource(R.string.listening_confirm_route))
+            Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!hasHeadphones && !controller.speakerFallbackEnabled) {
+                    ListeningNote(stringResource(R.string.listening_headphone_hint))
+                }
+                for (route in outputs.filter {
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                        it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY
+                }) {
+                    val key = route.confirmationKey
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(route.label, style = MaterialTheme.typography.bodyMedium)
+                        when {
+                            key == null -> ListeningNote(stringResource(R.string.listening_cannot_confirm))
+                            key in confirmedRoutes -> ListeningNote(stringResource(R.string.listening_confirmed))
+                            else -> AniCeActionButton(onClick = {
+                                val storage = context.getSharedPreferences("private_listening_routes", android.content.Context.MODE_PRIVATE)
+                                confirmationError = !storage.edit().putStringSet("headphones",
+                                    app.listeningConfirmedRoutes() + key).commit()
+                                if (!confirmationError) revision++
+                            }) {
+                                Text(stringResource(R.string.listening_confirm_route))
+                            }
                         }
                     }
                 }
-            }
-            if (confirmationError) ListeningNote(stringResource(R.string.listening_confirmation_failed))
-            AniCeActionButton(onClick = { revision++ }) {
-                Text(stringResource(R.string.listening_refresh_outputs))
+                if (confirmationError) ListeningNote(stringResource(R.string.listening_confirmation_failed))
+                AniCeActionButton(onClick = { revision++ }) {
+                    Text(stringResource(R.string.listening_refresh_outputs))
+                }
             }
         }
         val optionsState = stringResource(if (moreOptions) R.string.listening_options_expanded else R.string.listening_options_collapsed)

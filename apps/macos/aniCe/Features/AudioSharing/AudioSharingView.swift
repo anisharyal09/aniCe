@@ -22,17 +22,17 @@ struct AudioSharingView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 20) {
       note(text("listening_overview"))
       if let lan, needsLAN {
         lanConnectionSection(lan)
       } else if phoneAudio.busy {
         phoneAudioSection
-        Divider()
+        Divider().overlay(AniCePalette.separator(colorScheme))
         macAudioSection
       } else {
         macAudioSection
-        Divider()
+        Divider().overlay(AniCePalette.separator(colorScheme))
         phoneAudioSection
       }
     }
@@ -80,9 +80,11 @@ struct AudioSharingView: View {
   }
 
   private var macAudioSection: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(text("listening_send_mac_audio")).font(.system(size: 14 * fontScale, weight: .medium))
-      if let peer = model.peer { note(peer.deviceName) }
+    VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(text("listening_send_mac_audio")).font(.system(size: 14 * fontScale, weight: .semibold))
+        if let peer = model.peer { note(peer.deviceName) }
+      }
       Text(model.reverseBusy ? text("listening_reverse_busy") : model.status)
         .fixedSize(horizontal: false, vertical: true)
       ListeningActionGroup {
@@ -113,21 +115,27 @@ struct AudioSharingView: View {
           }
         }
       }
-      if !model.busy && !model.receivingEnabled && !model.reverseBusy {
-        note(text("listening_phone_setup"))
+      VStack(alignment: .leading, spacing: 6) {
+        if !model.busy && !model.receivingEnabled && !model.reverseBusy {
+          note(text("listening_phone_setup"))
+        }
+        Toggle(text("listening_also_mac"), isOn: Binding(
+          get: { model.alsoPlayThroughMacSpeakers },
+          set: { model.setAlsoPlayThroughMacSpeakers($0) }))
+          .toggleStyle(.checkbox).aniCeControlFeedback()
+          .fixedSize(horizontal: false, vertical: true)
+        if !model.alsoPlayThroughMacSpeakers { note(text("listening_restore_warning")) }
       }
-      Toggle(text("listening_also_mac"), isOn: Binding(
-        get: { model.alsoPlayThroughMacSpeakers },
-        set: { model.setAlsoPlayThroughMacSpeakers($0) }))
-        .toggleStyle(.checkbox).aniCeControlFeedback()
-        .fixedSize(horizontal: false, vertical: true)
-      if !model.alsoPlayThroughMacSpeakers { note(text("listening_restore_warning")) }
+      .padding(.top, 2)
     }
   }
 
   private var phoneAudioSection: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(text("phone_audio_title")).font(.system(size: 14 * fontScale, weight: .medium))
+    VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(text("phone_audio_title")).font(.system(size: 14 * fontScale, weight: .semibold))
+        if let peer = phoneAudio.peer { note(peer.deviceName) }
+      }
       Text(model.busy && !phoneAudio.busy ? text("phone_audio_forward_busy") : phoneAudio.status)
         .fixedSize(horizontal: false, vertical: true)
       if phoneAudio.active {
@@ -138,13 +146,16 @@ struct AudioSharingView: View {
         Button(text("listening_stopping")) {}.disabled(true)
           .buttonStyle(AniCeButtonStyle(compact: true))
       }
-      Toggle(text("phone_audio_allow"), isOn: Binding(
-        get: { phoneAudio.receivingEnabled },
-        set: { phoneAudio.setReceiving($0) }))
-        .toggleStyle(.checkbox).disabled(!phoneAudio.canToggle || (model.busy && !phoneAudio.receivingEnabled))
-        .aniCeControlFeedback()
-        .fixedSize(horizontal: false, vertical: true)
-      if !phoneAudio.busy { note(text("phone_audio_help")) }
+      VStack(alignment: .leading, spacing: 6) {
+        Toggle(text("phone_audio_allow"), isOn: Binding(
+          get: { phoneAudio.receivingEnabled },
+          set: { phoneAudio.setReceiving($0) }))
+          .toggleStyle(.checkbox).disabled(!phoneAudio.canToggle || (model.busy && !phoneAudio.receivingEnabled))
+          .aniCeControlFeedback()
+          .fixedSize(horizontal: false, vertical: true)
+        if !phoneAudio.busy { note(text("phone_audio_help")) }
+      }
+      .padding(.top, 2)
       if phoneAudio.active && phoneAudio.acceptedPackets > 0 {
         DisclosureGroup(text("listening_details")) {
           VStack(alignment: .leading, spacing: 4) {

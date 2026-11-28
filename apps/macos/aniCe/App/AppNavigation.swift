@@ -39,6 +39,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
   case controlAndroidAndFloatingKey
   case macDeskDeck
   case nowPlayingAndAudio
+  case audioSharing
   case messagesAndSms
   case notificationsAndCalls
   case dndSync
@@ -51,7 +52,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
     switch self {
     case .pairingAndConnection, .permissions: .connect
     case .openLinkInMac, .filesAndEdgeDrop, .clipboardAndQuickSend, .pasteTrayAndPins: .shareAndFiles
-    case .controlMac, .controlAndroidAndFloatingKey, .macDeskDeck, .nowPlayingAndAudio: .control
+    case .controlMac, .controlAndroidAndFloatingKey, .macDeskDeck, .nowPlayingAndAudio, .audioSharing: .control
     case .messagesAndSms, .notificationsAndCalls, .dndSync, .findDeviceAndPing, .companionAndShortcuts: .syncAndAlerts
     }
   }

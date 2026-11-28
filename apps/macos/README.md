@@ -17,7 +17,7 @@ Latest release: **0.9.0-beta.4 · build 90024**. See [installation and updates](
 - **Send files** accepts local file drops and the native picker. Edge Drop is on by default at the right edge and can be moved or turned off. Choose a local save folder and configure automatic receiving per trusted sender. [File transfer](../../docs/features/FILE_TRANSFER.md) documents approval, recovery and unsupported inputs.
 - **Now Playing → Playback setup** configures supported playback controls for Android. Showing playback in Mac Overview/companion is separately optional and off by default. This controls local Mac players; it does not receive an audio stream from the phone.
 - **[Audio Sharing](../../docs/features/AUDIO_SHARING.md)** (Experimental) sends Mac system audio to Android or plays eligible phone audio on the Mac over the local network.
-- **Settings → Desk Deck** approves apps separately for each trusted phone. **Settings → Do Not Disturb** selects the phone-sync On/Off Shortcuts and the separate Desk Deck toggle. **Settings → Permissions** contains the input-access setup needed for Control Mac and supported lock requests.
+- **Settings → Desk Deck** approves apps separately for each trusted phone. **Settings → Do Not Disturb** selects the phone-sync On/Off Shortcuts and the separate Desk Deck toggle. **Settings → Permissions** contains the input-access setup needed for Control Mac and supported lock requests, plus notes on Notifications, automatic pasteboard reading, and Login Keychain prompts.
 
 Notification mirroring presents selected Android alerts as native Mac notifications, including supported inline replies, source-app actions and synchronized dismissal. Incoming-call alerts can offer Answer/Decline and optional caller identity after phone permission setup; call audio stays on Android. Source icons use LAN, and Android/source-app restrictions still apply. See [notification setup and limits](../../docs/features/NOTIFICATION_MIRRORING.md).
 
@@ -30,6 +30,7 @@ aniCe/
   Assets.xcassets/             aniCe development app icon, based on Android launcher artwork
   App/                         Assembly, navigation, window and companion
   Features/                    Identity, discovery, pairing and session presentation
+    AudioSharing/              Mac/phone LAN audio capture, playback, packetizer and views
     DeskDeck/                  Session model, wire codec, native system access, Shortcuts and device power
     Clipboard/                 Clipboard model, pasteboard observation, manual/auto text sync
     FindDevice/                Peer ring request actions, sound player and notification setup

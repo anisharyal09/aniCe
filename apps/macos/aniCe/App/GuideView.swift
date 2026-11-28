@@ -27,7 +27,7 @@ private struct GuideTopicEntry: Identifiable {
         title: "Permissions & access",
         summary: "Capabilities stay inactive until their matching Mac or phone permission is granted.",
         symbol: "checkmark.shield",
-        body: "Open Settings → Permissions in aniCe on the device that needs access. On Mac, Event Posting is used by Control Mac and Lock Mac. Notifications and automatic pasteboard reading are separate.\n\nOn the phone, Permissions covers SMS, SIM selection, Find Phone notifications, Notification Access, SIM-call controls, optional caller ID and Do Not Disturb. Bluetooth and camera access are requested during setup when needed. Return to aniCe after changing access so the status can refresh."
+        body: "Open Settings → Permissions in aniCe on the device that needs access. On Mac, Event Posting is used by Control Mac and Lock Mac. System Audio Recording is used by Audio Sharing. Notifications and automatic pasteboard reading are separate.\n\nMac builds store this Mac’s device identity signing key in the login Keychain to sign pairing and authenticate encrypted sessions. macOS may prompt for Keychain access when opening aniCe or connecting—choose Always Allow for the verified app copy so it doesn’t prompt repeatedly; updates with a different signature can prompt again, and denying blocks encrypted connections.\n\nOn the phone, Permissions covers SMS, SIM selection, Find Phone notifications, Notification Access, SIM-call controls, optional caller ID and Do Not Disturb. Bluetooth, camera and Phone Audio screen-capture consent (audio only, no video) are requested when needed. Return to aniCe after changing access so the status can refresh."
       ),
       GuideTopicEntry(
         topic: .openLinkInMac,
@@ -84,6 +84,13 @@ private struct GuideTopicEntry: Identifiable {
         summary: "Track details, artwork, player selection and supported playback and volume controls.",
         symbol: "music.note",
         body: "Open Features → Now Playing to control Mac playback. Home and the Mac menu bar also offer playback controls when available. Check Mac Playback setup if your player needs access. Artwork needs a local-network connection; audio stays on the Mac.\n\nOutput volume changes the Mac’s audio output; player volume changes only the selected player. Phone volume buttons can adjust supported Mac output while the playback panel is active. Phone notification and lock-screen controls need Android background connection setup."
+      ),
+      GuideTopicEntry(
+        topic: .audioSharing,
+        title: "Audio Sharing (Experimental)",
+        summary: "Stream Mac system audio to your phone or share eligible phone media to your Mac over LAN.",
+        symbol: "headphones",
+        body: "Audio Sharing requires a local-network connection (automatic over Bluetooth when enabled on both devices, or manual Allow on Mac and Connect on Android). Only one direction can run at a time.\n\nMac → Phone: On Android, allow Mac audio and connect headphones (confirm Bluetooth or USB routes if prompted) or enable phone speaker fallback (not private). On Mac, choose Prepare system audio… (granting System Audio Recording if prompted), then Start listening. Also play through Mac speakers is off by default; Android Playback options offer Balanced or Lower delay buffering.\n\nPhone → Mac (Phone Audio): On Mac, enable Allow audio from this phone (off by default). On Android, tap Share phone audio and approve the single-use screen-capture prompt. Only eligible app audio is sent—calls, the microphone and opted-out apps are excluded, and phone playback stays unmuted."
       ),
       GuideTopicEntry(
         topic: .messagesAndSms,

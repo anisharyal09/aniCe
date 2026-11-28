@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Installation and permissions
 
-Install aniCe on an Android 10+ phone and an Apple Silicon Mac running macOS 14+. Download `aniCe-android.apk` and `aniCe-mac.zip` from the [official releases](https://github.com/anisharyal09/aniCe/releases).
+Install aniCe on an Android 10+ phone and an Apple Silicon Mac running macOS 14.2+. Download `aniCe-android.apk` and `aniCe-mac.zip` from the [official releases](https://github.com/anisharyal09/aniCe/releases).
 
 BLE/LAN feature data stays on the local peer connection and uses authenticated encrypted sessions. Mac-to-Android HID uses system Bluetooth instead. Update checks and downloads contact GitHub; aniCe has no account, relay or telemetry service.
 
@@ -62,6 +62,7 @@ Approved transfers use their own connected-device foreground service. See [Bluet
 | Phone state / answer calls | Detects live SIM calls and permits Answer/Decline; audio stays on the phone. |
 | Call log / contacts | Optional incoming-number and contact-name lookup. The displayed number/name can be shared with the paired Mac; aniCe keeps no call history. |
 | Do Not Disturb access | Observes phone DND for the selected Mac Shortcuts. |
+| Record audio / Screen capture | Single-use consent for [Audio Sharing](features/AUDIO_SHARING.md) (Phone Audio). Captures eligible app audio only; no screen pixels or video are sent. |
 | Install packages | Hands verified in-app update downloads to Android's installer. |
 
 Permissions are requested through the relevant feature. Denying an optional permission leaves unrelated features available.
@@ -88,13 +89,17 @@ On macOS 14, Control-click → **Open** is another first-launch path. Do not dis
 
 ### Keychain access
 
-Current Mac builds store identity signing keys in the login Keychain. If aniCe requests access, confirm the exact app copy and download source before approving. **Always Allow** remembers access for that code identity; a changed signature can prompt again. Denial leaves the committed identity intact.
+Current Mac builds store this Mac's P-256 device identity signing key in the login Keychain rather than hardware/data-protection Keychain storage. aniCe needs access to that key to sign pairing receipts and authenticate encrypted BLE/LAN sessions. If macOS prompts for Keychain access, confirm the exact app copy and download source before approving:
+
+- **Always Allow** remembers access for that signed app copy so aniCe does not prompt on every launch or connection; an update with a changed signature can prompt again.
+- **Allow** grants access for the current session only.
+- **Deny** leaves the saved identity intact, but pairing and encrypted connections cannot authenticate until access is allowed.
 
 ### Input and system controls
 
 Configure **Settings → Permissions** in aniCe for phone-to-Mac input and supported Mac lock controls. Enable the exact app copy in macOS **Accessibility**; newer systems may label the pane **Device Control and Data Access**. aniCe does not require Input Monitoring.
 
-Playback scripting controls can require separate Automation permission from an explicit Mac action. Mac notification visibility follows notification and Focus settings.
+[Audio Sharing](features/AUDIO_SHARING.md) (Mac → Android) requests **System Audio Recording** access when you choose **Prepare system audio…**. Playback scripting controls can require separate Automation permission from an explicit Mac action. Mac notification visibility follows notification and Focus settings.
 
 ## Pair the devices
 
