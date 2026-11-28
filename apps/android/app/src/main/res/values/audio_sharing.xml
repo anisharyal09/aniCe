@@ -3,11 +3,11 @@
 <!-- Supplies Audio Sharing setup, notification and stream-action labels. -->
 <resources>
     <string name="listening_speaker_fallback">Use phone speaker when headphones are unavailable</string>
-    <string name="listening_speaker_help">Plays aloud if headphones are missing or disconnect.</string>
+    <string name="listening_speaker_help">Plays aloud when no headphones are connected.</string>
     <string name="listening_speaker_confirm_title">Allow phone speaker playback?</string>
     <string name="listening_speaker_confirm_help">Audio from this Mac can play aloud if headphones are missing or disconnect. This is not private. Turning this off during listening stops playback.</string>
     <string name="listening_speaker_allow">Allow speaker fallback</string>
-    <string name="listening_speaker_active">Playing on phone speaker — not private</string>
+    <string name="listening_speaker_active">Playing on phone speaker · from %1$s</string>
     <string name="listening_title">Audio Sharing</string>
     <string name="listening_experimental">Experimental</string>
     <string name="listening_overview">Play Mac audio on your phone, or send eligible phone audio to your Mac.</string>
@@ -16,7 +16,7 @@
     <string name="listening_stop">Stop listening</string>
     <string name="listening_notification_peer">Audio from %1$s</string>
     <string name="listening_receive">Allow audio from this Mac</string>
-    <string name="listening_setup">Start listening on your Mac after choosing an output below.</string>
+    <string name="listening_setup">Allow this Mac to stream audio here.</string>
     <string name="listening_confirm_route">These are my headphones</string>
     <string name="listening_confirmed">Headphones confirmed</string>
     <string name="listening_cannot_confirm">Android can’t identify this output. Reconnect it or try wired headphones.</string>
@@ -46,13 +46,16 @@
     <string name="listening_buffer_diagnostics">App buffer %1$d ms · target %2$d ms · AudioTrack %3$d ms (included)\nSkipped packets %4$d · native underruns %5$d</string>
     <string name="listening_bluetooth_delay">Bluetooth adds output delay beyond this app buffer. Wired or USB headphones usually reduce it.</string>
     <string name="listening_native_diagnostics">Native write limit %1$d ms · effective buffer %2$d ms (not measured output delay)</string>
-    <string name="listening_headphone_hint">Connect headphones or allow the phone speaker. Wired headsets need no confirmation.</string>
+    <string name="listening_headphone_hint">Connect headphones or allow speaker fallback.</string>
     <string name="listening_recovery_diagnostics">Gap recoveries %1$d · rebufferings %2$d · largest arrival gap %3$d ms</string>
     <string name="phone_audio_title">Send phone audio to Mac</string>
     <string name="phone_audio_start">Share phone audio</string>
     <string name="phone_audio_stop">Stop phone audio</string>
     <string name="phone_audio_forward_busy">Stop listening to Mac audio before sharing phone audio.</string>
     <string name="phone_audio_help">Adjust media volume on your phone and output volume on your Mac.</string>
+    <string name="phone_audio_short_note">Eligible app audio only; calls and mic stay on your phone.</string>
+    <string name="phone_audio_show_details">Show phone audio details</string>
+    <string name="phone_audio_hide_details">Hide phone audio details</string>
     <string name="phone_audio_consent_note">Android asks for screen-capture permission each time. Only eligible app audio is shared; calls and the microphone stay on your phone.</string>
     <string name="phone_audio_waiting_consent">Waiting for consent…</string>
     <string name="phone_audio_preparing">Preparing phone audio…</string>

@@ -322,6 +322,25 @@ fun SettingsScreen(
                                 showGranted = showGrantedPermissions, onPermissionsChanged = ::refreshPermissions)
                             io.github.anisharyal09.anice.features.dndsync.DndSyncSettings(
                                 app.dndSync, permissionsOnly = true, showGranted = showGrantedPermissions)
+                            if (showGrantedPermissions) {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("Audio Sharing (screen capture)", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                        Text("On demand", style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text("Single-use consent to share eligible app audio to Mac. No video or screen pixels are sent; calls and mic stay on your phone.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
                     }
                     SettingsCategoryHeading(SettingsCategory.Features)
@@ -466,6 +485,23 @@ internal fun AboutScreen(context: Context) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             AboutDetailRow("Source code", "GitHub", "https://github.com/anisharyal09/aniCe", uriHandler::openUri)
             AboutDetailRow("License", "GPL-3.0-or-later", "https://github.com/anisharyal09/aniCe/blob/main/LICENSE", uriHandler::openUri)
+            AboutDetailRow(
+                "Share aniCe",
+                "Send link",
+                "https://github.com/anisharyal09/aniCe",
+                { url ->
+                    val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, "aniCe — Android + Mac continuity")
+                        putExtra(android.content.Intent.EXTRA_TEXT, "Check out aniCe — seamless, private continuity between Android and Mac: $url")
+                    }
+                    try {
+                        context.startActivity(android.content.Intent.createChooser(shareIntent, "Share aniCe"))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        Toast.makeText(context, url, Toast.LENGTH_LONG).show()
+                    }
+                },
+            )
             AboutFeedbackRow(
                 onReport = { uriHandler.openUri(reportUrl) },
                 onEmail = {

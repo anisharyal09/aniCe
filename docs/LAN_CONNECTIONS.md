@@ -57,7 +57,8 @@ Mac window and menu-bar companion share the LAN owner. Closing the window retain
 
 ## Network and security limits
 
-- Both devices need reachable local routes. Router client isolation, firewall rules and denied local-network access can prevent connection.
+- Both devices need reachable local routes. Router client isolation (AP / guest isolation), firewall rules and denied local-network access can prevent connection.
+- For the fastest file transfers and steadier Audio Sharing, keep both devices on **5 GHz Wi-Fi** (or Ethernet for the Mac). If your phone only supports 2.4 GHz, keep the Mac on 5 GHz or Ethernet on the same router so both devices do not share 2.4 GHz airtime.
 - Android targets SDK 36 and does not declare `ACCESS_LOCAL_NETWORK`; the Mac app declares Bonjour access and a local-network purpose. OS network policy still governs reachability.
 - DNS-SD advertisements and numeric endpoints are locators, not credentials. Every initial or renewed session authenticates the full pinned identity.
 - Android binds TCP to the selected Wi-Fi network. IPv6 discovery retains its interface scope; direct BLE hints use IPv4.

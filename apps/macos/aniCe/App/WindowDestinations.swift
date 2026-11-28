@@ -8,6 +8,7 @@ struct MacPermissionSummary: View {
   let clipboard: MacClipboardModel
   let notifications: UNAuthorizationStatus?
   let showGranted: Bool
+  var audioCapturePrepared: Bool = false
   var onPermissionsChanged: () -> Void = {}
   @State private var requestingNotifications = false
   @State private var notificationError: String?
@@ -69,6 +70,9 @@ struct MacPermissionSummary: View {
         }
       }
       if showGranted {
+        permission("System audio recording",
+          status: audioCapturePrepared ? "Allowed" : "On demand",
+          purpose: "Captures Mac system audio for Audio Sharing (Mac → Phone). Requested when you prepare audio in Audio Sharing.")
         permission("Login Keychain",
           status: "System prompt",
           purpose: "Stores this Mac’s identity signing key for pairing and encrypted sessions. macOS may prompt when opening aniCe or connecting—choose Always Allow; updates with a new signature can prompt again.")
@@ -92,6 +96,63 @@ struct MacPermissionSummary: View {
   }
   private func openSettings(_ address: String) {
     if let url = URL(string: address) { NSWorkspace.shared.open(url) }
+  }
+}
+
+struct AboutShareLinks: View {
+  var fontScale: Double = 1.0
+  @State private var copiedLabel: String?
+  @Environment(\.colorScheme) private var colorScheme
+  private static let repoURL = URL(string: "https://github.com/anisharyal09/aniCe")!
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) {
+        Text("Share aniCe").font(.system(size: 13 * fontScale)).fixedSize()
+        Spacer(minLength: 12)
+        actions
+      }
+      VStack(alignment: .leading, spacing: 0) {
+        Text("Share aniCe").font(.system(size: 13 * fontScale)).fixedSize()
+        actions.frame(maxWidth: .infinity, alignment: .trailing)
+      }
+    }
+    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+    .overlay(alignment: .bottom) { AniCePalette.separator(colorScheme).frame(height: 0.5) }
+    .task(id: copiedLabel) {
+      guard copiedLabel != nil else { return }
+      try? await Task.sleep(for: .seconds(2))
+      if !Task.isCancelled { copiedLabel = nil }
+    }
+  }
+
+  private var actions: some View {
+    HStack(spacing: 8) {
+      Button {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(Self.repoURL.absoluteString, forType: .string)
+        copiedLabel = "link"
+      } label: {
+        Label(copiedLabel == "link" ? "Copied link" : "Copy link", systemImage: "link")
+          .font(.system(size: 12 * fontScale)).fixedSize()
+          .padding(.horizontal, 4).frame(minHeight: 36).contentShape(Rectangle())
+      }
+      .buttonStyle(AniCeHoverButtonStyle())
+      .accessibilityLabel("Copy aniCe GitHub link")
+
+      Button {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("brew install anisharyal09/tap/anice", forType: .string)
+        copiedLabel = "brew"
+      } label: {
+        Label(copiedLabel == "brew" ? "Copied brew" : "Copy brew", systemImage: "terminal")
+          .font(.system(size: 12 * fontScale)).fixedSize()
+          .padding(.horizontal, 4).frame(minHeight: 36).contentShape(Rectangle())
+      }
+      .buttonStyle(AniCeHoverButtonStyle())
+      .accessibilityLabel("Copy Homebrew install command")
+    }
+    .foregroundStyle(AniCePalette.secondaryText(colorScheme)).fixedSize()
   }
 }
 
@@ -246,6 +307,32 @@ extension MainWindowView {
 
   @ViewBuilder private func homeActivities(isResult: Bool, availableWidth: CGFloat) -> some View {
     VStack(alignment: .leading, spacing: 20) {
+      if audioSharing.active || phoneAudio.active {
+        let reverse = phoneAudio.active
+        HStack(spacing: 12) {
+          Button { navigation.openFeature(.audioSharing) } label: {
+            HStack(spacing: 10) {
+              Image(systemName: AppFeature.audioSharing.symbol)
+                .font(.system(size: 16 * fontScale))
+                .foregroundStyle(AniCePalette.accent(colorScheme))
+              VStack(alignment: .leading, spacing: 2) {
+                Text(reverse ? "Audio Sharing · Phone → Mac" : "Audio Sharing · Mac → Phone")
+                  .font(.system(size: 14 * fontScale, weight: .medium))
+                  .foregroundStyle(AniCePalette.primaryText(colorScheme))
+                Text(reverse ? phoneAudio.status : audioSharing.status)
+                  .font(.callout)
+                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(AniCeHoverButtonStyle())
+          Button("Stop") {
+            if reverse { phoneAudio.stop() } else { audioSharing.stop() }
+          }.buttonStyle(AniCeButtonStyle(compact: true))
+        }
+      }
       if availableWidth >= 720 {
         let showPlayback = playback.showOnMac && playback.compactVisible
         let showFileTransfer = pairing.hasTrustedAndroid && transfer.pendingOffer == nil && !isResult
@@ -408,6 +495,7 @@ extension MainWindowView {
           .overlay(alignment: .bottom) { AniCePalette.separator(colorScheme).frame(height: 0.5) }
           aboutLink("Source code", detail: "GitHub", destination: "https://github.com/anisharyal09/aniCe")
           aboutLink("License", detail: "GPL-3.0-or-later", destination: "https://github.com/anisharyal09/aniCe/blob/main/LICENSE")
+          AboutShareLinks(fontScale: fontScale)
           AboutFeedbackLinks(reportURL: IssueReport.currentURL, fontScale: fontScale)
           ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
@@ -642,6 +730,7 @@ extension MainWindowView {
                         notificationPermissionStatus.map({ !MacPermissionSummary.notificationsAllowed($0) }) == true {
                         MacPermissionSummary(clipboard: clipboard, notifications: notificationPermissionStatus,
                           showGranted: settingsCategory == .permissions,
+                          audioCapturePrepared: audioSharing.capturePrepared,
                           onPermissionsChanged: { Task { await refreshPermissionStatus() } })
                       }
                     }.padding(.vertical, 14)

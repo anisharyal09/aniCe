@@ -316,7 +316,7 @@ import Observation
         current.packetMaintenance = total
         state = channel?.maintenance?.active == true ? 4 : 2
         status = state == 4 ? "Renewing secure LAN…"
-          : "Receiving phone audio on your Mac."
+          : "Playing phone audio on your Mac."
         preparation = nil
         reply(id, 0)
       } catch {
@@ -400,7 +400,7 @@ import Observation
     if !active { waitingForCapacity = false }
     state = active ? 4 : (current.ready ? 2 : 1)
     status = active ? "Renewing secure LAN…" : (current.ready
-      ? "Receiving phone audio on your Mac."
+      ? "Playing phone audio on your Mac."
       : "Preparing phone audio on your Mac…")
     guard current.ready else { return }
     current.refreshingOutput = true

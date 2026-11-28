@@ -332,7 +332,7 @@ struct AniCeApp: App {
     }
     delegate.installCompanion(
       CompanionView(identity: identity, discovery: discovery, pairing: pairing,
-        session: session, lan: lan, audioSharing: audioSharing, connectionPause: connectionPause, playback: playback, transfer: transfer, clipboard: clipboard,
+        session: session, lan: lan, audioSharing: audioSharing, phoneAudio: phoneAudio, connectionPause: connectionPause, playback: playback, transfer: transfer, clipboard: clipboard,
         keyboardTrackpad: keyboardTrackpad, floatingKeyboard: floatingKeyboard, phonePower: phonePower, navigation: navigation,
         openMainWindow: { delegate.openMainFromCompanion() }),
       navigation: navigation, floatingKeyboard: floatingKeyboard)

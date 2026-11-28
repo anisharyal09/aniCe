@@ -11,7 +11,8 @@ Shared product changes, repository structure, documentation and development conv
 ### Added
 
 - Add [**Experimental** Audio Sharing](docs/features/AUDIO_SHARING.md) between
-  trusted Macs and Android phones over encrypted LAN, one direction at a time.
+  trusted Macs and Android phones over encrypted LAN, one direction at a time,
+  with live Home and Mac menu-bar companion status and Stop controls for both directions.
 - Add inline automatic and manual LAN setup, clear Start/Stop controls, and a
   sharing notification with a Stop action.
 - Play Mac audio through Android headphones or the phone speaker, with local

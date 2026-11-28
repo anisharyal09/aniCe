@@ -126,6 +126,39 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                         }
                     },
                     activities = {
+                        if (session.audioSharing.active || session.phoneAudio.active) {
+                            val reverse = session.phoneAudio.active
+                            val statusText = if (reverse) session.phoneAudio.status else session.audioSharing.status
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    Modifier.weight(1f).heightIn(min = 48.dp)
+                                        .clickable { navigation.openFeature(AppFeature.AudioSharing) },
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_headphones), contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            if (reverse) "Audio Sharing · Phone → Mac" else "Audio Sharing · Mac → Phone",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Text(statusText, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                io.github.anisharyal09.anice.ui.AniCeActionButton(onClick = {
+                                    if (reverse) session.phoneAudio.stop() else session.audioSharing.stop()
+                                }) {
+                                    Text("Stop")
+                                }
+                            }
+                        }
                         if (session.media.compactVisible || navigation.mediaDetails) {
                             io.github.anisharyal09.anice.features.nowplaying.MediaView(session.media, compact = true,
                                 showPlayerSelector = false, compactVolume = true, overview = true,

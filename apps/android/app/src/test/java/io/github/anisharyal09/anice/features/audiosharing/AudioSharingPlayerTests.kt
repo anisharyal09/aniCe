@@ -234,9 +234,10 @@ class AudioSharingPlayerTests {
         val pumping = launch { player.pump { health = it } }
         try {
             withTimeout(3000) { while (track.nonzeroFrames == 0 || health == null) delay(5) }
-            assertEquals(11724, health!!.targetFrames)
-            assertEquals(11724, health!!.nativeWriteLimitFrames)
-            assertTrue(health!!.queuedFrames <= 38400)
+            val snapshot = checkNotNull(health)
+            assertEquals(11724, snapshot.targetFrames)
+            assertEquals(11724, snapshot.nativeWriteLimitFrames)
+            assertTrue(snapshot.queuedFrames <= 38400)
         } finally { player.close(); pumping.cancelAndJoin() }
     }
 
@@ -286,8 +287,9 @@ class AudioSharingPlayerTests {
         val pumping = launch { player.pump { health = it } }
         try {
             withTimeout(3000) { while (track.nonzeroFrames == 0 || health == null) delay(5) }
-            assertTrue(health!!.droppedPackets > 0)
-            assertTrue(health!!.queuedFrames <= health!!.targetFrames + 960)
+            val snapshot = checkNotNull(health)
+            assertTrue(snapshot.droppedPackets > 0)
+            assertTrue(snapshot.queuedFrames <= snapshot.targetFrames + 960)
             assertTrue(track.maximumAudiblePending <= 1920)
         } finally { player.close(); pumping.cancelAndJoin() }
     }

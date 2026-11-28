@@ -83,6 +83,12 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 
 For full wire specifications, threat models, and architectural boundaries, see [Architecture](ARCHITECTURE.md), [Security Policy](SECURITY.md), and [Protocol Contracts](protocol/README.md).
 
+## FAQ
+
+- **Do I need an account or cloud service?** No. Pairing, file transfers, clipboard sync, Audio Sharing, notifications, and input stay peer-to-peer over Bluetooth and your local network. Only update checks and issue links contact GitHub.
+- **Why does macOS ask for Gatekeeper or Login Keychain access?** Current Mac builds are self-signed (not notarized by Apple) and store this Mac's identity signing key in the login Keychain. Installing via Homebrew skips quarantine, and choosing **Always Allow** on the Keychain prompt lets your verified app copy authenticate sessions without repeating prompts.
+- **Do Bluetooth and Local Network both need to be connected?** No. Bluetooth and LAN are independent. **Audio Sharing** and **Now Playing artwork** (plus notification icons) require LAN, while **Control Mac** uses authenticated BLE and **Control Android** uses system Bluetooth HID. Most other features—including Clipboard, Messages, Notifications, Now Playing controls, Desk Deck, Find Device, and DND sync—use LAN when connected and fall back to BLE so basic continuity keeps working without LAN (file transfers also work over BLE for slower/lighter batches, though BLE can feel sluggish under heavy load).
+
 ## Build and contribute
 
 Install the prerequisites in [Mac setup](apps/macos/README.md), [Android setup](apps/android/README.md) and [Rust setup](core/rust/pairing/README.md), then build from the repository root:

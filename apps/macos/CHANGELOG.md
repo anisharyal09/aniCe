@@ -23,7 +23,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 ### Changed
 
 - Raise the macOS deployment target to 14.2 for system audio capture.
-- Explain login Keychain access in Settings → Permissions and the offline Guide, and refine Audio Sharing section organization.
+- Explain login Keychain and System Audio Recording access in Settings → Permissions and the offline Guide, add Share aniCe actions in About, surface active Phone Audio in Overview and the menu-bar companion, and refine Audio Sharing section organization.
 - Add a categorized offline Guide with contextual help, wrapping sticky filters and entry points in Features and Settings. Explain connection, permission and device limits for clipboard sharing, input, notifications and Find Device. The Help menu also provides aniCe Guide (⌘?) and Support aniCe.
 - Bound release-note Markdown blocks, lines and inline styling with linear-time source cleanup, pre-parse view blocks once and wrap update-review actions when narrow.
 - Clear Mac update review on window close and app termination, verify notification tags and cancel unlaunched update work at shutdown without resurrecting sheets.

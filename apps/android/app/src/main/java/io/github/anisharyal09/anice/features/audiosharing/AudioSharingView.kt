@@ -40,8 +40,8 @@ internal fun AudioSharingView(
         if (needsLan && pauseStatus == null) lan?.requestAutomaticConnection()
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ListeningNote(stringResource(R.string.listening_overview))
         if (lan != null && needsLan) {
+            ListeningNote(stringResource(R.string.listening_overview))
             ListeningLanSetupSection(lan, pauseStatus, connectLan, openDevices)
         } else {
             val directions = if (phoneAudio.busy) listOf(true, false) else listOf(false, true)
@@ -142,37 +142,8 @@ private fun MacAudioReceivingView(controller: AudioSharingController, app: AniCe
             }) { Text(stringResource(R.string.listening_speaker_allow)) } },
             dismissButton = { TextButton(shape = MaterialTheme.shapes.small,
                 onClick = { speakerConfirmation = null }) { Text(stringResource(R.string.cancel)) } })
-        if (!controller.busy) {
-            Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!hasHeadphones && !controller.speakerFallbackEnabled) {
-                    ListeningNote(stringResource(R.string.listening_headphone_hint))
-                }
-                for (route in outputs.filter {
-                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-                        it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY
-                }) {
-                    val key = route.confirmationKey
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(route.label, style = MaterialTheme.typography.bodyMedium)
-                        when {
-                            key == null -> ListeningNote(stringResource(R.string.listening_cannot_confirm))
-                            key in confirmedRoutes -> ListeningNote(stringResource(R.string.listening_confirmed))
-                            else -> AniCeActionButton(onClick = {
-                                val storage = context.getSharedPreferences("private_listening_routes", android.content.Context.MODE_PRIVATE)
-                                confirmationError = !storage.edit().putStringSet("headphones",
-                                    app.listeningConfirmedRoutes() + key).commit()
-                                if (!confirmationError) revision++
-                            }) {
-                                Text(stringResource(R.string.listening_confirm_route))
-                            }
-                        }
-                    }
-                }
-                if (confirmationError) ListeningNote(stringResource(R.string.listening_confirmation_failed))
-                AniCeActionButton(onClick = { revision++ }) {
-                    Text(stringResource(R.string.listening_refresh_outputs))
-                }
-            }
+        if (!controller.busy && !hasHeadphones && !controller.speakerFallbackEnabled) {
+            ListeningNote(stringResource(R.string.listening_headphone_hint))
         }
         val optionsState = stringResource(if (moreOptions) R.string.listening_options_expanded else R.string.listening_options_collapsed)
         TextButton(onClick = { moreOptions = !moreOptions }, shape = MaterialTheme.shapes.small,
@@ -180,7 +151,38 @@ private fun MacAudioReceivingView(controller: AudioSharingController, app: AniCe
             modifier = Modifier.heightIn(min = 48.dp).semantics { stateDescription = optionsState }) {
             Text(stringResource(if (moreOptions) R.string.listening_hide_options else R.string.listening_show_options))
         }
-        if (moreOptions) ListeningPlaybackOptions(controller)
+        if (moreOptions) {
+            if (!controller.busy) {
+                Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (route in outputs.filter {
+                        it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                            it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY
+                    }) {
+                        val key = route.confirmationKey
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(route.label, style = MaterialTheme.typography.bodyMedium)
+                            when {
+                                key == null -> ListeningNote(stringResource(R.string.listening_cannot_confirm))
+                                key in confirmedRoutes -> ListeningNote(stringResource(R.string.listening_confirmed))
+                                else -> AniCeActionButton(onClick = {
+                                    val storage = context.getSharedPreferences("private_listening_routes", android.content.Context.MODE_PRIVATE)
+                                    confirmationError = !storage.edit().putStringSet("headphones",
+                                        app.listeningConfirmedRoutes() + key).commit()
+                                    if (!confirmationError) revision++
+                                }) {
+                                    Text(stringResource(R.string.listening_confirm_route))
+                                }
+                            }
+                        }
+                    }
+                    if (confirmationError) ListeningNote(stringResource(R.string.listening_confirmation_failed))
+                    AniCeActionButton(onClick = { revision++ }) {
+                        Text(stringResource(R.string.listening_refresh_outputs))
+                    }
+                }
+            }
+            ListeningPlaybackOptions(controller)
+        }
     }
 }
 

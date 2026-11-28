@@ -249,7 +249,7 @@ class PrivateListeningService : Service() {
             .setContentTitle(getString(R.string.listening_title))
             .setContentText(when (controller.state) {
                 2L -> if (controller.diagnostics?.routeType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-                    getString(R.string.listening_speaker_active)
+                    getString(R.string.listening_speaker_active, ticket.descriptor.peer.deviceName)
                     else getString(R.string.listening_notification_peer, ticket.descriptor.peer.deviceName)
                 4L -> getString(R.string.listening_renewing)
                 3L -> getString(R.string.listening_focus_paused)

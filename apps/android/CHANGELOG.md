@@ -14,6 +14,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
   or explains that call audio is excluded, and offers Stop.
 - Add inline LAN setup, a playback buffer readout, and opt-in Transfer Preview
   timing diagnostics for capture and sending.
+- Add active Audio Sharing (both directions) live status/Stop controls on Home, an on-demand screen-capture row in Settings → Permissions, and a Share aniCe action in About.
 
 ### Changed
 

@@ -99,7 +99,7 @@ Current Mac builds store this Mac's P-256 device identity signing key in the log
 
 Configure **Settings → Permissions** in aniCe for phone-to-Mac input and supported Mac lock controls. Enable the exact app copy in macOS **Accessibility**; newer systems may label the pane **Device Control and Data Access**. aniCe does not require Input Monitoring.
 
-[Audio Sharing](features/AUDIO_SHARING.md) (Mac → Android) requests **System Audio Recording** access when you choose **Prepare system audio…**. Playback scripting controls can require separate Automation permission from an explicit Mac action. Mac notification visibility follows notification and Focus settings.
+[Audio Sharing](features/AUDIO_SHARING.md) (Mac → Android) requests **System Audio Recording** access when you choose **Prepare system audio…** (under **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only** on newer macOS releases). Playback scripting controls can require separate Automation permission from an explicit Mac action. Mac notification visibility follows notification and Focus settings.
 
 ## Pair the devices
 

@@ -10,6 +10,7 @@ struct CompanionView: View {
   let session: MacSessionModel
   let lan: MacLanSessionModel
   let audioSharing: MacAudioSharingModel
+  var phoneAudio: MacPhoneAudioModel? = nil
   let connectionPause: MacConnectionPauseModel
   let playback: MacPlaybackModel
   let transfer: MacTransferModel
@@ -207,7 +208,7 @@ struct CompanionView: View {
   }
 
   private var hasLiveActivity: Bool {
-    audioSharing.active || transfer.preparing || transfer.state != .idle || (playback.showOnMac && playback.compactVisible)
+    audioSharing.active || phoneAudio?.active == true || transfer.preparing || transfer.state != .idle || (playback.showOnMac && playback.compactVisible)
   }
 
   @ViewBuilder
@@ -215,13 +216,12 @@ struct CompanionView: View {
     if hasLiveActivity {
       VStack(alignment: .leading, spacing: 16) {
         if audioSharing.active {
-          HStack {
-            VStack(alignment: .leading, spacing: 4) {
-              Label(AppFeature.audioSharing.title, systemImage: AppFeature.audioSharing.symbol)
-              Text(audioSharing.status).font(.caption).foregroundStyle(AniCePalette.secondaryText(colorScheme))
-            }
-            Spacer()
-            Button("Stop") { audioSharing.stop() }.buttonStyle(AniCeButtonStyle(compact: true))
+          audioSharingLiveRow(title: "Audio Sharing · Mac → Phone", status: audioSharing.status) {
+            audioSharing.stop()
+          }
+        } else if let phoneAudio, phoneAudio.active {
+          audioSharingLiveRow(title: "Audio Sharing · Phone → Mac", status: phoneAudio.status) {
+            phoneAudio.stop()
           }
         }
         if playback.showOnMac && playback.compactVisible {
@@ -232,6 +232,21 @@ struct CompanionView: View {
           TransferView(model: transfer, compact: true)
         }
       }
+    }
+  }
+
+  private func audioSharingLiveRow(title: String, status: String, stop: @escaping () -> Void) -> some View {
+    HStack(spacing: 8) {
+      Button { navigation.openFeature(.audioSharing); openMain() } label: {
+        VStack(alignment: .leading, spacing: 4) {
+          Label(title, systemImage: AppFeature.audioSharing.symbol)
+          Text(status).font(.caption).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(AniCeHoverButtonStyle())
+      Button("Stop", action: stop).buttonStyle(AniCeButtonStyle(compact: true))
     }
   }
 

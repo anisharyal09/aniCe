@@ -373,7 +373,7 @@ class AudioSharingController internal constructor(
             state = if (health.rebuffering) 5 else 2
             status = if (health.rebuffering) "Buffering current Mac audio…"
                 else if (health.routeType == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-                    "Playing on phone speaker — not private."
+                    "Playing on phone speaker · from ${request.descriptor.peer.deviceName}."
                 else "Listening to ${request.descriptor.peer.deviceName}."
         }
     }

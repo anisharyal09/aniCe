@@ -173,7 +173,7 @@ extension SessionTests {
             host.frame.size = host.fittingSize
             host.layoutSubtreeIfNeeded()
             XCTAssertEqual(host.bounds.width, width, accuracy: 1)
-            XCTAssertLessThan(host.bounds.height, 460)
+            XCTAssertLessThan(host.bounds.height, 640)
             if showGranted { XCTAssertGreaterThan(host.bounds.height, 90) }
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
