@@ -30,8 +30,11 @@ Shared product changes, repository structure, documentation and development conv
 - Merge Android Find Mac into Desk Deck and align persistent preference switches, segmented controls, Permissions organization, and Mac Native Glass surfaces.
 - Select native CI, dependency review and CodeQL work by changed inputs while preserving an always-reported merge gate and exact-commit release evidence. Share Cargo downloads across compatible jobs.
 - Skip redundant nightly Android emulator runs after successful verification, retain full weekly checks, and run the physical device lab on demand.
+- Cache Gradle downloads in the CodeQL Android job, quit running Mac app instances before relaunching in `scripts/dev.sh`, and add repository badges and `ROADMAP.md` links in `README.md` and `DOCS.md`.
 
 ### Fixed
+
+- Use `WIFI_MODE_FULL_LOW_LATENCY` on Android 10+ for Audio Sharing Wi-Fi locks and replace Vision OCR in the macOS Guide UI test with direct `GuideTopicEntry` and SwiftUI accessibility-node checks.
 
 - Keep more phone audio queued during short background stalls and resume Mac
   playback after brief queue drains without another prefill.

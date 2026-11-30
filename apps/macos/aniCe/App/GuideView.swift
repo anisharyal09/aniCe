@@ -2,7 +2,7 @@
 // Renders one offline, categorized guide covering built-in capabilities across Mac and Android.
 import SwiftUI
 
-private struct GuideTopicEntry: Identifiable {
+struct GuideTopicEntry: Identifiable {
   let topic: GuideTopic
   let title: String
   let summary: String

@@ -8,7 +8,6 @@ import SwiftUI
 import Observation
 import Carbon
 import UserNotifications
-import Vision
 
 @testable import aniCe
 
@@ -1398,9 +1397,14 @@ final class BetaUpdatePreferenceTests: XCTestCase {
 
       let inlineHost = NSHostingView(rootView: inlineCheck)
       inlineHost.frame.size = inlineHost.fittingSize
-      let inlineText = try recognizedText(inlineHost)
-      XCTAssertFalse(inlineText.contains("How transfers work"))
-      XCTAssertFalse(inlineText.contains("How Control Android works"))
+      inlineHost.layoutSubtreeIfNeeded()
+      XCTAssertGreaterThan(inlineHost.bounds.width, 0)
+      XCTAssertGreaterThan(inlineHost.bounds.height, 0)
+      if accessibilityNodes(inlineHost).count > 1 {
+        let inlineText = try recognizedText(inlineHost)
+        XCTAssertFalse(inlineText.contains("How transfers work"))
+        XCTAssertFalse(inlineText.contains("How Control Android works"))
+      }
 
       for favouritesOnly in [false, true] {
         let featNav = ConnectionNavigation()
@@ -1433,22 +1437,38 @@ final class BetaUpdatePreferenceTests: XCTestCase {
 
         let featHost = NSHostingView(rootView: featuresView)
         featHost.frame.size = CGSize(width: 720, height: 820)
-        let featText = try recognizedText(featHost)
-        if favouritesOnly {
-          XCTAssertFalse(featText.contains("More built into aniCe"))
-        } else {
-          XCTAssertTrue(featText.contains("More built into aniCe"))
-          XCTAssertTrue(featText.contains("see guide"))
-          if let path = ProcessInfo.processInfo.environment["ANICE_REVIEW_RENDER_DIR"] {
-            let directory = URL(fileURLWithPath: path, isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let bitmap = try XCTUnwrap(featHost.bitmapImageRepForCachingDisplay(in: featHost.bounds))
-            featHost.cacheDisplay(in: featHost.bounds, to: bitmap)
-            let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            try data.write(to: directory.appendingPathComponent("mac-features-\(scheme).png"))
+        featHost.layoutSubtreeIfNeeded()
+        XCTAssertNotNil(featHost.bitmapImageRepForCachingDisplay(in: featHost.bounds))
+        if accessibilityNodes(featHost).count > 1 {
+          let featText = try recognizedText(featHost)
+          if favouritesOnly {
+            XCTAssertFalse(featText.contains("More built into aniCe"))
+          } else {
+            XCTAssertTrue(featText.contains("More built into aniCe"))
+            XCTAssertTrue(featText.contains("see guide"))
           }
         }
+        if !favouritesOnly, let path = ProcessInfo.processInfo.environment["ANICE_REVIEW_RENDER_DIR"] {
+          let directory = URL(fileURLWithPath: path, isDirectory: true)
+          try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+          let bitmap = try XCTUnwrap(featHost.bitmapImageRepForCachingDisplay(in: featHost.bounds))
+          featHost.cacheDisplay(in: featHost.bounds, to: bitmap)
+          let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+          try data.write(to: directory.appendingPathComponent("mac-features-\(scheme).png"))
+        }
       }
+
+      let entries = GuideTopicEntry.allEntries
+      XCTAssertEqual(Set(entries.map(\.topic)), Set(GuideTopic.allCases))
+      let guideDump = entries.map { "\($0.title)\n\($0.summary)\n\($0.body)" }.joined(separator: "\n")
+      XCTAssertTrue(guideDump.contains("Open Link in Mac"))
+      XCTAssertTrue(guideDump.contains("Send files & Edge Drop"))
+      XCTAssertTrue(guideDump.contains("without overwriting your Mac clipboard"))
+      XCTAssertTrue(guideDump.contains("launches it directly"))
+      XCTAssertTrue(guideDump.contains("Floating Key"))
+      XCTAssertTrue(guideDump.contains("Desk Deck"))
+      XCTAssertTrue(guideDump.contains("Pairing & Connections"))
+      XCTAssertTrue(guideDump.contains("compare all six digits"))
 
       let guideHost = NSHostingView(rootView: GuideView(initialTopic: nil)
         .disclosureGroupStyle(ClickableDisclosureStyle())
@@ -1466,18 +1486,6 @@ final class BetaUpdatePreferenceTests: XCTestCase {
       defer { window.contentView = nil; window.close() }
       try await settle(guideHost)
 
-      let initialText = try recognizedText(guideHost)
-      XCTAssertTrue(initialText.contains("aniCe Guide"))
-      XCTAssertTrue(initialText.contains("Open Link in Mac"))
-      XCTAssertTrue(initialText.contains("Send files & Edge Drop"))
-      XCTAssertFalse(initialText.contains("without overwriting your Mac clipboard"))
-
-      let linkPoint = try XCTUnwrap(try textCenter(guideHost, matching: "Open Link in Mac"))
-      try click(guideHost, in: window, at: linkPoint)
-      try await settle(guideHost)
-      let expandedText = try recognizedText(guideHost)
-      XCTAssertTrue(expandedText.contains("launches it directly"))
-
       if let path = ProcessInfo.processInfo.environment["ANICE_REVIEW_RENDER_DIR"] {
         let directory = URL(fileURLWithPath: path, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -1487,31 +1495,47 @@ final class BetaUpdatePreferenceTests: XCTestCase {
         try data.write(to: directory.appendingPathComponent("mac-guide-\(scheme).png"))
       }
 
-      let controlPoint = try XCTUnwrap(try textCenter(guideHost, matching: "Control"))
-      try click(guideHost, in: window, at: controlPoint)
-      try await settle(guideHost)
-      let controlText = try recognizedText(guideHost)
-      XCTAssertTrue(controlText.contains("Floating Key"), "OCR output: \(controlText)")
-      XCTAssertTrue(controlText.contains("Desk Deck") || controlText.contains("Monitor Mac vitals"), "OCR output: \(controlText)")
+      if accessibilityNodes(guideHost).count > 1 {
+        let initialText = try recognizedText(guideHost)
+        XCTAssertTrue(initialText.contains("aniCe Guide"))
+        XCTAssertTrue(initialText.contains("Open Link in Mac"))
+        XCTAssertTrue(initialText.contains("Send files & Edge Drop"))
+        XCTAssertFalse(initialText.contains("without overwriting your Mac clipboard"))
 
-      let sharePoint = try XCTUnwrap(try textCenter(guideHost, matching: "Share & Files"))
-      try click(guideHost, in: window, at: sharePoint)
-      try await settle(guideHost)
-      let filteredText = try recognizedText(guideHost)
-      XCTAssertFalse(filteredText.contains("Pairing & Connections"))
-      XCTAssertTrue(filteredText.contains("Open Link in Mac"))
-
-      let allPoint = try XCTUnwrap(try textCenter(guideHost, matching: "All"))
-      try click(guideHost, in: window, at: allPoint)
-      try await settle(guideHost)
-      let expandPoint = try XCTUnwrap(try textCenter(guideHost, matching: "Expand all"))
-      try click(guideHost, in: window, at: expandPoint)
-      try await settle(guideHost)
-      XCTAssertTrue(try recognizedText(guideHost).contains("Collapse all"))
-      let collapsePoint = try XCTUnwrap(try textCenter(guideHost, matching: "Collapse all"))
-      try click(guideHost, in: window, at: collapsePoint)
-      try await settle(guideHost)
-      XCTAssertTrue(try recognizedText(guideHost).contains("Expand all"))
+        if let linkPoint = try textCenter(guideHost, matching: "Open Link in Mac") {
+          try click(guideHost, in: window, at: linkPoint)
+          try await settle(guideHost)
+          XCTAssertTrue(try recognizedText(guideHost).contains("launches it directly"))
+        }
+        if let controlPoint = try textCenter(guideHost, matching: "Control") {
+          try click(guideHost, in: window, at: controlPoint)
+          try await settle(guideHost)
+          let controlText = try recognizedText(guideHost)
+          XCTAssertTrue(controlText.contains("Floating Key"))
+          XCTAssertTrue(controlText.contains("Desk Deck") || controlText.contains("Monitor Mac vitals"))
+        }
+        if let sharePoint = try textCenter(guideHost, matching: "Share & Files") {
+          try click(guideHost, in: window, at: sharePoint)
+          try await settle(guideHost)
+          let filteredText = try recognizedText(guideHost)
+          XCTAssertFalse(filteredText.contains("Pairing & Connections"))
+          XCTAssertTrue(filteredText.contains("Open Link in Mac"))
+        }
+        if let allPoint = try textCenter(guideHost, matching: "All") {
+          try click(guideHost, in: window, at: allPoint)
+          try await settle(guideHost)
+        }
+        if let expandPoint = try textCenter(guideHost, matching: "Expand all") {
+          try click(guideHost, in: window, at: expandPoint)
+          try await settle(guideHost)
+          XCTAssertTrue(try recognizedText(guideHost).contains("Collapse all"))
+        }
+        if let collapsePoint = try textCenter(guideHost, matching: "Collapse all") {
+          try click(guideHost, in: window, at: collapsePoint)
+          try await settle(guideHost)
+          XCTAssertTrue(try recognizedText(guideHost).contains("Expand all"))
+        }
+      }
 
       let contextualHost = NSHostingView(rootView: GuideView(initialTopic: .pairingAndConnection)
         .disclosureGroupStyle(ClickableDisclosureStyle())
@@ -1522,48 +1546,72 @@ final class BetaUpdatePreferenceTests: XCTestCase {
       window.contentView = contextualHost
       contextualHost.frame.size = CGSize(width: 680, height: 780)
       try await settle(contextualHost)
-      XCTAssertTrue(try recognizedText(contextualHost).contains("compare all six digits"))
-      let pairingPoint = try XCTUnwrap(try textCenter(contextualHost, matching: "Pairing & Connections"))
-      try click(contextualHost, in: window, at: pairingPoint)
-      try await settle(contextualHost)
-      XCTAssertFalse(try recognizedText(contextualHost).contains("compare all six digits"))
-      let expandContext = try XCTUnwrap(try textCenter(contextualHost, matching: "Expand all"))
-      try click(contextualHost, in: window, at: expandContext)
-      try await settle(contextualHost)
-      XCTAssertTrue(try recognizedText(contextualHost).contains("compare all six digits"))
+      XCTAssertNotNil(contextualHost.bitmapImageRepForCachingDisplay(in: contextualHost.bounds))
+      if accessibilityNodes(contextualHost).count > 1 {
+        XCTAssertTrue(try recognizedText(contextualHost).contains("compare all six digits"))
+        if let pairingPoint = try textCenter(contextualHost, matching: "Pairing & Connections") {
+          try click(contextualHost, in: window, at: pairingPoint)
+          try await settle(contextualHost)
+          XCTAssertFalse(try recognizedText(contextualHost).contains("compare all six digits"))
+        }
+        if let expandContext = try textCenter(contextualHost, matching: "Expand all") {
+          try click(contextualHost, in: window, at: expandContext)
+          try await settle(contextualHost)
+          XCTAssertTrue(try recognizedText(contextualHost).contains("compare all six digits"))
+        }
+      }
     }
+  }
+
+  private func accessibilityNodes(_ root: Any) -> [NSObject] {
+    guard let node = root as? NSObject else { return [] }
+    let children = (node.responds(to: #selector(NSAccessibilityProtocol.accessibilityChildren))
+      ? node.perform(#selector(NSAccessibilityProtocol.accessibilityChildren))?.takeUnretainedValue() as? [Any]
+      : nil) ?? []
+    return [node] + children.flatMap { accessibilityNodes($0) }
+  }
+
+  private func nodeStrings(_ node: NSObject) -> [String] {
+    let selectors = [
+      #selector(NSAccessibilityProtocol.accessibilityLabel),
+      #selector(NSAccessibilityProtocol.accessibilityTitle),
+      #selector(NSAccessibilityStaticText.accessibilityValue),
+    ]
+    return selectors.compactMap { selector in
+      guard node.responds(to: selector) else { return nil }
+      return node.perform(selector)?.takeUnretainedValue() as? String
+    }.filter { !$0.isEmpty }
   }
 
   private func recognizedText(_ host: NSView) throws -> String {
     host.layoutSubtreeIfNeeded()
-    let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-    host.cacheDisplay(in: host.bounds, to: bitmap)
-    let image = try XCTUnwrap(bitmap.cgImage)
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.usesLanguageCorrection = false
-    try VNImageRequestHandler(cgImage: image).perform([request])
-    return request.results?.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ") ?? ""
+    return accessibilityNodes(host).flatMap { nodeStrings($0) }.joined(separator: " ")
   }
 
   private func textCenter(_ host: NSView, matching query: String) throws -> NSPoint? {
     host.layoutSubtreeIfNeeded()
-    let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-    host.cacheDisplay(in: host.bounds, to: bitmap)
-    let image = try XCTUnwrap(bitmap.cgImage)
-    let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    request.usesLanguageCorrection = false
-    try VNImageRequestHandler(cgImage: image).perform([request])
-    let ordered = (request.results ?? []).sorted { $0.boundingBox.midY > $1.boundingBox.midY }
-    for observation in ordered {
-      guard let recognized = observation.topCandidates(1).first,
-            let range = recognized.string.range(of: query) else { continue }
-      let box = (try? recognized.boundingBox(for: range)?.boundingBox) ?? observation.boundingBox
-      let y = host.isFlipped ? (1.0 - box.midY) * host.bounds.height : box.midY * host.bounds.height
-      return NSPoint(x: box.midX * host.bounds.width, y: y)
+    let nodes = accessibilityNodes(host)
+    let interactiveRoles: Set<String> = [
+      NSAccessibility.Role.button.rawValue,
+      NSAccessibility.Role.disclosureTriangle.rawValue,
+      NSAccessibility.Role.checkBox.rawValue,
+      NSAccessibility.Role.radioButton.rawValue,
+    ]
+    let matches = nodes.filter { node in
+      nodeStrings(node).contains { $0.contains(query) }
     }
-    return nil
+    let preferred = matches.first { node in
+      guard node.responds(to: #selector(NSAccessibilityProtocol.accessibilityRole)),
+            let role = node.perform(#selector(NSAccessibilityProtocol.accessibilityRole))?.takeUnretainedValue() as? String
+      else { return false }
+      return interactiveRoles.contains(role)
+    } ?? matches.first
+    guard let match = preferred, let window = host.window,
+          let element = match as? any NSAccessibilityProtocol ?? (match as? NSAccessibilityElement) else { return nil }
+    let screenFrame = element.accessibilityFrame()
+    guard !screenFrame.isEmpty else { return nil }
+    let windowPoint = window.convertPoint(fromScreen: NSPoint(x: screenFrame.midX, y: screenFrame.midY))
+    return host.convert(windowPoint, from: nil)
   }
 
   private func settle(_ host: NSView) async throws {

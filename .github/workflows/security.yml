@@ -80,6 +80,17 @@ jobs:
           restore-keys: |
             cargo-downloads-v1-${{ runner.os }}-
 
+      - name: Cache Gradle downloads
+        if: matrix.language == 'java-kotlin'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-downloads-v1-${{ runner.os }}-${{ hashFiles('apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/gradle/libs.versions.toml', 'apps/android/build.gradle.kts', 'apps/android/app/build.gradle.kts') }}
+          restore-keys: |
+            gradle-downloads-v1-${{ runner.os }}-
+
       - name: Install Android build prerequisites
         if: matrix.language == 'java-kotlin'
         run: |

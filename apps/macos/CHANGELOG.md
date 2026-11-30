@@ -39,6 +39,8 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Replace Vision OCR in `NavigationAppearanceTests` with direct `GuideTopicEntry` and SwiftUI accessibility-node checks.
+
 - Resume phone audio after brief render-queue drains without another prefill.
   Keep up to eight packets waiting to render and fade in after packet gaps.
 - Stop receiving when the Mac output changes. Clear queued audio during LAN

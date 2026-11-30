@@ -120,6 +120,7 @@ APPLESCRIPT
             grep -Fxq "Identifier=io.github.anisharyal09.anice.preview.transfer" <<< "$signature" || fail "Built app is not an isolated transfer preview."
         fi
     fi
+    pkill -x "$product" || true
     open -n "$app"
     echo "Launched: $app"
 else

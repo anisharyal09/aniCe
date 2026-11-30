@@ -274,8 +274,8 @@ class PrivateListeningService : Service() {
         wake?.acquire(60000)
         powerRefreshAt = android.os.SystemClock.elapsedRealtime()
         if (wifi == null) {
-            val mode = if (Build.VERSION.SDK_INT < 34) WifiManager.WIFI_MODE_FULL_HIGH_PERF
-                else WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+                else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
             try {
                 wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(mode,
                     "$packageName:audio-sharing").apply { setReferenceCounted(false) }
