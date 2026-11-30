@@ -40,12 +40,14 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 
 ## Features
 
-#### Use the Mac without opening its main window
+#### Quick access without opening the main app
 
-- **[Edge Drop](docs/features/FILE_TRANSFER.md#sending):** On by default at the right edge. Drag regular Finder files to the Mac screen edge to send them to the selected compatible phone; change the edge or turn the shelf off in Settings → File transfer.
-- **[Quick Paste Tray](docs/features/CLIPBOARD.md#quick-paste-tray-on-macos):** `⌥⌘V` opens searchable local clipboard history with previews, filters and pins. Copy a selection for ordinary paste, even without a connected phone.
-- **[Floating Key](docs/features/KEYBOARD_TRACKPAD.md#floating-key):** `⌥⌘K` toggles the floating keyboard button, and `⌃⌘K` starts or stops active typing directly without clicking—with an expandable trackpad control.
-- **Menu Bar Companion:** Click the menu bar icon to check phone battery and connection state, control active media playback, track transfer progress, access pinned features directly and quickly send files or clipboard text.
+- **Mac Menu Bar Companion:** Check phone battery and connection state, control active media playback, track file transfers, stop active Audio Sharing, access pinned features, and quickly send files or clipboard text.
+- **[Mac Edge Drop](docs/features/FILE_TRANSFER.md#sending):** On by default at the right edge—drag Finder files to the screen edge to send them straight to your phone.
+- **[Mac Floating Key](docs/features/KEYBOARD_TRACKPAD.md#floating-key):** Use your Mac keyboard and trackpad as input for your Android phone—`⌥⌘K` toggles the floating button and `⌃⌘K` starts/stops typing directly, with an expandable trackpad control.
+- **[Android Share Sheet & Quick Settings Tile](docs/features/CLIPBOARD.md):** Send files or links straight from Android's Share menu (**Share → Send to Mac** or **Open in Mac**), or pin the **Send to Mac** Quick Settings tile to push clipboard text from any app.
+- **[Android Notification & Lock-Screen Controls](docs/features/NOW_PLAYING.md):** Control Mac playback, adjust volume, and monitor or stop active file transfers and Audio Sharing right from Android notifications.
+- **[Mac Quick Paste Tray](docs/features/CLIPBOARD.md#quick-paste-tray-on-macos):** `⌥⌘V` opens searchable local clipboard history with previews, filters, and pins—even offline.
 
 ### File sharing and clipboard
 
@@ -61,13 +63,21 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 - **[Control Android](docs/features/KEYBOARD_TRACKPAD.md):** Use your Mac keyboard and trackpad through system Bluetooth HID, including Android Home, Back and Recents controls. Option–Command–K toggles the floating control; native Bluetooth pairing and an explicit device link are required.
 - **[Mac Desk Deck](docs/features/MAC_DESK_DECK.md):** See CPU, memory, thermal pressure and power status on your phone. Request Mac lock, open screenshot controls, toggle DND, adjust volume, switch audio output devices and launch Mac-approved apps. Screenshots stay on the Mac; controls depend on permissions and hardware.
 
-### Playback, messages and notifications
+### Audio & media
+
+- **[Audio Sharing](docs/features/AUDIO_SHARING.md) (Experimental):** Stream audio in either direction over your local network with encrypted LAN sessions:
+  - **Mac → Phone:** Listen to Mac system audio through Android headphones or the phone speaker, with **Balanced** and **Lower delay** buffering options.
+  - **Phone → Mac:** Share eligible phone media and game audio to your Mac speakers or headphones; phone playback stays on, and calls and the microphone stay excluded.
+- **[Now Playing](docs/features/NOW_PLAYING.md):** Control your Mac’s playback from your phone with live track details, album artwork, automatic or manual player selection, and supported play/pause, skip and seek controls. Adjust supported player and Mac output volume, including with the phone’s volume buttons. Use the full player or Android notification/lock-screen controls when background ownership permits; optionally show playback in the Mac companion. Artwork uses LAN; audio keeps playing on the Mac.
+
+### Notifications and messages
 
 - **[Notification mirroring](docs/features/NOTIFICATION_MIRRORING.md):** Act on selected phone notifications from native Mac alerts: send inline replies, use supported app actions, open the source app on Android and dismiss alerts across both devices. Source icons arrive over LAN; available content and actions depend on Android and the source app.
 - **[Incoming calls](docs/features/NOTIFICATION_MIRRORING.md#what-is-mirrored):** Answer or decline supported incoming-call alerts from the Mac, with optional caller names or numbers after permission setup. Call audio stays on the phone.
 - **[Messages](docs/features/SMS.md):** Browse and search Android SMS conversations, receive Mac alerts and send replies, with an active SIM choice where available. RCS and MMS sending are unsupported.
-- **[Now Playing](docs/features/NOW_PLAYING.md):** Control your Mac’s playback from your phone with live track details, album artwork, automatic or manual player selection, and supported play/pause, skip and seek controls. Adjust supported player and Mac output volume, including with the phone’s volume buttons. Use the full player or Android notification/lock-screen controls when background ownership permits; optionally show playback in the Mac companion. Artwork uses LAN; audio keeps playing on the Mac.
-- **[Audio Sharing](docs/features/AUDIO_SHARING.md) (Experimental):** Send Mac audio to Android headphones or the phone speaker, or share eligible phone media to your Mac over an encrypted local connection. Phone-to-Mac sharing leaves phone playback on and excludes calls and the microphone.
+
+### Device utilities
+
 - **[Do Not Disturb sync](docs/features/DND_SYNC.md):** Relay phone DND changes to configured Mac Shortcuts.
 - **[Find Device](docs/features/FIND_DEVICE.md):** Ring a connected phone from Mac, or notify a connected Mac from Android Desk Deck's Find Mac control, through an existing trusted connection.
 
@@ -114,7 +124,7 @@ scripts/            Build, release and verification tools
 docs/               Feature guides, design, decisions and architecture
 ```
 
-- [Architecture](ARCHITECTURE.md) · [Decisions](docs/decisions/README.md) · [Protocol contracts](protocol/README.md)
+- [Architecture](ARCHITECTURE.md) · [Decisions](docs/decisions/README.md) · [Protocol contracts](protocol/README.md) · [Roadmap](ROADMAP.md)
 - [Design](docs/design/DESIGN.md) · [Performance](docs/PERFORMANCE.md)
 - [Background Bluetooth](docs/BACKGROUND_CONNECTIONS.md) · [LAN ownership](docs/LAN_CONNECTIONS.md)
 - [Changelog](CHANGELOG.md) · [Android changes](apps/android/CHANGELOG.md) · [Mac changes](apps/macos/CHANGELOG.md) · [Protocol changes](protocol/CHANGELOG.md)
