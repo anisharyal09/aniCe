@@ -1301,7 +1301,9 @@ class SettingsRefinementTests {
                 val linkTrigger = clickable(find(root(), "Open Link in Mac"))
                 assertNotNull(linkTrigger)
                 assertTrue(bounds(linkTrigger).height() >= (48 * density).toInt() - 1)
-                assertTrue(linkTrigger!!.stateDescription?.toString()?.contains("Collapsed") == true)
+                if (Build.VERSION.SDK_INT >= 30) {
+                    assertTrue(linkTrigger!!.stateDescription?.toString()?.contains("Collapsed") == true)
+                }
 
                 click("Open Link in Mac")
                 awaitLabel("without overwriting your Mac clipboard")

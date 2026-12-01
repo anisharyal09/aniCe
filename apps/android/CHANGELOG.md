@@ -37,6 +37,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 ### Fixed
 
 - Use `WIFI_MODE_FULL_LOW_LATENCY` on Android 10+ for Audio Sharing Wi-Fi locks, keeping `WIFI_MODE_FULL_HIGH_PERF` only as a pre-API-29 fallback.
+- Guard `AccessibilityNodeInfo.stateDescription` check in `SettingsRefinementTests` to API 30+ for Android 10 (API 29) compatibility.
 
 - Run capture on an audio-priority thread and sending off the UI thread.
   Keep up to six unsent packets in the background and only the newest three
