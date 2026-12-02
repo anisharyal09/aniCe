@@ -1232,4 +1232,29 @@ final class ClipboardTests: XCTestCase {
     model.invalidate()
   }
 
+  func testClipboardTimestampLabelIncludesDateForCurrentAndPriorYears() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+    let locale = Locale(identifier: "en_US_POSIX")
+    let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 15, minute: 30)))
+    let today = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 9, minute: 15)))
+    let olderSameYear = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 18, hour: 14, minute: 5)))
+    let priorYear = try XCTUnwrap(calendar.date(from: DateComponents(year: 2025, month: 11, day: 18, hour: 14, minute: 5)))
+
+    let todayLabel = clipboardTimestampLabel(today, now: now, calendar: calendar, locale: locale)
+    XCTAssertTrue(todayLabel.contains("Dec"))
+    XCTAssertTrue(todayLabel.contains("2"))
+    XCTAssertFalse(todayLabel.contains("2026"))
+
+    let olderLabel = clipboardTimestampLabel(olderSameYear, now: now, calendar: calendar, locale: locale)
+    XCTAssertTrue(olderLabel.contains("Nov"))
+    XCTAssertTrue(olderLabel.contains("18"))
+    XCTAssertFalse(olderLabel.contains("2026"))
+
+    let priorLabel = clipboardTimestampLabel(priorYear, now: now, calendar: calendar, locale: locale)
+    XCTAssertTrue(priorLabel.contains("Nov"))
+    XCTAssertTrue(priorLabel.contains("18"))
+    XCTAssertTrue(priorLabel.contains("2025"))
+  }
+
 }

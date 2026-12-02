@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,7 +65,10 @@ fun ClipboardActivityView(owner: ClipboardController, open: () -> Unit, compact:
                     Icon(painterResource(R.drawable.ic_close), contentDescription = "Dismiss clipboard activity")
                 }
             }
-            val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(item.timestamp))
+            val dateTimeFormat = remember(java.util.Locale.getDefault()) {
+                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+            }
+            val time = dateTimeFormat.format(java.util.Date(item.timestamp))
             if (!compact) Text("${if (item.received) "Received" else "Sent to Mac"} · $time", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!compact) {
                 item.textPreview?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium) }

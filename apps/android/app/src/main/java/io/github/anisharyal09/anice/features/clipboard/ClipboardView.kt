@@ -249,6 +249,9 @@ internal fun ClipboardHistoryView(owner: ClipboardController) {
     )
     else {
         val zone = ZoneId.systemDefault()
+        val dateTimeFormat = remember(java.util.Locale.getDefault()) {
+            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+        }
         val days = entries.groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate() }
         days.keys.sortedDescending().forEach { day ->
             Text(day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)), style = MaterialTheme.typography.titleSmall)
@@ -256,7 +259,7 @@ internal fun ClipboardHistoryView(owner: ClipboardController) {
                 key(entry.id) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(entry.text.take(240), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                        Text("${if (entry.origin == "mac") "From Mac" else "From phone"} · ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(entry.timestamp))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${if (entry.origin == "mac") "From Mac" else "From phone"} · ${dateTimeFormat.format(java.util.Date(entry.timestamp))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { owner.copyHistory(entry) }) {
                                 Icon(painterResource(R.drawable.ic_clipboard), contentDescription = null, modifier = Modifier.size(18.dp))

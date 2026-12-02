@@ -299,7 +299,7 @@ struct SmsView: View {
                 Spacer(minLength: 8)
                 VStack(alignment: .trailing, spacing: 4) {
                   if card.dateMillis > 0 {
-                    Text(date(card.dateMillis), format: .dateTime.month().day())
+                    Text(smsCardDateLabel(date(card.dateMillis)))
                       .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
                   }
                   if unread > 0 {
@@ -397,7 +397,7 @@ struct SmsView: View {
     Text(row.address)
     Text(row.direction == 1 ? "Sent" : "Received")
     if row.dateMillis > 0 {
-      Text(date(row.dateMillis), format: .dateTime.month().day().hour().minute())
+      Text(smsMessageTimestampLabel(date(row.dateMillis), includeDateToday: true))
     }
   }
 
@@ -446,7 +446,7 @@ struct SmsView: View {
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
               if index == 0 || !Calendar.current.isDate(date(rows[index - 1].dateMillis), inSameDayAs: date(row.dateMillis)) {
-                Text(date(row.dateMillis), format: .dateTime.weekday(.wide).month(.abbreviated).day())
+                Text(smsDayHeaderLabel(date(row.dateMillis)))
                   .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
                   .frame(maxWidth: .infinity).padding(.top, 3)
               }
@@ -501,7 +501,7 @@ struct SmsView: View {
 
   @ViewBuilder private func metadata(_ row: SmsMessageRow, peer: DeviceIdentity, mixed: Bool) -> some View {
     if row.pending { Text("Sending") }
-    Text(date(row.dateMillis), format: .dateTime.hour().minute())
+    Text(smsMessageTimestampLabel(date(row.dateMillis)))
     // SIM labels appear only in a conversation that really mixes origins; an unknown incoming row stays silent.
     if mixed && (row.direction == 1 || row.subscriptionId != 0) {
       Text(model.simName(peer, subscriptionId: row.subscriptionId))
@@ -709,4 +709,58 @@ private struct SmsComposerView: View {
       .buttonStyle(AniCeButtonStyle(quiet: true, compact: true))
     }
   }
+}
+
+func smsCardDateLabel(
+  _ value: Date,
+  now: Date = Date(),
+  calendar: Calendar = .current,
+  locale: Locale = .current
+) -> String {
+  var style: Date.FormatStyle = if calendar.isDate(value, inSameDayAs: now) {
+    .dateTime.hour().minute()
+  } else if calendar.component(.year, from: value) == calendar.component(.year, from: now) {
+    .dateTime.month(.abbreviated).day()
+  } else {
+    .dateTime.year().month(.abbreviated).day()
+  }
+  style.calendar = calendar
+  style.timeZone = calendar.timeZone
+  style.locale = locale
+  return value.formatted(style)
+}
+
+func smsDayHeaderLabel(
+  _ value: Date,
+  now: Date = Date(),
+  calendar: Calendar = .current,
+  locale: Locale = .current
+) -> String {
+  var style: Date.FormatStyle = calendar.component(.year, from: value) == calendar.component(.year, from: now)
+    ? .dateTime.weekday(.wide).month(.abbreviated).day()
+    : .dateTime.weekday(.wide).month(.abbreviated).day().year()
+  style.calendar = calendar
+  style.timeZone = calendar.timeZone
+  style.locale = locale
+  return value.formatted(style)
+}
+
+func smsMessageTimestampLabel(
+  _ value: Date,
+  now: Date = Date(),
+  calendar: Calendar = .current,
+  locale: Locale = .current,
+  includeDateToday: Bool = false
+) -> String {
+  var style: Date.FormatStyle = if !includeDateToday && calendar.isDate(value, inSameDayAs: now) {
+    .dateTime.hour().minute()
+  } else if calendar.component(.year, from: value) == calendar.component(.year, from: now) {
+    .dateTime.month(.abbreviated).day().hour().minute()
+  } else {
+    .dateTime.year().month(.abbreviated).day().hour().minute()
+  }
+  style.calendar = calendar
+  style.timeZone = calendar.timeZone
+  style.locale = locale
+  return value.formatted(style)
 }

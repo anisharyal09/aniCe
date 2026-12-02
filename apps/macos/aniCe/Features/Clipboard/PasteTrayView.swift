@@ -550,7 +550,7 @@ struct PasteTrayExpandedPreview: View {
       HStack {
         Label(entry.origin == "phone" ? "From phone" : "From Mac", systemImage: entry.origin == "phone" ? "iphone" : "laptopcomputer")
         Spacer()
-        Text(entry.timestamp, format: .dateTime.month().day().hour().minute())
+        Text(clipboardTimestampLabel(entry.timestamp))
       }.font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
       ScrollView {
         Text(entry.text).font(.body).textSelection(.enabled)
@@ -683,7 +683,7 @@ private struct PasteTrayCard: View {
 
   private var footer: some View {
     HStack {
-      Text("\(entry.origin == "phone" ? "Phone" : "Mac") · \(entry.timestamp.formatted(.dateTime.hour().minute()))")
+      Text("\(entry.origin == "phone" ? "Phone" : "Mac") · \(clipboardTimestampLabel(entry.timestamp))")
         .font(.system(size: 9)).foregroundStyle(AniCePalette.secondaryText(scheme)).lineLimit(1)
 
       Spacer()

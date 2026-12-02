@@ -303,25 +303,36 @@ struct ClipboardActivityView: View {
         HStack(alignment: .center, spacing: 14) {
           Image(systemName: "doc.on.clipboard").font(.title3).accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-              Text("Clipboard").font(.callout.weight(.medium))
-              Text(item.timestamp, format: .dateTime.hour().minute())
-                .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
-              Spacer(minLength: 8)
-              Text(item.received ? "From phone" : "From Mac")
-                .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
+            ViewThatFits(in: .horizontal) {
+              HStack(spacing: 6) {
+                Text("Clipboard").font(.callout.weight(.medium)).fixedSize()
+                Text(clipboardTimestampLabel(item.timestamp))
+                  .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme)).fixedSize()
+              }
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Clipboard").font(.callout.weight(.medium)).fixedSize()
+                Text(clipboardTimestampLabel(item.timestamp))
+                  .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme)).fixedSize()
+              }
             }
             if let preview = item.textPreview { Text(preview).font(.callout).lineLimit(2) }
             else { Text("Preview hidden for marked clipboard items").font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme)) }
           }
-          Spacer(minLength: 8)
-          if item.sample != nil {
-            Button { copyStatus = model.copyActivity(item.id) ? "Copied" : "Could not copy" } label: {
-              Label(copyStatus ?? "Copy", systemImage: "doc.on.doc")
-            }.buttonStyle(AniCeHoverButtonStyle()).accessibilityLabel(copyStatus ?? "Copy clipboard item")
+          .frame(maxWidth: .infinity, alignment: .leading)
+          VStack(alignment: .trailing, spacing: 4) {
+            Text(item.received ? "From phone" : "From Mac")
+              .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme)).lineLimit(1)
+            HStack(spacing: 10) {
+              if item.sample != nil {
+                Button { copyStatus = model.copyActivity(item.id) ? "Copied" : "Could not copy" } label: {
+                  Label(copyStatus ?? "Copy", systemImage: "doc.on.doc")
+                }.buttonStyle(AniCeHoverButtonStyle()).fixedSize().accessibilityLabel(copyStatus ?? "Copy clipboard item")
+              }
+              Button { model.dismissActivity(item.id) } label: { Text("Dismiss") }
+                .buttonStyle(AniCeHoverButtonStyle()).fixedSize().foregroundStyle(AniCePalette.secondaryText(scheme))
+            }
           }
-          Button { model.dismissActivity(item.id) } label: { Text("Dismiss") }
-            .buttonStyle(AniCeHoverButtonStyle()).foregroundStyle(AniCePalette.secondaryText(scheme))
+          .fixedSize()
         }.padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
           .onChange(of: item.id) { _, _ in copyStatus = nil }
       } else {
@@ -334,8 +345,12 @@ struct ClipboardActivityView: View {
             .buttonStyle(AniCeHoverButtonStyle()).accessibilityLabel("Dismiss clipboard activity")
         }
         ViewThatFits(in: .horizontal) {
-          HStack { origin(item); Text(item.timestamp, format: .dateTime.hour().minute()); direction(item) }
-          VStack(alignment: .leading) { origin(item); HStack { Text(item.timestamp, format: .dateTime.hour().minute()); direction(item) } }
+          Text("\(item.received ? "From phone" : "From Mac") · \(clipboardTimestampLabel(item.timestamp)) · \(item.received ? "Received" : "Sent to phone")")
+            .fixedSize()
+          VStack(alignment: .leading, spacing: 2) {
+            Text("\(item.received ? "From phone" : "From Mac") · \(clipboardTimestampLabel(item.timestamp))")
+            direction(item)
+          }
         }.font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
         if let preview = item.textPreview { Text(preview).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading) }
         else { Text("Preview hidden for marked clipboard items").font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme)) }
@@ -397,8 +412,15 @@ struct ClipboardHistoryView: View {
             VStack(alignment: .leading, spacing: 6) {
               Text(String(entry.text.prefix(240))).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
               ViewThatFits(in: .horizontal) {
-                HStack { metadata(entry); Spacer(); actions(entry) }
-                VStack(alignment: .leading, spacing: 4) { metadata(entry); HStack { actions(entry) } }
+                HStack(spacing: 8) {
+                  metadata(entry)
+                  Spacer(minLength: 8)
+                  HStack(spacing: 4) { actions(entry) }.fixedSize(horizontal: true, vertical: false)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                  metadata(entry)
+                  HStack(spacing: 4) { actions(entry) }
+                }
               }.controlSize(.small)
             }
             .padding(.vertical, 8)
@@ -433,8 +455,9 @@ struct ClipboardHistoryView: View {
           .font(.caption2)
           .foregroundStyle(AniCePalette.warning(scheme))
       }
-      Text(entry.origin == "mac" ? "From Mac" : "From phone")
-      Text(entry.timestamp, format: .dateTime.hour().minute())
+      Text("\(entry.origin == "mac" ? "From Mac" : "From phone") · \(clipboardTimestampLabel(entry.timestamp))")
+        .lineLimit(1)
+        .fixedSize(horizontal: true, vertical: false)
     }
     .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
   }
@@ -450,4 +473,19 @@ struct ClipboardHistoryView: View {
     }
     .buttonStyle(AniCeHoverButtonStyle(feedbackPadding: 3))
   }
+}
+
+func clipboardTimestampLabel(
+  _ value: Date,
+  now: Date = Date(),
+  calendar: Calendar = .current,
+  locale: Locale = .current
+) -> String {
+  var style: Date.FormatStyle = calendar.component(.year, from: value) == calendar.component(.year, from: now)
+    ? .dateTime.month(.abbreviated).day().hour().minute()
+    : .dateTime.year().month(.abbreviated).day().hour().minute()
+  style.calendar = calendar
+  style.timeZone = calendar.timeZone
+  style.locale = locale
+  return value.formatted(style)
 }

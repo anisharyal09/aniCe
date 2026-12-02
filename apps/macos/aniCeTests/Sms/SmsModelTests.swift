@@ -2056,4 +2056,47 @@ final class SmsModelTests: XCTestCase {
     try await Task.sleep(for: .milliseconds(80))
     XCTAssertEqual(sent(channel, 2).count, 1, "Empty thread list must not loop auto-loading")
   }
+
+  func testSmsDateFormattingIncludesDateForOlderMessagesAndYearForPriorYears() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+    let locale = Locale(identifier: "en_US_POSIX")
+    let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 15, minute: 30)))
+    let today = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 9, minute: 15)))
+    let olderSameYear = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 18, hour: 14, minute: 5)))
+    let priorYear = try XCTUnwrap(calendar.date(from: DateComponents(year: 2025, month: 11, day: 18, hour: 14, minute: 5)))
+
+    let todayBubble = smsMessageTimestampLabel(today, now: now, calendar: calendar, locale: locale)
+    XCTAssertFalse(todayBubble.contains("Dec"))
+    XCTAssertFalse(smsCardDateLabel(today, now: now, calendar: calendar, locale: locale).contains("Dec"))
+
+    let todaySearch = smsMessageTimestampLabel(today, now: now, calendar: calendar, locale: locale, includeDateToday: true)
+    XCTAssertTrue(todaySearch.contains("Dec"))
+    XCTAssertTrue(todaySearch.contains("2"))
+
+    let olderBubble = smsMessageTimestampLabel(olderSameYear, now: now, calendar: calendar, locale: locale)
+    XCTAssertTrue(olderBubble.contains("Nov"))
+    XCTAssertTrue(olderBubble.contains("18"))
+    XCTAssertFalse(olderBubble.contains("2026"))
+    let olderCard = smsCardDateLabel(olderSameYear, now: now, calendar: calendar, locale: locale)
+    XCTAssertTrue(olderCard.contains("Nov"))
+    XCTAssertTrue(olderCard.contains("18"))
+    let olderHeader = smsDayHeaderLabel(olderSameYear, now: now, calendar: calendar, locale: locale)
+    XCTAssertTrue(olderHeader.contains("Nov"))
+    XCTAssertTrue(olderHeader.contains("18"))
+    XCTAssertFalse(olderHeader.contains("2026"))
+
+    let priorBubble = smsMessageTimestampLabel(priorYear, now: now, calendar: calendar, locale: locale)
+    XCTAssertTrue(priorBubble.contains("Nov"))
+    XCTAssertTrue(priorBubble.contains("18"))
+    XCTAssertTrue(priorBubble.contains("2025"))
+    let priorCard = smsCardDateLabel(priorYear, now: now, calendar: calendar, locale: locale)
+    XCTAssertTrue(priorCard.contains("Nov"))
+    XCTAssertTrue(priorCard.contains("18"))
+    XCTAssertTrue(priorCard.contains("2025"))
+    let priorHeader = smsDayHeaderLabel(priorYear, now: now, calendar: calendar, locale: locale)
+    XCTAssertTrue(priorHeader.contains("Nov"))
+    XCTAssertTrue(priorHeader.contains("18"))
+    XCTAssertTrue(priorHeader.contains("2025"))
+  }
 }
