@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Installation and permissions
 
-Install aniCe on an Android 10+ phone and an Apple Silicon Mac running macOS 14.2+. Download `aniCe-android.apk` and `aniCe-mac.zip` from the [official releases](https://github.com/anisharyal09/aniCe/releases).
+Install aniCe on an Android 10+ phone and an Apple Silicon Mac running macOS 14.2+ (the beta.4 download runs on macOS 14+). Download `aniCe-android.apk` and `aniCe-mac.zip` from the [official releases](https://github.com/anisharyal09/aniCe/releases).
 
 BLE/LAN feature data stays on the local peer connection and uses authenticated encrypted sessions. Mac-to-Android HID uses system Bluetooth instead. Update checks and downloads contact GitHub; aniCe has no account, relay or telemetry service.
 
@@ -85,7 +85,7 @@ Public releases use self-signed certificates without Apple notarization. If macO
 2. Open **System Settings → Privacy & Security** and choose **Open Anyway** for that app.
 3. Authenticate and confirm the launch.
 
-On macOS 14, Control-click → **Open** is another first-launch path. Do not disable Gatekeeper globally. The Homebrew cask removes quarantine for its installed copy.
+On first launch, you can also Control-click → **Open** to approve the app. Do not disable Gatekeeper globally. The Homebrew cask removes quarantine for its installed copy.
 
 ### Keychain access
 
@@ -105,7 +105,7 @@ Configure **Settings → Permissions** in aniCe for phone-to-Mac input and suppo
 
 1. Enable Bluetooth on both devices. Use a shared local network for LAN.
 2. For first-time setup, keep both devices unlocked and aniCe open. Allow Android's Nearby Devices request and bring the phone close to the Mac.
-3. Compare all six digits shown on both screens and choose **Confirm** on both only if they match. These comparison digits are not entered. The nearby profile remains provisional, with physical acceptance and independent review pending.
+3. Compare all six digits shown on both screens and choose **Confirm** on both only if they match. These comparison digits are not entered. The nearby profile remains provisional, with physical acceptance and independent review pending. If the phone reports the Mac isn’t offering comparison, choose **Find nearby** on the Mac and retry, or use **Manual pair**.
 4. For older peers or additional devices, use **Manual pair** / **Add device**: show a QR invitation or six-digit PIN on Mac, scan or enter it on Android, then review the peer details and approve on both.
 5. After fresh secured Bluetooth readiness, approve Android's optional native auto-connect setup for that verified Mac. Declining preserves pairing and does not grant feature permissions.
 

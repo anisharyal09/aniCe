@@ -291,17 +291,22 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
         Column(content) {
             CompanionSetupStatus(companionSetup)
             if (pairing.nearbyFailure) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(pairing.status, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(pairing.status, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error)
                     if (pairing.nearbyTransportFailure && nearbyRecoveryAttempts < 2)
-                        Text("Retrying shortly…", style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = {
-                        pairing.cancel()
-                        nearbyDiscovery?.retry()
-                    }) { Text("Try again") }
-                    TextButton(onClick = { pairing.cancel(); navigation.pair() }) { Text("Manual pair") }
+                        Text("Retrying shortly…", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            pairing.cancel()
+                            nearbyDiscovery?.retry()
+                        }) { Text("Try again") }
+                        TextButton(onClick = { pairing.cancel(); navigation.pair() }) { Text("Manual pair") }
+                    }
                 }
             }
             io.github.anisharyal09.anice.update.UpdateNotice((context.applicationContext as io.github.anisharyal09.anice.AniCeApplication).updates)

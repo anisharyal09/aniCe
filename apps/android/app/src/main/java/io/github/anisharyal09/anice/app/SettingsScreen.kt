@@ -501,6 +501,7 @@ internal fun AboutScreen(context: Context) {
                         Toast.makeText(context, url, Toast.LENGTH_LONG).show()
                     }
                 },
+                icon = R.drawable.ic_share,
             )
             AboutFeedbackRow(
                 onReport = { uriHandler.openUri(reportUrl) },
@@ -628,7 +629,7 @@ private fun AboutFeedbackAction(label: String, icon: Int, onClick: () -> Unit, m
 
 @Composable
 private fun AboutDetailRow(label: String, detail: String, url: String, openUri: (String) -> Unit,
-    modifier: Modifier = Modifier, showDivider: Boolean = true) {
+    modifier: Modifier = Modifier, showDivider: Boolean = true, icon: Int = R.drawable.ic_external_link) {
     Column(modifier) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth < 240.dp || LocalDensity.current.fontScale >= 1.6f
@@ -640,7 +641,7 @@ private fun AboutDetailRow(label: String, detail: String, url: String, openUri: 
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(detail, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Icon(painterResource(R.drawable.ic_external_link), contentDescription = null,
+                        Icon(painterResource(icon), contentDescription = null,
                             modifier = Modifier.padding(start = 8.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -648,7 +649,7 @@ private fun AboutDetailRow(label: String, detail: String, url: String, openUri: 
                 Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Icon(painterResource(R.drawable.ic_external_link), contentDescription = null,
+                    Icon(painterResource(icon), contentDescription = null,
                         modifier = Modifier.padding(start = 8.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

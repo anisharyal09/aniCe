@@ -36,9 +36,8 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Fixed
 
-- Use `WIFI_MODE_FULL_LOW_LATENCY` on Android 10+ for Audio Sharing Wi-Fi locks, keeping `WIFI_MODE_FULL_HIGH_PERF` only as a pre-API-29 fallback.
-- Guard `AccessibilityNodeInfo.stateDescription` check in `SettingsRefinementTests` to API 30+ for Android 10 (API 29) compatibility.
-
+- Lay out the nearby pairing failure banner as a full-width message with retry actions beneath it, and explain that **Find nearby** must be started on the Mac when it isn’t already offering comparison.
+- Use `WIFI_MODE_FULL_LOW_LATENCY` for Audio Sharing Wi-Fi locks on all supported Android versions.
 - Run capture on an audio-priority thread and sending off the UI thread.
   Keep up to six unsent packets in the background and only the newest three
   when returning. Refresh the wake lock off the UI thread.
@@ -59,6 +58,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 - Show native app-bar Back on About and apply safe drawing/keyboard insets to full-screen Mac control.
 - Exercise synthetic LAN address restoration without host Wi-Fi, and report native Wi-Fi or Bluetooth regressions as skipped when their required capabilities are unavailable.
 - Wait for the right-to-left settings fixture to draw before checking update-action alignment.
+- Guard `AccessibilityNodeInfo.stateDescription` check in `SettingsRefinementTests` to API 30+ for Android 10 (API 29) compatibility.
 
 ## [v0.9.0-beta.4]
 
@@ -67,7 +67,6 @@ Application release v0.9.0-beta.4, build 90024.
 ### Added
 
 - Show phone-side Mac input setup only after an access rejection or revocation; hide it after successful Start.
-
 - Add a separate 48 dp About Email action beside the GitHub issue form, with narrow/large-text reflow and a visible fallback when no email app is available.
 - Add a collapsed update-check preference that cancels automatic checks and persisted jobs when off, preserves manual checking and saves the choice across restarts; cover real scheduler re-arming, cancelled redirects/body reads and cached-check ownership.
 - Add credential-scoped private nicknames and an explicit Use nickname choice in saved-device details without modifying authenticated peer identity.

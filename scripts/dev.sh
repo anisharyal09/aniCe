@@ -16,6 +16,7 @@ usage() {
     echo "Usage: $0 mac [--preview|--transfer-preview] | android [--preview|--transfer-preview] [--serial DEVICE_SERIAL]"
     echo "Mac requires ANICE_DEVELOPMENT_TEAM; optional ANICE_CODE_SIGN_IDENTITY."
     echo "Preview modes use isolated app/data identities; Android UI previews require an explicit emulator serial."
+    echo "Set ANICE_KEEP_RUNNING=1 to launch beside an existing copy instead of quitting it first."
     echo "Local settings may be saved in scripts/dev.local.sh."
 }
 case "${1:-}" in
@@ -120,7 +121,10 @@ APPLESCRIPT
             grep -Fxq "Identifier=io.github.anisharyal09.anice.preview.transfer" <<< "$signature" || fail "Built app is not an isolated transfer preview."
         fi
     fi
-    pkill -x "$product" || true
+    # Scope the quit to this build so running release or preview copies stay open.
+    if [[ "${ANICE_KEEP_RUNNING:-0}" != "1" ]]; then
+        pkill -f "$app/Contents/MacOS/$product" || true
+    fi
     open -n "$app"
     echo "Launched: $app"
 else

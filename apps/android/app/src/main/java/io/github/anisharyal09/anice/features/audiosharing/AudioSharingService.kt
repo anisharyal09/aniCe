@@ -19,7 +19,6 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -274,11 +273,10 @@ class PrivateListeningService : Service() {
         wake?.acquire(60000)
         powerRefreshAt = android.os.SystemClock.elapsedRealtime()
         if (wifi == null) {
-            val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                else @Suppress("DEPRECATION") WifiManager.WIFI_MODE_FULL_HIGH_PERF
             try {
-                wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(mode,
-                    "$packageName:audio-sharing").apply { setReferenceCounted(false) }
+                wifi = applicationContext.getSystemService(WifiManager::class.java)
+                    .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "$packageName:audio-sharing")
+                    .apply { setReferenceCounted(false) }
             } catch (_: SecurityException) { /* Radio scheduling is best-effort; CPU/service ownership remains. */ }
         }
         try { if (wifi?.isHeld != true) wifi?.acquire() } catch (_: SecurityException) {}

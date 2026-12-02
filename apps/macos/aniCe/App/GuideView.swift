@@ -20,7 +20,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Pairing & Connections",
         summary: "Nearby confirmation, QR scan, manual code entry, and device nicknames.",
         symbol: "laptopcomputer.and.iphone",
-        body: "Pair in Devices. For nearby pairing, compare all six digits on both screens and confirm on both. With Manual pair, scan the Mac’s QR code or enter its PIN on the phone.\n\nIf you’re already paired, check Bluetooth and Local network separately in Devices. Resume if paused, or reconnect without pairing again. Bluetooth reconnect in the background needs Android’s native approval. To set up Wi-Fi automatically, enable Use local network automatically in Settings → Connection on both devices.\n\nEdit This device to share a new name, or set a private nickname for a paired device."
+        body: "Pair in Devices. For nearby pairing, compare all six digits on both screens and confirm on both. With Manual pair, scan the Mac’s QR code or enter its PIN on the phone. If the phone says this Mac isn’t offering comparison, choose Find nearby here and retry—or use Manual pair.\n\nIf you’re already paired, check Bluetooth and Local network separately in Devices. Resume if paused, or reconnect without pairing again. Bluetooth reconnect in the background needs Android’s native approval. To set up Wi-Fi automatically, enable Use local network automatically in Settings → Connection on both devices.\n\nEdit This device to share a new name, or set a private nickname for a paired device."
       ),
       GuideTopicEntry(
         topic: .permissions,

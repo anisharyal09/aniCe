@@ -39,8 +39,6 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
-- Replace Vision OCR in `NavigationAppearanceTests` with direct `GuideTopicEntry` and SwiftUI accessibility-node checks.
-
 - Resume phone audio after brief render-queue drains without another prefill.
   Keep up to eight packets waiting to render and fade in after packet gaps.
 - Stop receiving when the Mac output changes. Clear queued audio during LAN
@@ -52,13 +50,14 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 - Keep the latest SMS conversation preview when an older message arrives out of order.
 - Release failed transfer-offer notification state so the current offer can be announced again. Ignore obsolete or untagged update taps without clearing the current notice.
 - Restore the Mac Messages gear toggle so per-phone notification settings and **Connection details** open inline inside Messages instead of redirecting to Settings.
-- Check the Messages gear and its displayed connection status directly in hosted UI tests instead of relying on screenshot text recognition.
 - Unify the Auto connect label and capsule action, and remove obsolete preference-size/theme configuration.
 - Restore 20/50/100-item history capacity menus in compact Clipboard settings and History, retain paused/off access and remove duplicate feedback layers and unused clipboard helpers.
 - Keep Shelf edge labels/helpers together, align intrinsic selector faces and Shortcut controls to the trailing edge, and reflow narrow rows without clipping.
 - Preserve vertical trackpad inertia while releasing sideways drags, and explain Event Posting, notification and pasteboard access in Permissions.
 - Keep Vibrant navigation on native window materials, hide the redundant keyboard area in combined control, remove duplicate tray overflow access and reflect live Edge Drop sending state.
 - Keep clipboard-tray history consent inside its non-activating panel, avoiding detached alerts and main-window focus handoffs.
+- Replace Vision OCR in `NavigationAppearanceTests` with direct `GuideTopicEntry` content checks and accessibility-node inspection.
+- Check the Messages gear and its displayed connection status directly in hosted UI tests instead of relying on screenshot text recognition.
 
 ## [v0.9.0-beta.4]
 

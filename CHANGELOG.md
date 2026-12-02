@@ -23,19 +23,19 @@ Shared product changes, repository structure, documentation and development conv
 ### Changed
 
 - Add a categorized offline Guide with contextual help, wrapping sticky filters and entry points in Features and Settings. Explain connection, permission and device limits for clipboard sharing, input, notifications, Audio Sharing, Mac login Keychain access and Find Device.
-- Optimize Android **Control Mac** text reconciliation (`PhoneInputTextSync`) to navigate middle edits with Left/Right arrow transitions (`0x50` / `0x4F`) instead of deleting and retyping trailing text, and add a **Clear** button in **Type on Mac** and fullscreen trackpad to reset the local buffer without altering text on the Mac.
-- Refine Android **Mac Desk Deck** onto calm `surfaceContainer` sheets with soft catchlight highlights, grouped Output device and tabular volume readout, and inline **Ping Mac**.
+- Refine Android **Control Mac** typing and **Mac Desk Deck**, align persistent preference switches, segmented controls and Permissions organization, and extend Mac Native Glass surfaces.
 - Bound release-note Markdown parsing and native inline styling across Mac and Android, and prevent stale update reviews from resurrecting or duplicating.
 - Refine native notification attribution, quiet updates, and operation-bound actions for mirrored alerts, Messages, and file transfers.
-- Merge Android Find Mac into Desk Deck and align persistent preference switches, segmented controls, Permissions organization, and Mac Native Glass surfaces.
+- Raise the macOS deployment target to 14.2 for system audio capture.
 - Select native CI, dependency review and CodeQL work by changed inputs while preserving an always-reported merge gate and exact-commit release evidence. Share Cargo downloads across compatible jobs.
 - Skip redundant nightly Android emulator runs after successful verification, retain full weekly checks, and run the physical device lab on demand.
-- Cache Gradle downloads in the CodeQL Android job via `setup-java` (consistent with CI and Runtime), quit running Mac app instances before relaunching in `scripts/dev.sh`, and add repository badges, `ROADMAP.md` updates (voice recorder sync, push-to-talk intercom, and per-feature disable/Features list polish), and `DOCS.md` links.
+- Cache Gradle downloads in the CodeQL Android job through `setup-java`, consistent with CI and Runtime.
+- Scope `scripts/dev.sh` relaunch quitting to the current build and add `ANICE_KEEP_RUNNING` to launch beside a running copy.
+- Add repository status badges and link the roadmap from `README.md` and `DOCS.md`.
 
 ### Fixed
 
-- Use `WIFI_MODE_FULL_LOW_LATENCY` on Android 10+ for Audio Sharing Wi-Fi locks and replace Vision OCR in the macOS Guide UI test with direct `GuideTopicEntry` and SwiftUI accessibility-node checks.
-
+- Use `WIFI_MODE_FULL_LOW_LATENCY` for Audio Sharing Wi-Fi locks on all supported Android versions.
 - Keep more phone audio queued during short background stalls and resume Mac
   playback after brief queue drains without another prefill.
 - Keep Mac-to-phone startup from waiting on completed or cancelled transfers.
@@ -43,10 +43,12 @@ Shared product changes, repository structure, documentation and development conv
 - Keep Guide filter and expansion choices through Android recreation, make Guide bulk actions apply to every topic, and keep obsolete update actions from clearing a newer release notice.
 - Explain why mirrored call alerts may appear outside the selected-app list and show actionable feedback when an alert tap expires, fails or goes unconfirmed.
 - Include failing Android test names in GitHub annotations and preserve JUnit results when Gradle reports test failures.
+- Replace Vision OCR in the macOS Guide test with direct `GuideTopicEntry` content checks and accessibility-node inspection.
 - Prevent the Messages UI test from blocking while sending a synthetic click, and report when the hosted macOS runner cannot inspect a native switch.
 
-**Known limits:** Phone-to-Mac playback can stutter in the background.
-Bluetooth headphones can add delay when listening to Mac audio on Android.
+### Known limits
+
+Phone-to-Mac playback can stutter in the background. Bluetooth headphones can add delay when listening to Mac audio on Android.
 
 ## [v0.9.0-beta.4]
 

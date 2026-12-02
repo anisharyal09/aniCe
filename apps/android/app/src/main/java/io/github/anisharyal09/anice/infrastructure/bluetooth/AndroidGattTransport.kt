@@ -410,7 +410,7 @@ class AndroidGattTransport(
             return@dispatch
           }
           if (requireNotNull(payload).flags and requiredDiscoveryFlags != requiredDiscoveryFlags) {
-            finish(false, "This Mac does not offer code comparison. Open Manual pair to use QR or PIN.")
+            finish(false, "This Mac isn't offering nearby comparison right now. Open aniCe pairing on the Mac, choose Find nearby, then try again — or use Manual pair with a QR code or PIN.")
             return@dispatch
           }
           subscribe(g)

@@ -141,44 +141,43 @@ fun FeaturesScreen(
             }
             if (!favouritesOnly) {
                 item(key = "more-built-in") {
-                    Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        )
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Row(
                             Modifier
-                                .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .clickable(role = Role.Button, onClickLabel = "Open Guide") {
                                     navigation.openGuide(null)
                                 }
-                                .padding(vertical = 10.dp),
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
                                 text = buildAnnotatedString {
-                                    append("More built into ani")
+                                    append("More in ")
                                     withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
-                                        append("Ce")
+                                        append("aniCe")
                                     }
-                                    append(" — ")
+                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))) {
+                                        append(" · ")
+                                    }
                                     withStyle(SpanStyle(fontWeight = FontWeight.Medium)) {
-                                        append("see guide")
+                                        append("Guide")
                                     }
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Icon(
                                 painter = painterResource(R.drawable.ic_chevron_forward),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.size(12.dp),
                             )
                         }
                     }

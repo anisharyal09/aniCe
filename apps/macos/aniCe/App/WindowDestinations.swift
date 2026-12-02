@@ -71,7 +71,7 @@ struct MacPermissionSummary: View {
       }
       if showGranted {
         permission("System audio recording",
-          status: audioCapturePrepared ? "Allowed" : "On demand",
+          status: audioCapturePrepared ? "Allowed this session" : "On demand",
           purpose: "Captures Mac system audio for Audio Sharing (Mac → Phone). Requested when you prepare audio in Audio Sharing.")
         permission("Login Keychain",
           status: "System prompt",
@@ -138,7 +138,7 @@ struct AboutShareLinks: View {
           .padding(.horizontal, 4).frame(minHeight: 36).contentShape(Rectangle())
       }
       .buttonStyle(AniCeHoverButtonStyle())
-      .accessibilityLabel("Copy aniCe GitHub link")
+      .accessibilityLabel(copiedLabel == "link" ? "aniCe GitHub link copied" : "Copy aniCe GitHub link")
 
       Button {
         NSPasteboard.general.clearContents()
@@ -150,7 +150,7 @@ struct AboutShareLinks: View {
           .padding(.horizontal, 4).frame(minHeight: 36).contentShape(Rectangle())
       }
       .buttonStyle(AniCeHoverButtonStyle())
-      .accessibilityLabel("Copy Homebrew install command")
+      .accessibilityLabel(copiedLabel == "brew" ? "Homebrew command copied" : "Copy Homebrew install command")
     }
     .foregroundStyle(AniCePalette.secondaryText(colorScheme)).fixedSize()
   }

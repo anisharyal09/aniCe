@@ -240,40 +240,40 @@ struct FeaturesView: View {
   }
 
   private var moreBuiltInCard: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      AniCePalette.separator(colorScheme).opacity(0.6).frame(height: 0.5)
-        .padding(.top, 20)
-        .padding(.bottom, 10)
+    HStack(spacing: 0) {
+      Spacer(minLength: 0)
       Button {
         navigation.openGuide(nil)
       } label: {
-        HStack(spacing: 8) {
+        HStack(spacing: 5) {
           (
-            Text("More built into ani")
+            Text("More in ")
               .foregroundColor(AniCePalette.secondaryText(colorScheme))
-            + Text("Ce")
+            + Text("aniCe")
               .foregroundColor(AniCePalette.accent(colorScheme))
-            + Text(" — ")
-              .foregroundColor(AniCePalette.secondaryText(colorScheme))
-            + Text("see guide")
+            + Text(" · ")
+              .foregroundColor(AniCePalette.secondaryText(colorScheme).opacity(0.6))
+            + Text("Guide")
               .fontWeight(.medium)
               .foregroundColor(AniCePalette.secondaryText(colorScheme))
           )
           .font(.system(size: 12 * fontScale))
           .lineLimit(1)
           .truncationMode(.tail)
-          Spacer(minLength: 12)
           Image(systemName: "chevron.right")
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.7))
+            .font(.system(size: 9.5, weight: .medium))
+            .foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.6))
         }
+        .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .frame(minHeight: 32)
         .contentShape(Rectangle())
       }
       .buttonStyle(AniCeHoverButtonStyle(feedbackPadding: 4))
+      .accessibilityLabel("Open aniCe Guide")
+      Spacer(minLength: 0)
     }
-    .accessibilityLabel("More built into aniCe — see guide")
+    .padding(.top, 16)
   }
 
 }

@@ -153,6 +153,12 @@ extension SessionTests {
       empty.layoutSubtreeIfNeeded()
       XCTAssertLessThan(empty.bounds.height, 1, "Granted permission rows must not occupy All")
     }
+    let prepared = NSHostingView(rootView: MacPermissionSummary(
+      clipboard: clipboard, notifications: .authorized, showGranted: true, audioCapturePrepared: true)
+      .frame(width: 300))
+    prepared.frame.size = prepared.fittingSize
+    prepared.layoutSubtreeIfNeeded()
+    XCTAssertGreaterThan(prepared.bounds.height, 90, "The prepared system-audio row must occupy space")
     XCTAssertFalse(MacPermissionSummary.notificationsAllowed(.denied))
     XCTAssertFalse(MacPermissionSummary.notificationsAllowed(.notDetermined))
     XCTAssertFalse(MacPermissionSummary.notificationsAllowed(nil))
@@ -1400,7 +1406,7 @@ final class BetaUpdatePreferenceTests: XCTestCase {
       inlineHost.layoutSubtreeIfNeeded()
       XCTAssertGreaterThan(inlineHost.bounds.width, 0)
       XCTAssertGreaterThan(inlineHost.bounds.height, 0)
-      if accessibilityNodes(inlineHost).count > 1 {
+      if uiInspectionAvailable(inlineHost, "inline Guide checks") {
         let inlineText = try recognizedText(inlineHost)
         XCTAssertFalse(inlineText.contains("How transfers work"))
         XCTAssertFalse(inlineText.contains("How Control Android works"))
@@ -1439,13 +1445,12 @@ final class BetaUpdatePreferenceTests: XCTestCase {
         featHost.frame.size = CGSize(width: 720, height: 820)
         featHost.layoutSubtreeIfNeeded()
         XCTAssertNotNil(featHost.bitmapImageRepForCachingDisplay(in: featHost.bounds))
-        if accessibilityNodes(featHost).count > 1 {
+        if uiInspectionAvailable(featHost, "Features view checks") {
           let featText = try recognizedText(featHost)
           if favouritesOnly {
-            XCTAssertFalse(featText.contains("More built into aniCe"))
+            XCTAssertFalse(featText.contains("More in aniCe"))
           } else {
-            XCTAssertTrue(featText.contains("More built into aniCe"))
-            XCTAssertTrue(featText.contains("see guide"))
+            XCTAssertTrue(featText.contains("More in aniCe"))
           }
         }
         if !favouritesOnly, let path = ProcessInfo.processInfo.environment["ANICE_REVIEW_RENDER_DIR"] {
@@ -1495,7 +1500,7 @@ final class BetaUpdatePreferenceTests: XCTestCase {
         try data.write(to: directory.appendingPathComponent("mac-guide-\(scheme).png"))
       }
 
-      if accessibilityNodes(guideHost).count > 1 {
+      if uiInspectionAvailable(guideHost, "Guide UI checks") {
         let initialText = try recognizedText(guideHost)
         XCTAssertTrue(initialText.contains("aniCe Guide"))
         XCTAssertTrue(initialText.contains("Open Link in Mac"))
@@ -1506,35 +1511,35 @@ final class BetaUpdatePreferenceTests: XCTestCase {
           try click(guideHost, in: window, at: linkPoint)
           try await settle(guideHost)
           XCTAssertTrue(try recognizedText(guideHost).contains("launches it directly"))
-        }
+        } else { reportMissingControl("Open Link in Mac", in: "Guide") }
         if let controlPoint = try textCenter(guideHost, matching: "Control") {
           try click(guideHost, in: window, at: controlPoint)
           try await settle(guideHost)
           let controlText = try recognizedText(guideHost)
           XCTAssertTrue(controlText.contains("Floating Key"))
           XCTAssertTrue(controlText.contains("Desk Deck") || controlText.contains("Monitor Mac vitals"))
-        }
+        } else { reportMissingControl("Control", in: "Guide") }
         if let sharePoint = try textCenter(guideHost, matching: "Share & Files") {
           try click(guideHost, in: window, at: sharePoint)
           try await settle(guideHost)
           let filteredText = try recognizedText(guideHost)
           XCTAssertFalse(filteredText.contains("Pairing & Connections"))
           XCTAssertTrue(filteredText.contains("Open Link in Mac"))
-        }
+        } else { reportMissingControl("Share & Files", in: "Guide") }
         if let allPoint = try textCenter(guideHost, matching: "All") {
           try click(guideHost, in: window, at: allPoint)
           try await settle(guideHost)
-        }
+        } else { reportMissingControl("All", in: "Guide") }
         if let expandPoint = try textCenter(guideHost, matching: "Expand all") {
           try click(guideHost, in: window, at: expandPoint)
           try await settle(guideHost)
           XCTAssertTrue(try recognizedText(guideHost).contains("Collapse all"))
-        }
+        } else { reportMissingControl("Expand all", in: "Guide") }
         if let collapsePoint = try textCenter(guideHost, matching: "Collapse all") {
           try click(guideHost, in: window, at: collapsePoint)
           try await settle(guideHost)
           XCTAssertTrue(try recognizedText(guideHost).contains("Expand all"))
-        }
+        } else { reportMissingControl("Collapse all", in: "Guide") }
       }
 
       let contextualHost = NSHostingView(rootView: GuideView(initialTopic: .pairingAndConnection)
@@ -1547,20 +1552,33 @@ final class BetaUpdatePreferenceTests: XCTestCase {
       contextualHost.frame.size = CGSize(width: 680, height: 780)
       try await settle(contextualHost)
       XCTAssertNotNil(contextualHost.bitmapImageRepForCachingDisplay(in: contextualHost.bounds))
-      if accessibilityNodes(contextualHost).count > 1 {
+      if uiInspectionAvailable(contextualHost, "contextual Guide checks") {
         XCTAssertTrue(try recognizedText(contextualHost).contains("compare all six digits"))
         if let pairingPoint = try textCenter(contextualHost, matching: "Pairing & Connections") {
           try click(contextualHost, in: window, at: pairingPoint)
           try await settle(contextualHost)
           XCTAssertFalse(try recognizedText(contextualHost).contains("compare all six digits"))
-        }
+        } else { reportMissingControl("Pairing & Connections", in: "contextual Guide") }
         if let expandContext = try textCenter(contextualHost, matching: "Expand all") {
           try click(contextualHost, in: window, at: expandContext)
           try await settle(contextualHost)
           XCTAssertTrue(try recognizedText(contextualHost).contains("compare all six digits"))
-        }
+        } else { reportMissingControl("Expand all", in: "contextual Guide") }
       }
     }
+  }
+
+  /// Surfaces hosted-runner accessibility gaps instead of silently skipping assertions.
+  private func uiInspectionAvailable(_ host: NSView, _ context: String) -> Bool {
+    guard accessibilityNodes(host).count > 1 else {
+      print("::warning::Skipping \(context): hosted runner exposes no accessibility nodes")
+      return false
+    }
+    return true
+  }
+
+  private func reportMissingControl(_ query: String, in context: String) {
+    print("::warning::Skipping \(context) interaction: no accessibility element matched \(query)")
   }
 
   private func accessibilityNodes(_ root: Any) -> [NSObject] {

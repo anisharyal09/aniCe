@@ -294,6 +294,7 @@ import Network
       ?? "/private/tmp/aniCe-reference-renders", isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     var renders = 0
+    let phoneAudio = MacPhoneAudioModel(preferences: preferences)
     for (index, name) in ["Pixel 9", "Alexandra’s Android phone for work and travel"].enumerated() {
       let key = P256.Signing.PrivateKey()
       let peer = try DeviceIdentity.decode(JSONSerialization.data(withJSONObject: [
@@ -319,7 +320,7 @@ import Network
         for scheme: ColorScheme in [.light, .dark] {
           for showPlayback in [true, false] where showPlayback || (index == 0 && !incoming) {
           let view = CompanionView(identity: IdentityViewModel(service: service), discovery: discovery,
-            pairing: pairing, session: session, lan: lan, audioSharing: MacAudioSharingModel(preferences: nil), connectionPause: MacConnectionPauseModel(), playback: showPlayback ? playback : quietPlayback, transfer: transfer, clipboard: MacClipboardModel(native: ClipboardNativeFake()),
+            pairing: pairing, session: session, lan: lan, audioSharing: MacAudioSharingModel(preferences: nil), phoneAudio: phoneAudio, connectionPause: MacConnectionPauseModel(), playback: showPlayback ? playback : quietPlayback, transfer: transfer, clipboard: MacClipboardModel(native: ClipboardNativeFake()),
             keyboardTrackpad: keyboardTrackpad, floatingKeyboard: floatingKeyboard, phonePower: MacPhonePowerModel(), navigation: ConnectionNavigation(),
             openMainWindow: { XCTFail("Rendering opened the main window") })
             .environment(\.colorScheme, scheme)

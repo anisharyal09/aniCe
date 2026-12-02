@@ -5,7 +5,7 @@
 
 Download builds from [GitHub Releases](https://github.com/anisharyal09/aniCe/releases). See [installation and permissions](FIRST_INSTALL_GUIDE.md) for OS prompts, or [development setup](../CONTRIBUTING.md) to build from source.
 
-- **Mac:** Apple Silicon and macOS 14.2 or newer. Extract `aniCe-mac.zip`, move `aniCe.app` to Applications and open it. The current release pipeline uses a self-signed certificate, without Apple notarization; macOS may require explicit approval in System Settings → Privacy & Security. Do not disable Gatekeeper globally.
+- **Mac:** Apple Silicon and macOS 14.2 or newer (the beta.4 download runs on macOS 14+). Extract `aniCe-mac.zip`, move `aniCe.app` to Applications and open it. The current release pipeline uses a self-signed certificate, without Apple notarization; macOS may require explicit approval in System Settings → Privacy & Security. Do not disable Gatekeeper globally.
 - **Android:** Android 10 or newer. Open `aniCe-android.apk` and approve installation from the app used to download it. Development builds use a different signer; Android cannot update them in place with a production APK. Preserve anything needed before deliberately removing a development installation, since uninstalling removes app data and trust.
 
 ## Pair your devices
@@ -17,7 +17,7 @@ Download builds from [GitHub Releases](https://github.com/anisharyal09/aniCe/rel
 
 The immediate connection targets the Mac just verified, not a new generic candidate. If Bluetooth fails after confirmation, the saved pairing remains: keep aniCe open on the Mac and use **Connect**, not another pairing/reset.
 
-For older peers or additional devices, choose **Manual pair** / **Add device**. On Mac show a QR code or six-digit PIN; on Android scan or enter it, then check the device name and approve on both screens. An entered PIN is different from the nearby comparison code. Pause nearby setup stops discovery; Find nearby resumes. Mac dismissal temporarily rate-limits fresh nearby requests.
+For older peers or additional devices, choose **Manual pair** / **Add device**. On Mac show a QR code or six-digit PIN; on Android scan or enter it, then check the device name and approve on both screens. An entered PIN is different from the nearby comparison code. Pause nearby setup stops discovery; Find nearby resumes. If the phone reports the Mac isn’t offering comparison, choose **Find nearby** on the Mac and retry, or use **Manual pair**. Mac dismissal temporarily rate-limits fresh nearby requests.
 
 Keep Bluetooth enabled. If an invitation expires or pairing is declined, start a new invitation from the Mac. Approving pairing saves trust locally on each device. Forgetting a device is also local.
 
@@ -51,7 +51,7 @@ Automatic receiving is enabled for new pairings. Review each sender's file-trans
 
 ## Find help in aniCe
 
-Open the offline **aniCe Guide** with **?** in the toolbar, **More built into aniCe** in Features, or **Settings → General → Guide**. On Mac, **Help → aniCe Guide** also opens it. The toolbar button opens a relevant topic when one is available.
+Open the offline **aniCe Guide** with **?** in the toolbar, **More in aniCe · Guide** in Features, or **Settings → General → Guide**. On Mac, **Help → aniCe Guide** also opens it. The toolbar button opens a relevant topic when one is available.
 
 If a call alert reaches Mac but **Answer** has no effect, use the phone while it is still ringing. **Request sent to phone** confirms dispatch only. See [notification troubleshooting](features/NOTIFICATION_MIRRORING.md#if-an-alert-or-action-doesnt-work) for app selection, SIM permissions, and listener recovery.
 

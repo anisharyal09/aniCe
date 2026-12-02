@@ -63,7 +63,7 @@ internal fun showsAppBarBack(destination: AppDestination, route: DeviceRoute,
 // Only local presentation identifiers are persisted; feature support remains with its owner.
 enum class AppFeature(val label: String, private val savedName: String? = null) {
     PhoneInput("Control Mac"), DeskDeck("Mac Desk Deck"), Files("Send files"), Clipboard("Clipboard"),
-    Playback("Now Playing"), Sms("Messages"), AudioSharing("Audio Sharing", "PrivateListening");
+    Playback("Now Playing"), AudioSharing("Audio Sharing", "PrivateListening"), Sms("Messages");
     internal val storageKey: String get() = savedName ?: name
     fun toggled(value: String): String {
         val saved = favourites(value).toMutableList()

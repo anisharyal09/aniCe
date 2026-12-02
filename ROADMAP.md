@@ -20,7 +20,7 @@
 - **Hotspot path:** Direct hotspot fallback when no shared local Wi-Fi network is available.
 - **Cross-device Voice Recorder:** Record on Mac from Android and vice versa alongside on-device recording controls, with explicit transfer/sync of recordings between devices over the existing File Transfer protocol.
 - **Push-to-Talk Intercom (Phone Mic ↔ Mac Speaker):** Use the phone microphone to announce through Mac speakers (and Mac microphone through phone speakers) over the existing secured LAN audio channel; push-to-talk avoids acoustic feedback, while acting as a virtual system microphone for other Mac apps would separately require driver signing/notarization.
-- **Auto lock / unlock Mac:** Proximity-based or biometric-gated Mac lock and unlock without storing recoverable plaintext secrets (secrets will be encrypted but still recoverable on the mac only).
+- **Auto lock / unlock Mac:** Proximity-based or biometric-gated Mac lock and unlock without storing recoverable plaintext secrets.
 - **Battery widgets & accessory battery:** Home/companion widgets and battery readouts extending beyond phone and Mac to connected accessories (such as watches and earbuds/AirPods where exposed by the OS).
 - **Screen Mirroring:** Low-latency screen sharing between Android and Mac.
 - **USB / Wired cable & ADB transport:** Wired connection support for stutter-free Screen Mirroring, Audio Sharing, and advanced device controls.
