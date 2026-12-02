@@ -22,6 +22,7 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Changed
 
+- Boost BLE connection priority/latency during active traffic, deliver live mirrored alerts before source-icon enrichment, speed up live SMS fallback, batch Android SMS thread lookups, and add session-local seen tracking in Messages across macOS and Android.
 - Add a categorized offline Guide with contextual help, wrapping sticky filters and entry points in Features and Settings. Explain connection, permission and device limits for clipboard sharing, input, notifications, Audio Sharing, Mac login Keychain access and Find Device.
 - Refine Android **Control Mac** typing and **Mac Desk Deck**, align persistent preference switches, segmented controls and Permissions organization, and extend Mac Native Glass surfaces.
 - Bound release-note Markdown parsing and native inline styling across Mac and Android, and prevent stale update reviews from resurrecting or duplicating.

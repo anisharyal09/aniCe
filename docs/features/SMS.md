@@ -8,7 +8,7 @@ Mac reply drafts and the selected phone/conversation remain in memory across pan
 
 Android keeps each local conversation's draft, SIM choice and pending send in the SMS owner across panel navigation. Returning to a pending send does not submit it again. Successful sends clear only their submitted draft; failed or unconfirmed sends retain it. Identity reset clears this presentation state and fences late send results.
 
-Open **Features → Messages** on either platform. Viewing messages never marks them read, and unread counts come from unread incoming SMS provider rows. No contacts permission or lookup is used.
+Open **Features → Messages** on either platform. Viewing messages never writes to Android's system SMS provider (reserved for the default SMS app), and unread counts come from unread incoming SMS provider rows; in-memory session state tracks the latest viewed timestamp per conversation to clear aniCe's own unread indicators until a newer message arrives. No contacts permission or lookup is used.
 
 ## Permissions
 
@@ -59,7 +59,7 @@ Conversations group by normalized address, including trimmed uppercase alphanume
 
 ## Paging and search
 
-Both panels start with 15 conversations and continue from the phone's `(dateMillis, threadId)` cursor. A visible load button remains available while another page exists. Opening a conversation requests the latest ten messages; **Show older messages** uses a separate older-history cursor. A newest-page refresh does not rewind that cursor on the Mac.
+Both panels start with 15 conversations and continue from the phone's `(dateMillis, threadId)` cursor. Android batches canonical-address and unread-count provider lookups per page. A visible load button remains available while another page exists. Opening a conversation requests the latest ten messages; **Show older messages** uses a separate older-history cursor. A newest-page refresh does not rewind that cursor on the Mac, and switching conversations while a page load is in flight queues the latest selection.
 
 Android prefers `content://mms-sms/conversations`, resolves canonical addresses and falls back to direct SMS/MMS rows when the conversations view is unavailable. Provider dirt is skipped and counted. Thread scans read `limit + 32` windows, complete boundary timestamp groups up to 2,048 rows and apply the lexical cursor in memory. Up to eight windows are examined per request. Reaching that work limit returns a continuation; an oversized group returns result 4. Partial reads do not replace a completed snapshot or advance its cursor. The direct-thread fallback supplies a degraded first page only.
 

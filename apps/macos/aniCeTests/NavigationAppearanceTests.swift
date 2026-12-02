@@ -1448,9 +1448,9 @@ final class BetaUpdatePreferenceTests: XCTestCase {
         if uiInspectionAvailable(featHost, "Features view checks") {
           let featText = try recognizedText(featHost)
           if favouritesOnly {
-            XCTAssertFalse(featText.contains("More in aniCe"))
+            XCTAssertFalse(featText.contains("Open aniCe Guide"))
           } else {
-            XCTAssertTrue(featText.contains("More in aniCe"))
+            XCTAssertTrue(featText.contains("Open aniCe Guide"))
           }
         }
         if !favouritesOnly, let path = ProcessInfo.processInfo.environment["ANICE_REVIEW_RENDER_DIR"] {

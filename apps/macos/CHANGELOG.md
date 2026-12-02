@@ -39,6 +39,8 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Update `PairingTests` after `Op 5` server-handle consumption and update the `FeaturesView` guide footer label check in `NavigationAppearanceTests`.
+- Isolate the Messages reply composer, auto-load conversations on LAN-only connect and after initial split-view history, queue rapid conversation switches, highlight the selected split-view thread, clear local unread badges once viewed, enrich live alerts quietly when LAN icons arrive, and request low BLE connection latency on central admission.
 - Log non-backpressure capability send failures in `MacCompanionSetup` instead of silently dropping them.
 - Resume phone audio after brief render-queue drains without another prefill.
   Keep up to eight packets waiting to render and fade in after packet gaps.

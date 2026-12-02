@@ -100,7 +100,7 @@ APPLESCRIPT
         build_options+=("DEVELOPMENT_TEAM=$ANICE_DEVELOPMENT_TEAM" "PRODUCT_NAME=$product" "PRODUCT_MODULE_NAME=aniCe"
             "PRODUCT_BUNDLE_IDENTIFIER=io.github.anisharyal09.anice.preview.transfer"
             'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG ANICE_DEVELOPMENT_KEYCHAIN ANICE_PREVIEW ANICE_TRANSFER_PREVIEW'
-            "INFOPLIST_KEY_CFBundleDisplayName=aniCe Transfer Preview")
+            "INFOPLIST_KEY_CFBundleDisplayName=aniCe")
     else
         build_options+=("DEVELOPMENT_TEAM=$ANICE_DEVELOPMENT_TEAM" "INFOPLIST_KEY_CFBundleDisplayName=aniCe ($branch)")
     fi

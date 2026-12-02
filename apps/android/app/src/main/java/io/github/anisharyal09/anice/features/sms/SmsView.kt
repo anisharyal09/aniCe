@@ -94,6 +94,12 @@ fun SmsView(owner: SmsController, peers: List<PeerTrustRecord>, modifier: Modifi
         }
 
         val threadId = owner.selectedThreadId
+        val dateFormat = remember(java.util.Locale.getDefault()) {
+            java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+        }
+        val dayFormat = remember(java.util.Locale.getDefault()) {
+            java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+        }
         if (threadId == null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Conversations", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -143,14 +149,15 @@ fun SmsView(owner: SmsController, peers: List<PeerTrustRecord>, modifier: Modifi
                                 }
                                 Spacer(Modifier.width(10.dp))
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(stamp(record.dateMillis), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (record.unreadCount > 0) {
+                                    Text(dateFormat.format(java.util.Date(record.dateMillis)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val unread = owner.effectiveUnread(record)
+                                    if (unread > 0) {
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
                                             color = MaterialTheme.colorScheme.primaryContainer
                                         ) {
                                             Text(
-                                                "${record.unreadCount} unread",
+                                                "$unread unread",
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -217,6 +224,7 @@ fun SmsView(owner: SmsController, peers: List<PeerTrustRecord>, modifier: Modifi
             }
             val conversationList = rememberLazyListState()
             val conversationRows = owner.conversation.asReversed()
+            val hasMultipleSims = remember(simEntries) { simEntries.map { it.subscriptionId }.distinct().size >= 2 }
             LaunchedEffect(threadId, conversationRows.lastOrNull()?.messageId) {
                 if (conversationRows.isNotEmpty()) conversationList.scrollToItem(conversationRows.size + if (owner.conversationMore) 0 else -1)
             }
@@ -225,29 +233,45 @@ fun SmsView(owner: SmsController, peers: List<PeerTrustRecord>, modifier: Modifi
                     TextButton(onClick = owner::loadConversation, enabled = !owner.loading) { Text("Show older messages") }
                 }
                 if (conversationRows.isEmpty()) item(key = "empty") {
-                    Text(if (owner.loading) "Loading messages…" else "No messages on this device",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 12.dp))
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (owner.loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(if (owner.loading) "Loading messages…" else "No messages on this device",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                items(conversationRows, key = { it.messageId }) { message ->
-                    val sim = if ((message.direction == 1L || message.subscriptionId != 0) && simEntries.map { it.subscriptionId }.distinct().size >= 2)
+                items(conversationRows.size, key = { idx -> conversationRows[idx].messageId }) { index ->
+                    val message = conversationRows[index]
+                    val showDayHeader = index == 0 || !sameCalendarDay(conversationRows[index - 1].dateMillis, message.dateMillis)
+                    val sim = if ((message.direction == 1L || message.subscriptionId != 0) && hasMultipleSims)
                         " · " + simName(message.subscriptionId, simEntries) else ""
+                    val unreadSuffix = if (owner.isMessageUnread(threadId, message)) " · Unread" else ""
                     val stateLabel = (if (message.direction == 1L) if (message.pending) "Sending" else "Sent" else "Received") +
-                        " · " + stamp(message.dateMillis) + sim + if (message.unread) " · Unread" else ""
+                        " · " + dateFormat.format(java.util.Date(message.dateMillis)) + sim + unreadSuffix
                     val outgoing = message.direction == 1L
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(0.85f),
-                            shape = RoundedCornerShape(
-                                topStart = 14.dp, topEnd = 14.dp,
-                                bottomStart = if (outgoing) 14.dp else 3.dp,
-                                bottomEnd = if (outgoing) 3.dp else 14.dp
-                            ),
-                            color = if (outgoing) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(message.text, style = MaterialTheme.typography.bodyMedium)
-                                Text(stateLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (showDayHeader) {
+                            Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    dayFormat.format(java.util.Date(message.dateMillis)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(0.85f),
+                                shape = RoundedCornerShape(
+                                    topStart = 14.dp, topEnd = 14.dp,
+                                    bottomStart = if (outgoing) 14.dp else 3.dp,
+                                    bottomEnd = if (outgoing) 3.dp else 14.dp
+                                ),
+                                color = if (outgoing) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(message.text, style = MaterialTheme.typography.bodyMedium)
+                                    Text(stateLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -413,8 +437,12 @@ private fun missingLabels(state: SmsPermissionState): String = listOfNotNull(
     if (!state.send) "send replies" else null,
 ).joinToString(", ").ifEmpty { "SMS access" }
 
-private fun stamp(millis: Long): String =
-    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(millis))
+private fun sameCalendarDay(aMillis: Long, bMillis: Long): Boolean {
+    val calA = java.util.Calendar.getInstance().apply { timeInMillis = aMillis }
+    val calB = java.util.Calendar.getInstance().apply { timeInMillis = bMillis }
+    return calA.get(java.util.Calendar.YEAR) == calB.get(java.util.Calendar.YEAR) &&
+        calA.get(java.util.Calendar.DAY_OF_YEAR) == calB.get(java.util.Calendar.DAY_OF_YEAR)
+}
 
 private fun Context.findActivity(): android.app.Activity? {
     var current: Context? = this

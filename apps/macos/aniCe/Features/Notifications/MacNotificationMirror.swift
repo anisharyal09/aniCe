@@ -408,20 +408,36 @@ final class MacNotificationMirrorModel: FeatureHandler {
       case 7: try handleActionResult(message, peerKey: peerKey)
       case 9:
         guard descriptor.transport == "lan" else { return .discarded }
-        try cacheSourceIcon(message, peerKey: peerKey)
+        try await cacheSourceIcon(message, peerKey: peerKey, peerName: descriptor.peer.displayName)
       default: return .discarded
       }
       return .handled
     } catch { return .discarded }
   }
 
-  private func cacheSourceIcon(_ message: NotificationWireMessage, peerKey: String) throws {
+  private func cacheSourceIcon(_ message: NotificationWireMessage, peerKey: String, peerName: String) async throws {
     let packageName = try message.text(0)
+    let icon = try message.bytes(1)
     let key = peerKey + ":" + packageName
     if sourceIcons[key] == nil, sourceIcons.count >= 128, let oldest = sourceIcons.keys.first {
       sourceIcons[oldest] = nil
     }
-    sourceIcons[key] = try message.bytes(1)
+    sourceIcons[key] = icon
+    let matchingKeys = records.compactMap { recordKey, stored in
+      stored.peerKey == peerKey && stored.value.packageName == packageName && stored.value.sourceIcon == nil ? recordKey : nil
+    }
+    for recordKey in matchingKeys {
+      guard let stored = records[recordKey],
+            stored.peerKey == peerKey,
+            stored.value.packageName == packageName,
+            stored.value.sourceIcon == nil else { continue }
+      let current = stored.value
+      let enriched = MirroredNotification(snapshotToken: "icon-refresh",
+        id: current.id, epoch: current.epoch, sequence: current.sequence, packageName: current.packageName,
+        appName: current.appName, title: current.title, body: current.body, sourceIcon: icon, actions: current.actions)
+      records[recordKey] = StoredNotification(peerKey: peerKey, value: enriched)
+      await notifier.post(peerKey: peerKey, peerName: peerName, value: enriched)
+    }
   }
 
   private func beginSnapshot(_ message: NotificationWireMessage, peerKey: String) throws {

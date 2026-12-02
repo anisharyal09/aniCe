@@ -253,6 +253,70 @@ final class NotificationMirrorTests: XCTestCase {
       identifier: request.identifier, userText: "", sourceEpoch: epoch, sourceSequence: 1))
   }
 
+  func testLiveAlertDeliveredBeforeSourceIconIsEnrichedQuietly() async throws {
+    let center = MirrorNotificationCenterSpy()
+    let notifier = MacNotificationMirrorNotifier(center: center)
+    let model = MacNotificationMirrorModel(notifier: notifier)
+    let channel = MockSecuredChannel(transport: "lan", peer: try androidPeer())
+    try await ready(model, channel)
+
+    let alert = NotificationWireMessage(kind: 2, fields: [
+      .text(""), .text(id), .text(epoch), .integer(1),
+      .text("com.example.chat"), .text("Chat"), .text("Ada"), .text("Ping"), .array([]),
+    ])
+    let alertResult = await model.handle(try alert.encode(), on: channel.descriptor)
+    XCTAssertEqual(alertResult, .handled)
+    XCTAssertEqual(center.added.count, 1)
+    XCTAssertTrue(center.added[0].content.attachments.isEmpty)
+    XCTAssertEqual(center.added[0].content.interruptionLevel, .active)
+
+    let root = try SessionFixtures().root("notification-vectors")
+    let valid = try XCTUnwrap(root["valid"] as? [[String: Any]])
+    let iconRow = try XCTUnwrap(valid.first { ($0["kind"] as? Int) == 9 })
+    let iconMessage = try XCTUnwrap(NotificationWireMessage.decode(SessionFixtures().b(iconRow, "bytes")))
+    let iconResult = await model.handle(try wire(9, [.text("com.example.chat"), .bytes(iconMessage.bytes(1))]), on: channel.descriptor)
+    XCTAssertEqual(iconResult, .handled)
+    XCTAssertEqual(center.added.count, 2)
+    XCTAssertFalse(center.added[1].content.attachments.isEmpty)
+    XCTAssertEqual(center.added[1].content.interruptionLevel, .passive)
+  }
+
+  func testSourceIconEnrichmentSkipsNotificationsRemovedWhilePosting() async throws {
+    let center = MirrorNotificationCenterSpy()
+    let notifier = MacNotificationMirrorNotifier(center: center)
+    let model = MacNotificationMirrorModel(notifier: notifier)
+    let channel = MockSecuredChannel(transport: "lan", peer: try androidPeer())
+    try await ready(model, channel)
+
+    let id2 = String(repeating: "b", count: 64)
+    for (seq, alertId) in [(Int64(1), id), (Int64(2), id2)] {
+      let alert = NotificationWireMessage(kind: 2, fields: [
+        .text(""), .text(alertId), .text(epoch), .integer(seq),
+        .text("com.example.chat"), .text("Chat"), .text("Ada"), .text("Ping \(seq)"), .array([]),
+      ])
+      let res = await model.handle(try alert.encode(), on: channel.descriptor)
+      XCTAssertEqual(res, .handled)
+    }
+    XCTAssertEqual(center.added.count, 2)
+
+    let root = try SessionFixtures().root("notification-vectors")
+    let valid = try XCTUnwrap(root["valid"] as? [[String: Any]])
+    let iconRow = try XCTUnwrap(valid.first { ($0["kind"] as? Int) == 9 })
+    let iconMessage = try XCTUnwrap(NotificationWireMessage.decode(SessionFixtures().b(iconRow, "bytes")))
+
+    center.delayNextCategoryRead = true
+    let iconTask = Task {
+      await model.handle(try wire(9, [.text("com.example.chat"), .bytes(iconMessage.bytes(1))]), on: channel.descriptor)
+    }
+    while center.pendingCategoryRead == nil { await Task.yield() }
+
+    model.retired(channel.descriptor)
+    center.resumeCategoryRead()
+    let iconResult = try await iconTask.value
+    XCTAssertEqual(iconResult, .handled)
+    XCTAssertEqual(center.added.count, 2, "Retired peer notifications must not be enriched or resurrected")
+  }
+
   func testSourceAppIconsAreRejectedOverBluetooth() async throws {
     let center = MirrorNotificationCenterSpy()
     let notifier = MacNotificationMirrorNotifier(center: center)

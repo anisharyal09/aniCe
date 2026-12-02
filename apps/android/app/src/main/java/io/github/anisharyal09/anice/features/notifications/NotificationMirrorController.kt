@@ -220,6 +220,9 @@ class NotificationMirrorController(context: Context) : FeatureHandler {
     private val sourceIcons = object : LinkedHashMap<String, ByteArray>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?) = size > MAX_ICON_CACHE_ENTRIES
     }
+    private val appLabels = object : LinkedHashMap<String, String>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 256
+    }
     private var listener: NotificationMirrorService? by mutableStateOf(null)
     internal val listenerReady: Boolean get() = listener != null
     private var accessEnabled = false
@@ -365,9 +368,9 @@ class NotificationMirrorController(context: Context) : FeatureHandler {
             active.remove(id)?.let { sendRemoval(it) }
             return
         }
-        val appName = runCatching {
+        val appName = appLabels[packageName] ?: runCatching {
             app.packageManager.getApplicationLabel(app.packageManager.getApplicationInfo(packageName, 0)).toString()
-        }.getOrDefault(packageName)
+        }.onSuccess { appLabels[packageName] = it }.getOrDefault(packageName)
         val title = notificationText(extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(), 512)
         val body = notificationText(
             (extras?.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras?.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty(),
@@ -760,20 +763,28 @@ class NotificationMirrorController(context: Context) : FeatureHandler {
         link.sendLock.withLock {
             if (active[entry.id]?.let { it.epoch == entry.epoch && it.sequence == entry.sequence } != true) return@withLock true
             if (isDismissedPhoneCall(peerKey(link.channel.descriptor.peer), entry)) return@withLock true
-            if (sendsSourceIcons(link.channel.descriptor.transport) && entry.appPackage !in link.sentIconPackages) {
-                val sourceIcon = sourceIconFor(entry.appPackage)
-                val icon = sourceIcon?.let { NotificationWireMessage.of(9, text(entry.appPackage), Cbor.Bytes(it)) }
-                if (icon != null) {
-                    if (!sendNow(link, icon)) return@withLock false
-                    link.sentIconPackages += entry.appPackage
-                    if (link.sentIconPackages.size > MAX_ICON_CACHE_ENTRIES) {
-                        link.sentIconPackages.remove(link.sentIconPackages.first())
-                    }
-                }
+            val needsIcon = sendsSourceIcons(link.channel.descriptor.transport) && entry.appPackage !in link.sentIconPackages
+            if (snapshotToken.isNotEmpty() && needsIcon) {
+                if (!sendSourceIcon(link, entry.appPackage)) return@withLock false
             }
             if (active[entry.id]?.let { it.epoch == entry.epoch && it.sequence == entry.sequence } != true) return@withLock true
-            sendNow(link, notificationRecord(entry, snapshotToken))
+            if (!sendNow(link, notificationRecord(entry, snapshotToken))) return@withLock false
+            if (snapshotToken.isEmpty() && needsIcon) {
+                sendSourceIcon(link, entry.appPackage)
+            }
+            true
         }
+
+    private suspend fun sendSourceIcon(link: Link, packageName: String): Boolean {
+        val sourceIcon = sourceIconFor(packageName)
+        val icon = sourceIcon?.let { NotificationWireMessage.of(9, text(packageName), Cbor.Bytes(it)) } ?: return true
+        if (!sendNow(link, icon)) return false
+        link.sentIconPackages += packageName
+        if (link.sentIconPackages.size > MAX_ICON_CACHE_ENTRIES) {
+            link.sentIconPackages.remove(link.sentIconPackages.first())
+        }
+        return true
+    }
 
     private fun notificationRecord(entry: NotificationEntry, snapshotToken: String) = NotificationWireMessage.of(
         2, text(snapshotToken), text(entry.id), text(entry.epoch), number(entry.sequence), text(entry.appPackage),

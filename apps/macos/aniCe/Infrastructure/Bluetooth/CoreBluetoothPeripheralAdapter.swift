@@ -279,6 +279,7 @@ final class CoreBluetoothPeripheralAdapter: NSObject, SessionPeripheralAdapter,
     guard self.central == nil else { return }
     guard admit(central) else { return }
     self.central = central
+    manager?.setDesiredConnectionLatency(.low, for: central)
     queue.removeAll()
     queueBudget.clear()
     sessionReceived = GattReassembler(version: 2)
@@ -336,6 +337,7 @@ final class CoreBluetoothPeripheralAdapter: NSObject, SessionPeripheralAdapter,
       }
       Self.logger.info("candidate_admission reused_subscription=true")
       central = first.central
+      manager?.setDesiredConnectionLatency(.low, for: first.central)
       sessionReceived = GattReassembler(version: 2)
       sendID = 0
       trafficBudget = 0

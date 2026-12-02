@@ -196,6 +196,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
     var threads: [SmsThreadCard] = []
     var threadCards: [String: SmsThreadCard] = [:]
     var pendingThreads = false
+    var threadsLoaded = false
     var threadRequest = ""
     var threadTransport = ""
     var threadDeadline: TimeInterval = 0
@@ -206,6 +207,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
     /** The in-flight request is the newest page, a snapshot that drops provider cards it no longer reports. */
     var threadFirstPage = true
     var conversations: [String: Conversation] = [:]
+    var pendingHistory: (address: String, refreshing: Bool)?
     var known: [String: TimeInterval] = [:]
     var contents: [ContentMark] = []
     var assemblies: [String: Assembly] = [:]
@@ -283,7 +285,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
       self.message = message; self.owner = owner; self.deadline = deadline
     }
   }
-  final class Link {
+  @Observable final class Link {
     let channel: any SecuredChannel
     var queue: [Queued] = []
     var sending = false
@@ -301,8 +303,10 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
   var links: [String: Link] = [:]
   var peers: [String: PeerState] = [:]
   // Drafts outlive transport links but remain memory-only and scoped to full peer credentials.
-  private var drafts: [String: String] = [:]
+  @ObservationIgnored private var drafts: [String: String] = [:]
+  private(set) var externalDraftRevision = 0
   private var selectedConversations: [String: String] = [:]
+  private var seenMillis: [String: Int64] = [:]
   private(set) var notificationPhoneKey = ""
   private(set) var selectedPhoneKey = ""
   private(set) var notificationNavigationRevision = 0
@@ -328,10 +332,11 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
   func draft(_ peer: DeviceIdentity, address: String) -> String {
     drafts[draftKey(peer, address)] ?? ""
   }
-  func saveDraft(_ value: String, peer: DeviceIdentity, address: String) {
+  func saveDraft(_ value: String, peer: DeviceIdentity, address: String, notifyExternal: Bool = true) {
     let key = draftKey(peer, address)
     if value.isEmpty { drafts.removeValue(forKey: key) }
     else { drafts[key] = value }
+    if notifyExternal { externalDraftRevision += 1 }
   }
   func selectedConversation(_ peer: DeviceIdentity) -> String { selectedConversations[key(peer)] ?? "" }
   func selectConversation(_ peer: DeviceIdentity, address: String) {
@@ -352,7 +357,10 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
   func retainDrafts(for identities: [DeviceIdentity]) {
     let credentials = Set(identities.map(key))
     let prefixes = credentials.map { $0 + "|" }
+    let previousDraftCount = drafts.count
     drafts = drafts.filter { draftKey, _ in prefixes.contains { draftKey.hasPrefix($0) } }
+    if drafts.count != previousDraftCount { externalDraftRevision += 1 }
+    seenMillis = seenMillis.filter { seenKey, _ in prefixes.contains { seenKey.hasPrefix($0) } }
     selectedConversations = selectedConversations.filter { credentials.contains($0.key) }
     if !credentials.contains(selectedPhoneKey) { selectedPhoneKey = "" }
     if !credentials.contains(notificationPhoneKey) { notificationPhoneKey = "" }
@@ -424,6 +432,26 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
   func more(_ peer: DeviceIdentity, address: String) -> Bool {
     peers[key(peer)]?.conversations[smsNormalizedAddress(address)]?.more ?? false
   }
+  func loadingMessages(_ peer: DeviceIdentity, address: String) -> Bool {
+    let normalized = smsNormalizedAddress(address)
+    guard !normalized.isEmpty, let state = peers[key(peer)] else { return false }
+    if !(state.conversations[normalized]?.requestId.isEmpty ?? true) { return true }
+    return state.pendingHistory.map { smsNormalizedAddress($0.address) == normalized } ?? false
+  }
+  func markSeen(_ peer: DeviceIdentity, address: String, upTo millis: Int64) {
+    let normalized = smsNormalizedAddress(address)
+    guard !normalized.isEmpty, millis > 0 else { return }
+    let k = draftKey(peer, normalized)
+    if millis > (seenMillis[k] ?? 0) { seenMillis[k] = millis }
+  }
+  func unreadCount(_ peer: DeviceIdentity, card: SmsThreadCard) -> Int64 {
+    let seen = seenMillis[draftKey(peer, card.key)] ?? 0
+    return card.dateMillis <= seen ? 0 : card.unreadCount
+  }
+  func isUnread(_ peer: DeviceIdentity, address: String, row: SmsMessageRow) -> Bool {
+    let seen = seenMillis[draftKey(peer, address)] ?? 0
+    return row.unread && row.dateMillis > seen
+  }
   func messages(_ peer: DeviceIdentity, address: String) -> [SmsMessageRow] {
     let normalized = smsNormalizedAddress(address)
     guard !normalized.isEmpty, let conversation = peers[key(peer)]?.conversations[normalized] else { return [] }
@@ -464,6 +492,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
 
   /** Whether a thread-list page is in flight; the list spins only for its own request, not for a send. */
   func loadingThreads(_ peer: DeviceIdentity) -> Bool { !(peers[key(peer)]?.threadRequest.isEmpty ?? true) }
+  func threadsLoaded(_ peer: DeviceIdentity) -> Bool { peers[key(peer)]?.threadsLoaded ?? false }
 
   /** The display label for a row's subscription, falling back to the raw id when the listing is unavailable. */
   func simName(_ peer: DeviceIdentity, subscriptionId: Int64) -> String {
@@ -549,7 +578,11 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
     let state = state(k)
     let normalized = smsNormalizedAddress(address)
     guard let conversation = conversation(state, normalized), conversation.requestId.isEmpty else { return }
-    guard !state.conversations.values.contains(where: { !$0.requestId.isEmpty }) else { return }
+    guard !state.conversations.values.contains(where: { !$0.requestId.isEmpty }) else {
+      state.pendingHistory = (address, refreshing)
+      return
+    }
+    state.pendingHistory = nil
     guard state.capable, let link = capableLink(k) else {
       state.status = "Connect your phone to read messages"
       return
@@ -766,6 +799,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
       }
       for conversation in state.conversations.values where conversation.transport == descriptor.transport {
         conversation.requestId = ""; conversation.transport = ""; conversation.deadline = 0
+        state.pendingHistory = nil
         state.status = "Connection lost while loading messages"
       }
       if !state.simRequest.isEmpty, state.simTransport == descriptor.transport {
@@ -834,7 +868,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
     case 10:
       guard state.conversations.values.contains(where: { $0.requestId == message.text(0) && $0.transport == descriptor.transport }) else { return .discarded }
       guard link.capable else { return .discarded }
-      return finishHistory(state, message) ? .handled : .discarded
+      return finishHistory(state, message, peer: descriptor.peer) ? .handled : .discarded
     case 14:
       guard state.send?.descriptor == descriptor else { return .discarded }
       guard link.capable else { return .discarded }
@@ -853,7 +887,11 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
   }
 
   func invalidate() {
-    drafts.removeAll()
+    if !drafts.isEmpty {
+      drafts.removeAll()
+      externalDraftRevision += 1
+    }
+    seenMillis.removeAll()
     selectedConversations.removeAll()
     selectedPhoneKey = ""
     notificationPhoneKey = ""
@@ -877,6 +915,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
       for conversation in state.conversations.values where !conversation.requestId.isEmpty && conversation.deadline <= time {
         conversation.requestId = ""; conversation.transport = ""
         conversation.refreshing = false
+        state.pendingHistory = nil
         state.status = "Your phone did not answer"
       }
       if !state.simRequest.isEmpty, state.simDeadline <= time {
@@ -959,6 +998,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
     let firstPage = state.threadFirstPage
     state.threadRequest = ""; state.threadTransport = ""; state.threadDeadline = 0
     state.threadFirstPage = true
+    state.threadsLoaded = true
     switch m.number(1) {
     case 0:
       // A first page is a snapshot: provider cards it no longer reports disappear, while a live card survives
@@ -1047,7 +1087,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
     }
   }
 
-  private func finishHistory(_ state: PeerState, _ m: SmsMessage) -> Bool {
+  private func finishHistory(_ state: PeerState, _ m: SmsMessage, peer: DeviceIdentity) -> Bool {
     guard let (_, conversation) = state.conversations.first(where: { $0.value.requestId == m.text(0) }) else { return false }
     let refreshing = conversation.refreshing
     conversation.requestId = ""; conversation.transport = ""; conversation.deadline = 0; conversation.refreshing = false
@@ -1056,6 +1096,10 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
       if !refreshing { conversation.more = false }
       state.status = m.number(1) == 1 ? "Allow SMS access on your phone to read messages"
         : m.number(1) == 4 ? "This timestamp group is too large to page" : "Messages are unavailable"
+      if let pending = state.pendingHistory {
+        state.pendingHistory = nil
+        requestPage(peer, address: pending.address, refreshing: pending.refreshing)
+      }
       schedule()
       return true
     }
@@ -1071,6 +1115,10 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
       conversation.more = true
     }
     state.status = conversation.more ? "Older messages available" : "All messages loaded"
+    if let pending = state.pendingHistory {
+      state.pendingHistory = nil
+      requestPage(peer, address: pending.address, refreshing: pending.refreshing)
+    }
     schedule()
     return true
   }

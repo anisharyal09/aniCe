@@ -233,7 +233,7 @@ struct MainWindowView: View {
       pendingRequestRows
       destinationContent
     }
-    .navigationTitle(MacAppStorage.applicationName)
+    .navigationTitle("aniCe")
     .modifier(GuideToolbarModifier(button: guideToolbarButton))
     .toolbarBackground(nativeGlass && !reduceTransparency
       ? (NativeGlassStyle.stored(nativeGlassStyle) == .vibrant

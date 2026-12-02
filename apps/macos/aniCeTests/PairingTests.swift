@@ -141,10 +141,14 @@ extension PairingTests {
       NativePake.call(4, [client[0], Data("000001".utf8), response, context]))
     XCTAssertEqual(try NativePake.call(5, [server, finish[0]]), finish[1])
     let bad = try PairingCodec.parse(NativePake.call(2, [Data("000002".utf8)]))
-    let reply = try NativePake.call(3, [server, bad[1], context])
+    XCTAssertThrowsError(try NativePake.call(3, [server, bad[1], context]))
+
+    let server2 = try NativePake.call(1, [Data("000001".utf8), id])
+    defer { _ = try? NativePake.call(6, [server2]) }
+    let reply = try NativePake.call(3, [server2, bad[1], context])
     XCTAssertThrowsError(try NativePake.call(4, [bad[0], Data("000002".utf8), reply, context]))
     let changed = try PairingCodec.parse(NativePake.call(2, [Data("000001".utf8)]))
-    let next = try NativePake.call(3, [server, changed[1], context])
+    let next = try NativePake.call(3, [server2, changed[1], context])
     XCTAssertThrowsError(
       try NativePake.call(4, [changed[0], Data("000001".utf8), next, Data("changed".utf8)]))
   }

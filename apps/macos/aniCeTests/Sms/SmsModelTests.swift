@@ -1937,4 +1937,123 @@ final class SmsModelTests: XCTestCase {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: support.path)) ?? []
     XCTAssertFalse(names.contains { $0.lowercased().contains("sms") || $0.lowercased().contains("message") })
   }
+
+  @MainActor func testRapidConversationSwitchQueuesAndLoadsSecondConversation() async throws {
+    let spy = SmsNotifierSpy(), clock = SmsClock(), model = make(spy, clock)
+    let channel = MockSecuredChannel(transport: "lan")
+    let peer = try await ready(model, channel)
+
+    model.refreshMessages(peer, address: "+15550000001")
+    await until("first history request") { self.sent(channel, 5).count == 1 }
+    let firstReqId = try XCTUnwrap(try lastSent(channel, 5)?.text(0))
+
+    // Switching before the first finishes queues the second instead of dropping it.
+    model.refreshMessages(peer, address: "+15550000002")
+    XCTAssertTrue(model.loadingMessages(peer, address: "+15550000002"))
+    XCTAssertEqual(sent(channel, 5).count, 1)
+
+    let firstDone = try records(10, [.text(firstReqId), .integer(0), .integer(0), .text("")])
+    await expect(.handled, firstDone, channel, model)
+    await until("queued second history request") { self.sent(channel, 5).count == 2 }
+    XCTAssertEqual(sent(channel, 5).last?.text(1), "addr:+15550000002")
+    XCTAssertEqual(model.status(peer), "Loading messages…")
+  }
+
+  @MainActor func testRetiringInFlightTransportClearsQueuedHistory() async throws {
+    let spy = SmsNotifierSpy(), clock = SmsClock(), model = make(spy, clock)
+    let lan = MockSecuredChannel(transport: "lan")
+    let peer = try await ready(model, lan)
+    let ble = MockSecuredChannel(transport: "ble", peer: peer)
+    _ = try await ready(model, ble)
+
+    model.refreshMessages(peer, address: "+15550000001")
+    await until("first history request on lan") { self.sent(lan, 5).count == 1 }
+    model.refreshMessages(peer, address: "+15550000002")
+    XCTAssertTrue(model.loadingMessages(peer, address: "+15550000002"))
+
+    model.retired(lan.descriptor)
+    XCTAssertFalse(model.loadingMessages(peer, address: "+15550000002"))
+  }
+
+  @MainActor func testMarkSeenClearsLocalUnreadUntilNewerMessageArrives() async throws {
+    let spy = SmsNotifierSpy(), clock = SmsClock(), model = make(spy, clock)
+    let channel = MockSecuredChannel(transport: "lan")
+    let peer = try await ready(model, channel)
+
+    model.requestThreads(peer)
+    await until("thread request") { !self.sent(channel, 2).isEmpty }
+    let reqId = try XCTUnwrap(try lastSent(channel, 2)?.text(0))
+    await expect(.handled, try records(3, [
+      .text(reqId), .text("42"), .text("+15550000042"), .text("hi"), .integer(1_000), .integer(2),
+    ]), channel, model)
+    await expect(.handled, try records(4, [.text(reqId), .integer(0), .integer(0), .text("")]), channel, model)
+
+    let card = try XCTUnwrap(model.threads(peer).first)
+    XCTAssertEqual(model.unreadCount(peer, card: card), 2)
+
+    model.markSeen(peer, address: "+15550000042", upTo: 1_000)
+    XCTAssertEqual(model.unreadCount(peer, card: card), 0)
+
+    let olderRow = SmsMessageRow(messageId: "sms:1", address: "+15550000042", dateMillis: 1_000, direction: 0, unread: true, body: "hi", digest: Data())
+    XCTAssertFalse(model.isUnread(peer, address: "+15550000042", row: olderRow))
+
+    let newerCard = SmsThreadCard(key: "+15550000042", threadId: "42", address: "+15550000042", snippet: "new", dateMillis: 2_000, unreadCount: 1)
+    XCTAssertEqual(model.unreadCount(peer, card: newerCard), 1)
+  }
+
+  @MainActor func testLanCapabilityFlipNotifiesObservationAfterBleRetirement() async throws {
+    let spy = SmsNotifierSpy(), clock = SmsClock(), model = make(spy, clock)
+    let ble = MockSecuredChannel(transport: "ble")
+    let peer = try await ready(model, ble)
+    let lan = MockSecuredChannel(transport: "lan", peer: peer)
+    model.available(lan)
+    model.retired(ble.descriptor)
+    XCTAssertFalse(model.supports(peer))
+
+    let changed = expectation(description: "capability observed")
+    withObservationTracking {
+      _ = model.supports(peer)
+    } onChange: {
+      changed.fulfill()
+    }
+
+    _ = await model.handle(try records(1, [
+      .integer(SmsMessage.maxBodyBytes), .integer(SmsMessage.maxFragments),
+      .integer(Int64(SmsMessage.maximumThreads)), .integer(Int64(SmsMessage.maximumMessages)),
+    ]), on: lan.descriptor)
+    await fulfillment(of: [changed], timeout: 1)
+    XCTAssertTrue(model.supports(peer))
+  }
+
+  @MainActor func testSplitViewAutoLoadsThreadsAfterInitialConversationHistoryCompletesWithoutLooping() async throws {
+    let model = make(SmsNotifierSpy(), SmsClock())
+    let channel = MockSecuredChannel(transport: "lan")
+    let peer = try await ready(model, channel)
+    let record = PeerTrustRecord(peer: peer, localFingerprint: "fixture", method: .qr,
+      pairedAt: Date(), transcriptHash: Data(repeating: 0, count: 32), active: true)
+    model.selectConversation(peer, address: "+15551234567")
+
+    let host = NSHostingView(rootView: SmsView(model: model, peers: [record],
+      preferences: SmsPreferences(storage: nil)).padding(12).frame(width: 760, height: 540))
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 540),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.contentView = nil; window.close(); model.invalidate() }
+
+    await until("initial history request") { self.sent(channel, 5).count == 1 }
+    XCTAssertEqual(sent(channel, 2).count, 0)
+
+    let historyReqId = try XCTUnwrap(try lastSent(channel, 5)?.text(0))
+    await expect(.handled, try records(10, [.text(historyReqId), .integer(0), .integer(0), .text("")]), channel, model)
+
+    await until("auto-loaded thread list after history completes") { self.sent(channel, 2).count == 1 }
+    let threadsReqId = try XCTUnwrap(try lastSent(channel, 2)?.text(0))
+    await expect(.handled, try records(4, [.text(threadsReqId), .integer(0), .integer(0), .text("")]), channel, model)
+    XCTAssertTrue(model.threadsLoaded(peer))
+
+    try await Task.sleep(for: .milliseconds(80))
+    XCTAssertEqual(sent(channel, 2).count, 1, "Empty thread list must not loop auto-loading")
+  }
 }

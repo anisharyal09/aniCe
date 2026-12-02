@@ -62,6 +62,8 @@ interface SmsProvider {
     fun conversationDateGroup(millis: Long): List<SmsConversationRow>
     /** Unread incoming SMS rows per provider thread; the threads view's `read` flag is not a count. */
     fun unreadCounts(): Map<Long, Long>
+    /** Unread incoming SMS rows scoped to [threadIds]; defaults to [unreadCounts] for test fakes. */
+    fun unreadCountsForThreads(threadIds: Collection<Long>): Map<Long, Long> = unreadCounts()
     fun canonicalAddresses(ids: List<Long>): Map<Long, String>
     fun newestThreadRow(threadId: Long): SmsThreadFallback?
     fun directThreads(limit: Int): SmsConversationPage
@@ -184,9 +186,6 @@ class AndroidSmsStore(
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { if (batch == null) throw SmsStoreException() else batch }
         }
-        val unreadCounts = try { provider.unreadCounts() }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { null }
         val threads = mutableListOf<SmsThreadRecord>()
         var skipped = 0
         var examined: Pair<Long, String>? = null
@@ -213,9 +212,26 @@ class AndroidSmsStore(
                 val date = smsClampDate(b.dateMillis ?: 0).compareTo(smsClampDate(a.dateMillis ?: 0))
                 if (date != 0) date else smsCompareMessageIds(b.threadId.toString(), a.threadId.toString())
             }
+            val unreadCounts = if (eligible.isEmpty()) emptyMap() else try {
+                provider.unreadCountsForThreads(eligible.map { it.threadId })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            val missingRecipients = eligible.mapNotNull { row ->
+                if (row.address.isNullOrEmpty()) row.recipientIds.firstOrNull() else null
+            }.distinct()
+            val batchedAddresses = if (missingRecipients.isEmpty()) emptyMap() else try {
+                provider.canonicalAddresses(missingRecipients)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyMap()
+            }
             for (row in eligible) {
                 examined = smsClampDate(row.dateMillis ?: 0) to row.threadId.toString()
-                val record = threadRecord(row, unreadCounts)
+                val record = threadRecord(row, unreadCounts, batchedAddresses)
                 if (record == null) skipped++ else threads += record
                 if (threads.size > limit) break
             }
@@ -233,14 +249,19 @@ class AndroidSmsStore(
         return SmsThreadPage(ordered, skipped, partial, next.first, next.second, more)
     }
 
-    private fun threadRecord(row: SmsConversationRow, unreadCounts: Map<Long, Long>?): SmsThreadRecord? {
+    private fun threadRecord(
+        row: SmsConversationRow,
+        unreadCounts: Map<Long, Long>?,
+        batchedAddresses: Map<Long, String> = emptyMap(),
+    ): SmsThreadRecord? {
         var address = row.address
         var date = row.dateMillis
         var snippet = row.snippet
         var unread = if (unreadCounts != null) unreadCounts[row.threadId] ?: 0L else row.unread
         if (address.isNullOrEmpty()) {
-            address = try {
-                row.recipientIds.firstOrNull()?.let { provider.canonicalAddresses(listOf(it))[it] }
+            val recipientId = row.recipientIds.firstOrNull()
+            address = recipientId?.let { batchedAddresses[it] } ?: try {
+                recipientId?.let { provider.canonicalAddresses(listOf(it))[it] }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

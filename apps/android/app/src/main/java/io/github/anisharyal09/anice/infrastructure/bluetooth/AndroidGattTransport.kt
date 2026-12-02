@@ -49,6 +49,13 @@ class AndroidGattTransport(
   private val queueBudget = GattQueueBudget()
   private val pendingSends = mutableSetOf<kotlinx.coroutines.CancellableContinuation<Unit>>()
   private var writing = false
+  private var highPriorityActive = false
+  private val relaxPriorityRunnable = Runnable {
+    highPriorityActive = false
+    try {
+      if (!closing) client?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
+    } catch (_: SecurityException) {}
+  }
   private var id = 0L
   private var budget = 0
   private var closeAfterFlush = false
@@ -670,6 +677,14 @@ class AndroidGattTransport(
     }
     val g = client ?: throw PairingException()
     val c = write ?: throw PairingException()
+    if (!highPriorityActive) {
+      highPriorityActive = true
+      try {
+        g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+      } catch (_: SecurityException) {}
+    }
+    handler.removeCallbacks(relaxPriorityRunnable)
+    handler.postDelayed(relaxPriorityRunnable, 5_000)
     writing = true
     @Suppress("DEPRECATION")
     val status =
@@ -727,6 +742,8 @@ class AndroidGattTransport(
     io.github.anisharyal09.anice.infrastructure.session.SessionFailure.CANCELLED
   )) {
     epoch++
+    handler.removeCallbacks(relaxPriorityRunnable)
+    highPriorityActive = false
     try {
       if (!closing) client?.disconnect()
     } catch (_: Exception) {}

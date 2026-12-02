@@ -67,8 +67,24 @@ internal class AndroidSmsProvider(context: Context) : SmsProvider {
         }
     }
 
-    override fun unreadCounts(): Map<Long, Long> {
-        val cursor = query(smsUri, arrayOf("thread_id"), "type = 1 AND read = 0", null, null) ?: throw SmsStoreException()
+    override fun unreadCounts(): Map<Long, Long> = unreadCountsFor(null)
+
+    override fun unreadCountsForThreads(threadIds: Collection<Long>): Map<Long, Long> {
+        if (threadIds.isEmpty()) return emptyMap()
+        return buildMap {
+            for (chunk in threadIds.distinct().chunked(500)) {
+                val placeholders = chunk.joinToString(",") { "?" }
+                val counts = unreadCountsFor(
+                    "thread_id IN ($placeholders)" to chunk.map { it.toString() }.toTypedArray()
+                )
+                counts.forEach { (id, count) -> put(id, (get(id) ?: 0L) + count) }
+            }
+        }
+    }
+
+    private fun unreadCountsFor(extraFilter: Pair<String, Array<String>>?): Map<Long, Long> {
+        val selection = if (extraFilter == null) "type = 1 AND read = 0" else "type = 1 AND read = 0 AND ${extraFilter.first}"
+        val cursor = query(smsUri, arrayOf("thread_id"), selection, extraFilter?.second, null) ?: throw SmsStoreException()
         return cursor.use {
             val thread = it.getColumnIndex("thread_id")
             if (thread < 0) throw SmsStoreException()
@@ -84,16 +100,24 @@ internal class AndroidSmsProvider(context: Context) : SmsProvider {
 
     override fun canonicalAddresses(ids: List<Long>): Map<Long, String> {
         if (ids.isEmpty()) return emptyMap()
-        val placeholders = ids.joinToString(",") { "?" }
-        val cursor = query(Uri.parse("content://mms-sms/canonical-addresses"), arrayOf("_id", "address"), "_id IN ($placeholders)", ids.map { it.toString() }.toTypedArray(), null) ?: throw SmsStoreException()
-        return cursor.use {
-            val id = it.getColumnIndex("_id")
-            val address = it.getColumnIndex("address")
-            if (id < 0 || address < 0) throw SmsStoreException()
-            buildMap {
-                while (it.moveToNext()) {
-                    val value = if (it.isNull(address)) null else it.getString(address)
-                    if (!value.isNullOrEmpty()) put(it.getLong(id), value)
+        return buildMap {
+            for (chunk in ids.distinct().chunked(500)) {
+                val placeholders = chunk.joinToString(",") { "?" }
+                val cursor = query(
+                    Uri.parse("content://mms-sms/canonical-addresses"),
+                    arrayOf("_id", "address"),
+                    "_id IN ($placeholders)",
+                    chunk.map { it.toString() }.toTypedArray(),
+                    null,
+                ) ?: throw SmsStoreException()
+                cursor.use {
+                    val id = it.getColumnIndex("_id")
+                    val address = it.getColumnIndex("address")
+                    if (id < 0 || address < 0) throw SmsStoreException()
+                    while (it.moveToNext()) {
+                        val value = if (it.isNull(address)) null else it.getString(address)
+                        if (!value.isNullOrEmpty()) put(it.getLong(id), value)
+                    }
                 }
             }
         }

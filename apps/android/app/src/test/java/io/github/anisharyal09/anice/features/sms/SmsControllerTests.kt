@@ -281,10 +281,10 @@ class SmsControllerTests {
         // The Mac is silent, so the event stays parked and is offered again inside its lifetime.
         assertEquals(1, h.owner.waitingLive)
         assertEquals(0, h.owner.relayedLive)
+        until { h.clock.hasDeadline(h.time + 750) }
+        h.tick(750)
         until { h.clock.hasDeadline(h.time + 2_000) }
         h.tick(2_000)
-        until { h.clock.hasDeadline(h.time + 5_000) }
-        h.tick(5_000)
         until { lan.sent.count { it.kind == 8L } == 2 }
         assertEquals(0, h.owner.relayedLive)
         val stream = lan.sent.last { it.kind == 8L }.text(0)
@@ -376,8 +376,8 @@ class SmsControllerTests {
         h.owner.submitLive(listOf(event))
         yield()
         assertEquals(1, lan.sent.count { it.kind == 6L })
-        until { h.clock.hasDeadline(h.time + 2_000) }
-        h.time += 2000
+        until { h.clock.hasDeadline(h.time + 750) }
+        h.time += 750
         until { ble.sent.any { it.kind == 8L } }
         val bleBegin = ble.sent.first { it.kind == 6L }
         assertEquals(lanBegin.text(0), bleBegin.text(0))
@@ -1096,6 +1096,7 @@ class SmsControllerTests {
         var fallback: ((Long) -> SmsThreadFallback?)? = null
         var direct: ((Int) -> List<SmsConversationRow>)? = null
         var unreadRows: (() -> Map<Long, Long>)? = null
+        var unreadForThreads: ((Collection<Long>) -> Map<Long, Long>)? = null
         var sms: ((Long, Long?, Int) -> List<SmsRawMessage>)? = { _, _, _ -> emptyList() }
         var smsGroup: ((Long, Long) -> List<SmsRawMessage>)? = { _, _ -> emptyList() }
         var mms: ((Long, Long?, Int) -> List<SmsRawMessage>)? = { _, _, _ -> emptyList() }
@@ -1111,6 +1112,8 @@ class SmsControllerTests {
         override fun conversationDateGroup(millis: Long) = (conversations?.invoke() ?: throw SmsStoreException())
             .filter { smsClampDate(it.dateMillis ?: 0) == millis }.take(2049)
         override fun unreadCounts() = unreadRows?.invoke() ?: throw SmsStoreException()
+        override fun unreadCountsForThreads(threadIds: Collection<Long>) =
+            unreadForThreads?.invoke(threadIds) ?: super.unreadCountsForThreads(threadIds)
         override fun canonicalAddresses(ids: List<Long>) = canonical?.invoke(ids) ?: throw SmsStoreException()
         override fun newestThreadRow(threadId: Long) = fallback?.invoke(threadId)
         override fun directThreads(limit: Int) = SmsConversationPage(direct?.invoke(limit) ?: throw SmsStoreException())
@@ -1154,6 +1157,70 @@ class SmsControllerTests {
         provider.direct = { emptyList() }
         assertTrue(store.threads(50, 0, "")!!.threads.isEmpty())
         assertNull(store(provider, { false }).threads(50, 0, ""))
+    }
+
+    @Test fun threadListBatchesCanonicalAddressLookupsAndFallsBackOnBatchFailure() = runBlocking {
+        val provider = FakeProvider()
+        val store = store(provider, { true })
+        var canonicalCalls = 0
+        provider.conversations = {
+            listOf(
+                SmsConversationRow(1, 300, "a", listOf(101), 1, 0),
+                SmsConversationRow(2, 200, "b", listOf(102), 1, 0),
+                SmsConversationRow(3, 100, "c", listOf(103), 1, 0),
+            )
+        }
+        provider.canonical = { ids ->
+            canonicalCalls++
+            assertEquals(listOf(101L, 102L, 103L), ids)
+            mapOf(101L to "+15550000101", 102L to "+15550000102", 103L to "+15550000103")
+        }
+        val scopedUnreadThreads = mutableListOf<List<Long>>()
+        provider.unreadRows = { throw AssertionError("full-table unreadCounts() should not be called") }
+        provider.unreadForThreads = { threadIds ->
+            scopedUnreadThreads += threadIds.toList()
+            mapOf(1L to 2L)
+        }
+        val batched = store.threads(50, 0, "")!!
+        assertEquals(1, canonicalCalls)
+        assertEquals(listOf(listOf(1L, 2L, 3L)), scopedUnreadThreads)
+        assertEquals(2L, batched.threads.first { it.threadId == "1" }.unreadCount)
+        assertEquals(3, batched.threads.size)
+
+        // When the batched call fails, single-recipient lookup still resolves valid rows.
+        var singleFallbackSeen = false
+        provider.canonical = { ids ->
+            if (ids.size > 1) throw IllegalStateException("batch failed")
+            singleFallbackSeen = true
+            ids.associateWith { "+15550000$it" }
+        }
+        val recovered = store.threads(50, 0, "")!!
+        assertTrue(singleFallbackSeen)
+        assertEquals(3, recovered.threads.size)
+    }
+
+    @Test fun viewingThreadClearsLocalUnreadUntilNewerMessageArrives() = runBlocking {
+        val h = Harness(coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+        h.store.threadsResult = SmsThreadPage(
+            listOf(SmsThreadRecord("42", "+15550000042", "hi", 1_000L, 2L)),
+            0, false, 0, "", false,
+        )
+        h.store.historyResult = SmsHistoryPage(
+            listOf(SmsHistoryMessage("sms:10", "+15550000042", 1_000L, 0L, true, "hi", "42")),
+            0, "", false, 0,
+        )
+        h.owner.refreshPermissions()
+        h.owner.loadThreads()
+        until { h.owner.threads?.size == 1 }
+        assertEquals(2L, h.owner.effectiveUnread(h.owner.threads!!.single()))
+
+        h.owner.select("42")
+        until { h.owner.conversation.size == 1 }
+        assertEquals(0L, h.owner.effectiveUnread(h.owner.threads!!.single()))
+        assertFalse(h.owner.isMessageUnread("42", h.owner.conversation.single()))
+
+        // A newer unread message re-enables the unread badge.
+        assertEquals(1L, h.owner.effectiveUnread(SmsThreadRecord("42", "+15550000042", "newer", 2_000L, 1L)))
     }
 
     @Test fun threadUnreadCountComesFromUnreadRowsNotTheReadFlag() = runBlocking {

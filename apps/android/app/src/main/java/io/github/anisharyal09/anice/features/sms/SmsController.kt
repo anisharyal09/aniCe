@@ -122,6 +122,7 @@ class SmsController(
     var conversationMore by mutableStateOf(false); private set
     private val drafts = mutableStateMapOf<String, String>()
     private val draftSubscriptions = mutableStateMapOf<String, Int>()
+    private val seenMillis = mutableStateMapOf<String, Long>()
     private val composeOperations = mutableStateMapOf<String, SmsComposeOperation>()
     private var composeGeneration = 0L
     var loading by mutableStateOf(false); private set
@@ -638,9 +639,25 @@ class SmsController(
         conversationGeneration++
         conversationJob?.cancel()
         loadedRows = emptyList(); loadedCursor = 0L to ""; conversationMore = false
+        if (threadId != null) {
+            threads?.firstOrNull { it.threadId == threadId }?.dateMillis?.let { markSeen(threadId, it) }
+        }
         refreshConversation()
         if (threadId != null) loadConversation()
     }
+
+    /** Tracks the newest viewed timestamp per thread in memory so aniCe clears local unread badges until a newer SMS arrives. */
+    fun markSeen(threadId: String, millis: Long) {
+        if (millis <= 0L) return
+        val existing = seenMillis[threadId] ?: 0L
+        if (millis > existing) seenMillis[threadId] = millis
+    }
+
+    fun effectiveUnread(record: SmsThreadRecord): Long =
+        if (record.dateMillis <= (seenMillis[record.threadId] ?: 0L)) 0L else record.unreadCount
+
+    fun isMessageUnread(threadId: String, message: SmsDisplayMessage): Boolean =
+        message.unread && message.dateMillis > (seenMillis[threadId] ?: 0L)
 
     fun loadConversation() {
         val threadId = selectedThreadId ?: return
@@ -792,6 +809,9 @@ class SmsController(
                 if (ra != rb) rb.compareTo(ra) else -smsCompareMessageIds(a.messageId, b.messageId)
             }
         }
+        if (selected != null) {
+            conversation.maxOfOrNull { it.dateMillis }?.let { markSeen(selected, it) }
+        }
     }
 
     private fun sameContent(row: SmsHistoryMessage, extra: SmsDisplayMessage): Boolean {
@@ -850,7 +870,7 @@ class SmsController(
         pendingLive.forEach { it.job?.cancel() }; pendingLive.clear()
         incomingReplies.values.forEach { it.job?.cancel() }
         incomingReplies.clear(); completedReplies.clear(); marks.clear(); displayExtras.clear(); loadedRows = emptyList()
-        relayedLive = 0; waitingLive = 0; failedLive = 0; drafts.clear(); draftSubscriptions.clear()
+        relayedLive = 0; waitingLive = 0; failedLive = 0; drafts.clear(); draftSubscriptions.clear(); seenMillis.clear()
         threadsJob?.cancel(); conversationJob?.cancel(); conversationGeneration++; threadGeneration++
         threadCursor = 0L to ""; threadsMore = false
         threads = null; selectedThreadId = null; conversation = emptyList(); conversationMore = false; loading = false
@@ -865,10 +885,10 @@ class SmsController(
         private const val MARK_LIFETIME = 600_000L
         private const val PENDING_LIVE_LIMIT = 16
         private const val PENDING_LIVE_LIFETIME = 600_000L
-        /** How long an unacknowledged live stream waits for its completion acknowledgement. */
-        private const val LIVE_ACK_WAIT = 2_000L
+        /** How long an unacknowledged live stream waits before trying an alternate channel. */
+        private const val LIVE_ACK_WAIT = 750L
         /** How soon a still-parked live event is offered again, until it is acknowledged or expires. */
-        private const val LIVE_RETRY_DELAY = 5_000L
+        private const val LIVE_RETRY_DELAY = 2_000L
         private const val EXTRAS_LIFETIME = 600_000L
         /** How long after a send the newest page is re-read to replace a pending echo with its provider row. */
         private const val ECHO_RECHECK_DELAY = 2_000L

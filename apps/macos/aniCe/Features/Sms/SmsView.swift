@@ -83,10 +83,8 @@ struct SmsView: View {
   let preferences: SmsPreferences
   @State private var peerKey = ""
   @State private var address = ""
-  @State private var draft = ""
   @State private var query = ""
   @State private var expanded: Set<String> = []
-  @State private var submittedDraft: String?
   @State private var controlsOpen = false
   @State private var simRecoveryContext: String?
   @State private var olderAnchorId: String?
@@ -166,16 +164,11 @@ struct SmsView: View {
       .onChange(of: model.notificationNavigationRevision) { _, _ in
         selectPhone(model.selectedPhoneKey)
         address = peer.map { model.selectedConversation($0) } ?? ""
-        draft = peer.map { model.draft($0, address: address) } ?? ""
         query = ""
-        submittedDraft = nil
         simRecoveryContext = nil
         if let peer, !address.isEmpty, model.messages(peer, address: address).isEmpty {
           model.requestMessages(peer, address: address)
         }
-      }
-      .onChange(of: peer.map { model.draft($0, address: address) } ?? "") { _, value in
-        draft = value
       }
   }
 
@@ -184,14 +177,6 @@ struct SmsView: View {
     messageContentLifecycle
       .onChange(of: scenePhase) { _, phase in
         if phase == .active { Task { await model.refreshNotificationSettings() } }
-      }
-      .onChange(of: peer.map { model.sending($0) } ?? false) { wasSending, isSending in
-        if wasSending && !isSending, let peer, model.status(peer) == "Sent",
-           draft == submittedDraft {
-          model.saveDraft("", peer: peer, address: address)
-          draft = ""
-        }
-        if !isSending { submittedDraft = nil }
       }
       .onChange(of: peers.map { $0.peer.deviceId + ":" + $0.peer.fingerprint }) { _, _ in
         model.retainDrafts(for: peers.map(\.peer)); select()
@@ -208,9 +193,16 @@ struct SmsView: View {
         simRecoveryContext = nil
         olderAnchorId = nil
         composerFocused = !next.isEmpty
-        if let peer { model.selectConversation(peer, address: next) }
-        if let peer, !next.isEmpty { draft = model.draft(peer, address: next) }
-        else { draft = "" }
+        if let peer {
+          model.selectConversation(peer, address: next)
+          if !next.isEmpty {
+            let newest = max(
+              model.messages(peer, address: next).first?.dateMillis ?? 0,
+              model.threads(peer).first(where: { $0.key == next })?.dateMillis ?? 0
+            )
+            if newest > 0 { model.markSeen(peer, address: next, upTo: newest) }
+          }
+        }
       }
   }
 
@@ -244,16 +236,12 @@ struct SmsView: View {
   private func selectPhone(_ key: String) {
     guard key != peerKey else {
       address = peer.map { model.selectedConversation($0) } ?? ""
-      draft = peer.map { model.draft($0, address: address) } ?? ""
       return
     }
     simRecoveryContext = nil
-    if let peer, !address.isEmpty { model.saveDraft(draft, peer: peer, address: address) }
     peerKey = key
     address = peer.map { model.selectedConversation($0) } ?? ""
-    draft = peer.map { model.draft($0, address: address) } ?? ""
     if let peer { model.selectConversation(peer, address: address) }
-    submittedDraft = nil
     query = ""
     expanded.removeAll()
   }
@@ -281,18 +269,28 @@ struct SmsView: View {
       if address.isEmpty { statusFeedback(peer) }
       let cards = model.threads(peer)
       if cards.isEmpty {
-        Text("No conversations yet").foregroundStyle(AniCePalette.secondaryText(scheme))
+        if model.loadingThreads(peer) {
+          HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Loading conversations…").foregroundStyle(AniCePalette.secondaryText(scheme))
+          }
+          .padding(.vertical, 8)
+        } else {
+          Text("No conversations yet").foregroundStyle(AniCePalette.secondaryText(scheme))
+        }
       } else {
-        LazyVStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 2) {
           ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+            let isSelected = card.key == address
+            let unread = model.unreadCount(peer, card: card)
             Button {
               address = card.key
-              draft = model.draft(peer, address: card.key)
+              model.markSeen(peer, address: card.key, upTo: card.dateMillis)
               model.refreshMessages(peer, address: card.address)
             } label: {
               HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                  Text(card.address).font(.body).lineLimit(1).truncationMode(.middle)
+                  Text(card.address).font(.body.weight(isSelected ? .semibold : .regular)).lineLimit(1).truncationMode(.middle)
                   if !card.snippet.isEmpty {
                     Text(card.snippet).font(.caption).lineLimit(1)
                       .foregroundStyle(AniCePalette.secondaryText(scheme))
@@ -304,13 +302,24 @@ struct SmsView: View {
                     Text(date(card.dateMillis), format: .dateTime.month().day())
                       .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
                   }
-                  if card.unreadCount > 0 {
-                    Text("\(card.unreadCount) unread").font(.caption).foregroundStyle(AniCePalette.accent(scheme))
+                  if unread > 0 {
+                    Text("\(unread) unread")
+                      .font(.caption2.weight(.medium))
+                      .foregroundStyle(AniCePalette.accent(scheme))
+                      .padding(.horizontal, 6).padding(.vertical, 2)
+                      .background(AniCePalette.subtleAccent(scheme), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                   }
                 }
                 Image(systemName: "chevron.right").font(.caption)
                   .foregroundStyle(AniCePalette.accent(scheme)).accessibilityHidden(true)
-              }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+              }
+              .padding(.horizontal, 8)
+              .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+              .background(
+                isSelected ? AniCePalette.subtleAccent(scheme) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+              )
+              .contentShape(Rectangle())
             }.buttonStyle(AniCeHoverButtonStyle())
             // Reaching the last card asks for the next page, so the list keeps filling without a manual step.
             .onAppear { if index == cards.count - 1 { model.requestMoreThreads(peer) } }
@@ -334,9 +343,19 @@ struct SmsView: View {
     } else {
       results(peer)
     }
-    Color.clear.frame(height: 0).task(id: peerKey + (model.supports(peer) ? "+ready" : "")) {
-      if model.supports(peer), !model.busy(peer) { model.requestThreads(peer) }
-    }
+    Color.clear.frame(height: 0)
+      .task(id: peerKey + (model.supports(peer) ? "+ready" : model.connected(peer) ? "+connected" : "")) {
+        if model.connected(peer), !model.busy(peer), address.isEmpty || model.supports(peer) {
+          if model.supports(peer) || !model.threadsLoaded(peer) {
+            model.requestThreads(peer)
+          }
+        }
+      }
+      .onChange(of: model.busy(peer)) { wasBusy, isBusy in
+        if wasBusy && !isBusy && model.supports(peer) && !model.threadsLoaded(peer) && !model.loadingThreads(peer) {
+          model.requestThreads(peer)
+        }
+      }
   }
 
   /// Search results replace the thread list; tapping a row only expands its text, it never jumps to a message.
@@ -389,7 +408,7 @@ struct SmsView: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         if showBack {
-          Button { address = ""; draft = "" } label: { Image(systemName: "chevron.backward") }
+          Button { address = "" } label: { Image(systemName: "chevron.backward") }
             .buttonStyle(AniCeHoverButtonStyle()).accessibilityLabel("Conversations")
         }
         Text(card?.address ?? address).font(.headline).lineLimit(1).truncationMode(.middle)
@@ -414,8 +433,16 @@ struct SmsView: View {
               .buttonStyle(AniCeHoverButtonStyle()).foregroundStyle(AniCePalette.accent(scheme)).disabled(model.busy(peer))
             }
             if rows.isEmpty {
-              Text("No messages on this phone").font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
+              if model.loadingMessages(peer, address: address) {
+                HStack(spacing: 8) {
+                  ProgressView().controlSize(.small)
+                  Text("Loading messages…").font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
+                }
                 .frame(maxWidth: .infinity).padding(.vertical, 22)
+              } else {
+                Text("No messages on this phone").font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
+                  .frame(maxWidth: .infinity).padding(.vertical, 22)
+              }
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
               if index == 0 || !Calendar.current.isDate(date(rows[index - 1].dateMillis), inSameDayAs: date(row.dateMillis)) {
@@ -449,12 +476,25 @@ struct SmsView: View {
           }
         }
         .onChange(of: rows.last?.id) { old, last in
+          if let newest = rows.last?.dateMillis { model.markSeen(peer, address: address, upTo: newest) }
           guard let last, old != nil else { return }
           withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(last, anchor: .bottom) }
         }
+        .onAppear {
+          if let newest = rows.last?.dateMillis ?? card?.dateMillis {
+            model.markSeen(peer, address: address, upTo: newest)
+          }
+        }
         .frame(maxHeight: .infinity)
       }
-      composer(peer)
+      SmsComposerView(
+        model: model,
+        peer: peer,
+        peerKey: peerKey,
+        address: address,
+        simRecoveryContext: $simRecoveryContext,
+        composerFocused: $composerFocused
+      )
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
@@ -466,82 +506,7 @@ struct SmsView: View {
     if mixed && (row.direction == 1 || row.subscriptionId != 0) {
       Text(model.simName(peer, subscriptionId: row.subscriptionId))
     }
-    if row.unread { Text("Unread").foregroundStyle(AniCePalette.accent(scheme)) }
-  }
-
-  @ViewBuilder private func composer(_ peer: DeviceIdentity) -> some View {
-    let currentDraft = draft
-    let bytes = currentDraft.utf8.count
-    let over = bytes > Int(SmsMessage.maxBodyBytes)
-    let ready = model.supports(peer) && !currentDraft.isEmpty && !over && !model.sending(peer)
-    VStack(alignment: .leading, spacing: 6) {
-      TextField("SMS message", text: Binding(get: { draft }, set: { value in
-        draft = value
-        model.saveDraft(value, peer: peer, address: address)
-      }), axis: .vertical)
-        .lineLimit(2...5).textFieldStyle(.plain).focused($composerFocused)
-        .onSubmit { submit(peer) }
-        .onKeyPress(.return, phases: .down) { press in
-          if press.modifiers.contains(.shift) { return .ignored }
-          submit(peer)
-          return .handled
-        }
-      HStack(spacing: 8) {
-        if bytes > Int(SmsMessage.maxBodyBytes) * 3 / 4 {
-          Text("\(bytes) / \(SmsMessage.maxBodyBytes) B").font(.caption2)
-            .foregroundStyle(over ? AniCePalette.error(scheme) : AniCePalette.secondaryText(scheme))
-        }
-        Spacer(minLength: 4)
-        simPicker(peer)
-        Button { submit(peer) } label: {
-          if model.sending(peer) {
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Sending…") }
-          } else { Label("Send", systemImage: "paperplane") }
-        }
-          .buttonStyle(.bordered).aniCeControlFeedback().controlSize(.small).disabled(!ready)
-          .keyboardShortcut(.return, modifiers: .command)
-      }
-    }
-    .padding(10)
-    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(AniCePalette.surface(scheme)))
-    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(AniCePalette.separator(scheme)))
-    if simRecoveryContext == peerKey + "|" + address, model.simSelectionNeedsRecovery(peer) {
-      SmsSimRecoveryView(status: model.simListingStatus(peer), enabled: model.supports(peer)) {
-        model.requestSims(peer)
-      }
-    }
-    if currentDraft.count > 1000 {
-      Text("Long messages may be rejected by the carrier; Unicode text reaches the limit sooner.")
-        .font(.caption).foregroundStyle(AniCePalette.warning(scheme))
-    }
-  }
-
-  /** Sends the draft on the chosen subscription once; a reply already in flight is never doubled by a second Return. */
-  private func submit(_ peer: DeviceIdentity) {
-    let bytes = draft.utf8.count
-    guard !draft.isEmpty, bytes <= Int(SmsMessage.maxBodyBytes), model.supports(peer), !model.sending(peer) else { return }
-    submittedDraft = draft
-    model.send(peer, address: address, text: draft)
-  }
-
-  /// The phone's subscription list arrives quietly; a choice only appears when it really offers a second subscription.
-  @ViewBuilder private func simPicker(_ peer: DeviceIdentity) -> some View {
-    let sims = model.sims(peer)
-    if sims.count >= 2 {
-      Picker("Send from", selection: Binding(get: { model.simChoice(peer) }, set: { model.chooseSim(peer, $0) })) {
-        Text("Phone default").tag(Int64(0))
-        ForEach(sims) { entry in
-          Text(smsSimLabel(entry, of: sims)).tag(entry.subscriptionId)
-        }
-      }.labelsHidden().controlSize(.small).frame(maxWidth: 180)
-        .help("Send from").accessibilityLabel("Send from")
-    } else if model.supports(peer), model.simSelectionNeedsRecovery(peer) {
-      Button("Choose SIM…") {
-        simRecoveryContext = peerKey + "|" + address
-        model.requestSims(peer)
-      }
-      .buttonStyle(AniCeButtonStyle(quiet: true, compact: true))
-    }
+    if model.isUnread(peer, address: address, row: row) { Text("Unread").foregroundStyle(AniCePalette.accent(scheme)) }
   }
 
   /** Toggles the notification controls that sit directly under this row; they never leave the window. */
@@ -625,6 +590,123 @@ struct SmsSimRecoveryView: View {
       "Your phone did not answer the SIM request. Refresh SIMs on the current connection."
     case .unknown, .checking, .ready:
       nil
+    }
+  }
+}
+
+/// Isolated composer view so typing never re-evaluates the conversation list or message history.
+private struct SmsComposerView: View {
+  let model: MacSmsModel
+  let peer: DeviceIdentity
+  let peerKey: String
+  let address: String
+  @Binding var simRecoveryContext: String?
+  @FocusState.Binding var composerFocused: Bool
+  @State private var draft: String
+  @State private var submittedDraft: String?
+  @Environment(\.colorScheme) private var scheme
+
+  init(
+    model: MacSmsModel,
+    peer: DeviceIdentity,
+    peerKey: String,
+    address: String,
+    simRecoveryContext: Binding<String?>,
+    composerFocused: FocusState<Bool>.Binding
+  ) {
+    self.model = model
+    self.peer = peer
+    self.peerKey = peerKey
+    self.address = address
+    self._simRecoveryContext = simRecoveryContext
+    self._composerFocused = composerFocused
+    self._draft = State(initialValue: model.draft(peer, address: address))
+  }
+
+  var body: some View {
+    let currentDraft = draft
+    let bytes = currentDraft.utf8.count
+    let over = bytes > Int(SmsMessage.maxBodyBytes)
+    let ready = model.supports(peer) && !currentDraft.isEmpty && !over && !model.sending(peer)
+    VStack(alignment: .leading, spacing: 6) {
+      TextField("SMS message", text: Binding(get: { draft }, set: { value in
+        draft = value
+        model.saveDraft(value, peer: peer, address: address, notifyExternal: false)
+      }), axis: .vertical)
+        .lineLimit(2...5).textFieldStyle(.plain).focused($composerFocused)
+        .onSubmit { submit() }
+        .onKeyPress(.return, phases: .down) { press in
+          if press.modifiers.contains(.shift) { return .ignored }
+          submit()
+          return .handled
+        }
+      HStack(spacing: 8) {
+        if bytes > Int(SmsMessage.maxBodyBytes) * 3 / 4 {
+          Text("\(bytes) / \(SmsMessage.maxBodyBytes) B").font(.caption2)
+            .foregroundStyle(over ? AniCePalette.error(scheme) : AniCePalette.secondaryText(scheme))
+        }
+        Spacer(minLength: 4)
+        simPicker
+        Button { submit() } label: {
+          if model.sending(peer) {
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Sending…") }
+          } else { Label("Send", systemImage: "paperplane") }
+        }
+          .buttonStyle(.bordered).aniCeControlFeedback().controlSize(.small).disabled(!ready)
+          .keyboardShortcut(.return, modifiers: .command)
+      }
+    }
+    .padding(10)
+    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(AniCePalette.surface(scheme)))
+    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(AniCePalette.separator(scheme)))
+    .onChange(of: peerKey + "|" + address) { _, _ in
+      draft = model.draft(peer, address: address)
+      submittedDraft = nil
+    }
+    .onChange(of: model.externalDraftRevision) { _, _ in
+      draft = model.draft(peer, address: address)
+    }
+    .onChange(of: model.sending(peer)) { wasSending, isSending in
+      if wasSending && !isSending, model.status(peer) == "Sent", draft == submittedDraft {
+        model.saveDraft("", peer: peer, address: address, notifyExternal: false)
+        draft = ""
+      }
+      if !isSending { submittedDraft = nil }
+    }
+    if simRecoveryContext == peerKey + "|" + address, model.simSelectionNeedsRecovery(peer) {
+      SmsSimRecoveryView(status: model.simListingStatus(peer), enabled: model.supports(peer)) {
+        model.requestSims(peer)
+      }
+    }
+    if currentDraft.count > 1000 {
+      Text("Long messages may be rejected by the carrier; Unicode text reaches the limit sooner.")
+        .font(.caption).foregroundStyle(AniCePalette.warning(scheme))
+    }
+  }
+
+  private func submit() {
+    let bytes = draft.utf8.count
+    guard !draft.isEmpty, bytes <= Int(SmsMessage.maxBodyBytes), model.supports(peer), !model.sending(peer) else { return }
+    submittedDraft = draft
+    model.send(peer, address: address, text: draft)
+  }
+
+  @ViewBuilder private var simPicker: some View {
+    let sims = model.sims(peer)
+    if sims.count >= 2 {
+      Picker("Send from", selection: Binding(get: { model.simChoice(peer) }, set: { model.chooseSim(peer, $0) })) {
+        Text("Phone default").tag(Int64(0))
+        ForEach(sims) { entry in
+          Text(smsSimLabel(entry, of: sims)).tag(entry.subscriptionId)
+        }
+      }.labelsHidden().controlSize(.small).frame(maxWidth: 180)
+        .help("Send from").accessibilityLabel("Send from")
+    } else if model.supports(peer), model.simSelectionNeedsRecovery(peer) {
+      Button("Choose SIM…") {
+        simRecoveryContext = peerKey + "|" + address
+        model.requestSims(peer)
+      }
+      .buttonStyle(AniCeButtonStyle(quiet: true, compact: true))
     }
   }
 }
