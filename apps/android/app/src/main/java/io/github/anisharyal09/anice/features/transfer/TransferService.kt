@@ -39,11 +39,17 @@ class TransferService : Service() {
         try {
             ServiceCompat.startForeground(this, TransferNotification.NOTIFICATION_ID, notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
-            app.updateTransferForegroundNotification()
         } catch (_: SecurityException) {
             app.transfer.backgroundAllowed = false
             stopSelf(startId)
+            return START_NOT_STICKY
+        } catch (_: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException subclasses IllegalStateException on API 31+.
+            app.transfer.backgroundAllowed = false
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
+        app.updateTransferForegroundNotification()
         return START_NOT_STICKY
     }
 

@@ -36,6 +36,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Fixed
 
+- Catch `IllegalStateException` (`ForegroundServiceStartNotAllowedException`) in `TransferService` and cancel stale clipboard-prune jobs on an app-owned `SupervisorJob` scope in `AniCeApplication.invalidateSessions()`.
 - Lay out the nearby pairing failure banner as a full-width message with retry actions beneath it, and explain that **Find nearby** must be started on the Mac when it isn’t already offering comparison.
 - Use `WIFI_MODE_FULL_LOW_LATENCY` for Audio Sharing Wi-Fi locks on all supported Android versions.
 - Run capture on an audio-priority thread and sending off the UI thread.

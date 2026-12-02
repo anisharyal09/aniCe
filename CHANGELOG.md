@@ -35,6 +35,7 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Fixed
 
+- Remove completed PAKE server handles immediately after `Op 5` and recover cleanly from `STATES` mutex poisoning in `core/rust/pairing`.
 - Use `WIFI_MODE_FULL_LOW_LATENCY` for Audio Sharing Wi-Fi locks on all supported Android versions.
 - Keep more phone audio queued during short background stalls and resume Mac
   playback after brief queue drains without another prefill.

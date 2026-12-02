@@ -40,9 +40,10 @@ fn test_pake_full_handshake() {
 
     assert_eq!(client_session_key, server_session_key);
     assert_eq!(client_session_key.len(), 64);
-    // Finishes are one-shot; an already-consumed exchange cannot authorize another key.
+    // Finishes are one-shot; an already-consumed exchange cannot authorize another key or restart login.
     assert!(command(4, &c_finish_in).is_err());
     assert!(command(5, &s_finish_in).is_err());
+    assert!(command(3, &s_start_in).is_err());
 
     // 6. Cleanup
     let cleanup = command(6, &fields(&[&server_handle_bytes])).expect("cleanup");

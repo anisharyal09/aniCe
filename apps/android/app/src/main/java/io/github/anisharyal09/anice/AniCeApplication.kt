@@ -22,6 +22,10 @@ class AniCeApplication : Application() {
         lastStartupMarkMillis = now
     }
 
+    private val appScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate
+    )
+    private var clipboardPruneJob: kotlinx.coroutines.Job? = null
     private val mediaNotification by lazy { io.github.anisharyal09.anice.features.nowplaying.MediaNotification(this,nowPlaying) }
     private var startedActivities = 0
     private var resumedActivities = 0
@@ -359,7 +363,8 @@ class AniCeApplication : Application() {
         if (clipboardOwner.isInitialized()) {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 clipboard.invalidate()
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                clipboardPruneJob?.cancel()
+                clipboardPruneJob = appScope.launch {
                     val peers = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         try { trustStore.list(identityService.getOrCreateIdentity().identity.fingerprint).map { it.peer } }
                         catch (_: Exception) { null }

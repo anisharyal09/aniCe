@@ -141,6 +141,26 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
     XCTAssertEqual(attempts, 2, "Successful capability must not be replayed")
     owner.retired(link.descriptor)
   }
+
+  @MainActor func testCompanionCapabilityDoesNotReplayNonBackpressureOrCancellationErrors() async throws {
+    let identity = IdentityService(storage: PairingMemoryIdentity(), deviceName: "Test", tagPrefix: "test.")
+    let peer = try await identity.publicIdentity()
+
+    for error in [SessionFailure.malformed as Error, SessionFailure.cancelled, CancellationError()] {
+      let link = NamesLink(peer: peer)
+      var attempts = 0
+      link.submit = { _ in
+        attempts += 1
+        throw error
+      }
+      let owner = MacCompanionSetup(advertising: { _ in true })
+      owner.available(link)
+      try await waitFor { attempts == 1 }
+      await Task.yield()
+      XCTAssertEqual(attempts, 1)
+      owner.retired(link.descriptor)
+    }
+  }
   @MainActor func testSyncedNamesPreserveTrustAndPrivateAliasPrecedence() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("anice-names-test-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }

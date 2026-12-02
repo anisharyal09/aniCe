@@ -55,6 +55,19 @@ fn prune(states: &mut HashMap<u64, Entry>, now: Instant) {
 /// Process-local thread-safe table for ephemeral pairing sessions.
 static STATES: OnceLock<Mutex<(u64, HashMap<u64, Entry>)>> = OnceLock::new();
 
+/// Acquires the session table mutex, clearing potentially half-mutated sessions on poison recovery.
+fn lock_states(
+    mutex: &Mutex<(u64, HashMap<u64, Entry>)>,
+) -> std::sync::MutexGuard<'_, (u64, HashMap<u64, Entry>)> {
+    mutex.lock().unwrap_or_else(|poisoned| {
+        let mut guard = poisoned.into_inner();
+        // Drop potentially half-mutated ephemeral sessions; preserve monotonic handle counter.
+        guard.1.clear();
+        mutex.clear_poison();
+        guard
+    })
+}
+
 /// Opaque failure: the native boundary deliberately exposes no authentication internals.
 #[derive(Debug)]
 pub struct BridgeError;
@@ -121,10 +134,7 @@ fn handle(bytes: &[u8]) -> Result<u64, BridgeError> {
 /// Dispatches operations 1..6 on in-memory OPAQUE state machines.
 pub fn command(op: u32, input: &[u8]) -> Result<Vec<u8>, BridgeError> {
     let f = parse(input)?;
-    let mut lock = STATES
-        .get_or_init(|| Mutex::new((0, HashMap::new())))
-        .lock()
-        .map_err(|_| BridgeError)?;
+    let mut lock = lock_states(STATES.get_or_init(|| Mutex::new((0, HashMap::new()))));
     let now = Instant::now();
     prune(&mut lock.1, now);
     let mut rng = OsRng;
@@ -274,7 +284,9 @@ pub fn command(op: u32, input: &[u8]) -> Result<Vec<u8>, BridgeError> {
                     },
                 )
                 .map_err(|_| BridgeError)?;
-            Ok(finish.session_key.to_vec())
+            let key = finish.session_key.to_vec();
+            lock.1.remove(&id);
+            Ok(key)
         }
         // Op 6: Release session handle from memory
         6 => {
@@ -348,5 +360,51 @@ pub extern "system" fn Java_io_github_anisharyal09_anice_infrastructure_pairing_
             let _ = env.throw_new("java/lang/IllegalStateException", "PAKE bridge failure");
             std::ptr::null_mut()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lock_states_recovers_from_poison_and_clears_entries() {
+        let local = std::sync::Arc::new(Mutex::new((7u64, HashMap::new())));
+        {
+            let mut guard = local.lock().expect("initial lock");
+            let mut rng = OsRng;
+            let start = ClientLogin::<Suite>::start(&mut rng, b"123456").expect("client start");
+            guard.1.insert(
+                7,
+                Entry {
+                    state: State::Client(Box::new(start.state)),
+                    used: Instant::now(),
+                },
+            );
+        }
+        let cloned = std::sync::Arc::clone(&local);
+        let handle = std::thread::spawn(move || {
+            let _guard = cloned.lock().expect("poison lock");
+            panic!("simulated panic while holding STATES mutex");
+        });
+        assert!(handle.join().is_err());
+
+        let mut recovered = lock_states(&local);
+        assert_eq!(recovered.0, 7);
+        assert!(recovered.1.is_empty());
+
+        let mut rng = OsRng;
+        let next = ClientLogin::<Suite>::start(&mut rng, b"123456").expect("next client start");
+        recovered.1.insert(
+            8,
+            Entry {
+                state: State::Client(Box::new(next.state)),
+                used: Instant::now(),
+            },
+        );
+        drop(recovered);
+
+        let retained = lock_states(&local);
+        assert!(retained.1.contains_key(&8));
     }
 }

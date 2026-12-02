@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Temporarily exposes generic BLE availability for a foreground, authenticated companion enrollment.
 import Foundation
+import OSLog
 
 struct CompanionSetupMessage: Equatable {
   let kind: Int64
@@ -43,6 +44,7 @@ struct CompanionSetupMessage: Equatable {
 }
 
 @MainActor final class MacCompanionSetup: FeatureHandler {
+  private static let logger = Logger(subsystem: "io.github.anisharyal09.anice", category: "Companion setup")
   private final class Link {
     let channel: any SecuredChannel
     var sent = false
@@ -92,7 +94,13 @@ struct CompanionSetupMessage: Equatable {
         try await current.channel.sendData(CompanionSetupMessage(kind: 1).encode())
         if link === current { current.sent = true }
       } catch is SessionBackpressure { backpressured = true }
-      catch {}
+      catch {
+        if error is CancellationError || (error as? SessionFailure) == .cancelled {
+          Self.logger.debug("Companion setup capability send cancelled.")
+        } else {
+          Self.logger.error("Failed to send companion setup capability: \(error.localizedDescription, privacy: .public)")
+        }
+      }
     }
   }
   func handle(_ bytes: Data, on descriptor: ChannelDescriptor) async -> DataHandling {
