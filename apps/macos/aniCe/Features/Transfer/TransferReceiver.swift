@@ -150,7 +150,8 @@ extension MacTransferModel {
       currentBatch = batch
       state = .incomingOffer(batch: batch)
       acquireSleepAssertion()
-      if descriptor.peer.platform == "android", autoReceivePreferences.enabled(for: descriptor.peer) {
+      if descriptor.peer.platform == "android", autoReceivePreferences.enabled(for: descriptor.peer),
+         !batch.requiresManualConfirmation {
         pendingAutomaticReceive = MacPendingAutomaticReceive(batchId: batch.id,
           peerId: descriptor.peer.deviceId, peerFingerprint: descriptor.peer.fingerprint,
           destination: receiveDestinationPreferences.selection())
@@ -659,5 +660,27 @@ extension MacTransferModel {
   private func wake() {
     let current = waiters.values; waiters.removeAll()
     for waiter in current { waiter.resume() }
+  }
+}
+
+extension TransferBatch {
+  private static let manualConfirmationExtensions: Set<String> = [
+    "apk", "apks", "apkm", "xapk", "aab",
+    "dmg", "pkg", "mpkg", "app",
+    "exe", "msi", "deb", "rpm", "appimage",
+    "command", "sh", "zsh", "bash", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta",
+    "scr", "com", "pif", "lnk", "scpt", "applescript", "workflow", "action", "terminal",
+    "jar", "mobileconfig", "reg", "inf"
+  ]
+
+  static func requiresManualConfirmation(fileName: String) -> Bool {
+    let trimmed = String(fileName.reversed().drop { $0 == "." || $0.isWhitespace }.reversed())
+    guard let dot = trimmed.lastIndex(of: "."), dot != trimmed.startIndex else { return false }
+    let ext = trimmed[trimmed.index(after: dot)...].lowercased()
+    return manualConfirmationExtensions.contains(ext)
+  }
+
+  var requiresManualConfirmation: Bool {
+    files.contains { Self.requiresManualConfirmation(fileName: $0.name) }
   }
 }

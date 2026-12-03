@@ -356,7 +356,10 @@ fun TransferView(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "Review the file list and save location before accepting.",
+                        if (current.batch.requiresManualConfirmation())
+                            "Includes executable or installer files — review before accepting."
+                        else
+                            "Review the file list and save location before accepting.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

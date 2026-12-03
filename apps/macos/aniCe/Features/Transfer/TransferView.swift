@@ -43,7 +43,7 @@ struct TransferAutoReceiveSettings: View {
             get: { preferences.enabled(for: record.peer) },
             set: { preferences.setEnabled($0, for: record.peer) }))
         }
-        Text("Accepts incoming files without a prompt.")
+        Text("Accepts incoming files without a prompt. Executable and installer files still ask before saving.")
           .font(settingsFontScale.map { Font.system(size: 12 * $0) } ?? .caption).foregroundStyle(AniCePalette.secondaryText(scheme))
       }
     }
@@ -579,7 +579,9 @@ struct TransferView: View {
         Text("Incoming files from \(batch.peerName)").font(.callout.weight(.medium))
         Spacer()
       }
-      Text("Review the file list and save location before accepting.")
+      Text(batch.requiresManualConfirmation
+        ? "Includes executable or installer files — review before accepting."
+        : "Review the file list and save location before accepting.")
         .font(.caption)
         .foregroundStyle(AniCePalette.secondaryText(colorScheme))
       Text("\(batch.files.count) file\(batch.files.count == 1 ? "" : "s") · \(ByteCountFormatter.string(fromByteCount: batch.totalBytes, countStyle: .file))")

@@ -249,6 +249,50 @@ final class TransferModelTests: XCTestCase {
     XCTAssertEqual(owner.destinationFolder?.standardizedFileURL, tempDir.standardizedFileURL)
   }
 
+  func testExecutableAndInstallerFilesBypassAutoReceiveAndEmitOfferEvent() async throws {
+    let suite = "aniCe.transfer-auto-receive-guard.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let peer = try androidPeer()
+    let consent = TransferAutoReceivePreferences(storage: defaults)
+    consent.setEnabled(true, for: peer)
+    let destinations = TransferReceiveDestinationPreferences(storage: defaults)
+    try destinations.save(folder: tempDir)
+    let owner = MacTransferModel(autoReceivePreferences: consent, receiveDestinationPreferences: destinations)
+    let channel = MockSecuredChannel(peer: peer)
+    var events: [TransferEvent] = []
+    owner.onEvent = { events.append($0) }
+    owner.available(channel)
+    defer { owner.dismiss() }
+    _ = await owner.handle(try TransferMessage.capability().encode(), on: channel.descriptor)
+
+    XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: "photo.jpg"))
+    XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: "archive.zip"))
+    XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: ".env"))
+    XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: "README"))
+    for name in ["app.dmg", "pkg.pkg", "tool.app", "setup.exe", "UPPER.APK", "script.sh. "] {
+      XCTAssertTrue(TransferBatch.requiresManualConfirmation(fileName: name), "Expected guard for \(name)")
+    }
+
+    let batchId = UUID().uuidString.lowercased()
+    let offerMsg = TransferMessage.offer(
+      batch: batchId, sliceIndex: 0, totalSlices: 1, totalFiles: 2, totalBytes: 2,
+      files: [
+        SessionCBOR.array([.text(UUID().uuidString.lowercased()), .text("archive.zip"), .integer(1), .bytes(Data(repeating: 1, count: 32))]),
+        SessionCBOR.array([.text(UUID().uuidString.lowercased()), .text("installer.dmg"), .integer(1), .bytes(Data(repeating: 2, count: 32))]),
+      ]
+    )
+    _ = await owner.handle(try offerMsg.encode(), on: channel.descriptor)
+
+    guard case .incomingOffer(let batch) = owner.state else {
+      return XCTFail("Expected IncomingOffer when batch includes an executable/installer")
+    }
+    XCTAssertTrue(batch.requiresManualConfirmation)
+    XCTAssertFalse(channel.sentData.compactMap { try? TransferMessage.decode($0) }.contains { $0.kind == 3 })
+    XCTAssertTrue(events.contains { if case .incomingOffer(let b) = $0 { b.idString == batchId } else { false } })
+    await owner.rejectIncomingOffer(reason: 0)
+  }
+
   func testOlderCheckpointWithoutDestinationBackendStillDecodes() async throws {
     let (saved, _, _, _) = try await checkpointFixture()
     let encoded = try JSONEncoder().encode(saved)

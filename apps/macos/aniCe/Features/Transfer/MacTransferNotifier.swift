@@ -13,7 +13,7 @@ import UserNotifications
   @ObservationIgnored var changed: () -> Void = {}
   init(storage: UserDefaults? = nil) {
     self.storage = storage
-    enabled = storage?.object(forKey: "transfer.offerNotifications") as? Bool ?? false
+    enabled = storage?.object(forKey: "transfer.offerNotifications") as? Bool ?? true
     sound = storage?.object(forKey: "transfer.sound") as? Bool ?? true
   }
 }
