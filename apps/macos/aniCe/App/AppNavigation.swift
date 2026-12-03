@@ -75,8 +75,9 @@ enum AppFeature: String, CaseIterable, Identifiable {
   case keyboardTrackpad, messages, files, clipboard, findDevice
   case audioSharing = "privateListening"
   case playback
-  static let defaultFavourites = "clipboard,keyboardTrackpad,messages"
-  static let defaultPinnedToCompanion = "clipboard,keyboardTrackpad,messages"
+  static let defaultFavourites = "keyboardTrackpad,clipboard,privateListening"
+  static let defaultPinnedToCompanion = "keyboardTrackpad,messages,privateListening"
+  static let defaultPinnedToSidebar = "messages,keyboardTrackpad"
   var id: Self { self }
   var title: String { switch self { case .keyboardTrackpad: "Control Android"; case .messages: "Messages"; case .files: "Send files"; case .clipboard: "Clipboard"; case .findDevice: "Find Device"; case .playback: "Now Playing"; case .audioSharing: "Audio Sharing" } }
   var symbol: String { switch self { case .keyboardTrackpad: "keyboard"; case .messages: "message"; case .files: "arrow.up.doc"; case .clipboard: "doc.on.clipboard"; case .findDevice: "bell"; case .playback: "music.note"; case .audioSharing: "headphones" } }

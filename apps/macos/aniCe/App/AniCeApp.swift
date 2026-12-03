@@ -49,7 +49,8 @@ struct AniCeApp: App {
       "The transfer preview requires the isolated preview compilation flag.")
     UserDefaults.standard.register(defaults: [
       "ui.favouriteFeatures": AppFeature.defaultFavourites,
-      "ui.companionPinnedFeatures": AppFeature.defaultPinnedToCompanion
+      "ui.companionPinnedFeatures": AppFeature.defaultPinnedToCompanion,
+      "ui.sidebarPinnedFeatures": AppFeature.defaultPinnedToSidebar
     ])
     if MacAppStorage.isTransferPreview {
       UserDefaults.standard.register(defaults: [

@@ -60,7 +60,7 @@ struct FeaturesView: View {
   @AppStorage("ui.favouriteFeatures") private var favouriteFeatures = AppFeature.defaultFavourites
   @AppStorage("ui.featureOrder") private var featureOrder = ""
   @AppStorage("ui.companionPinnedFeatures") private var companionPinnedFeatures = AppFeature.defaultPinnedToCompanion
-  @AppStorage("ui.sidebarPinnedFeatures") private var sidebarPinnedFeatures = ""
+  @AppStorage("ui.sidebarPinnedFeatures") private var sidebarPinnedFeatures = AppFeature.defaultPinnedToSidebar
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @Environment(\.colorScheme) private var colorScheme
   private var displayedFeatures: [AppFeature] {
@@ -111,7 +111,7 @@ struct FeaturesView: View {
           }
         } else {
           Text(favouritesOnly ? "Favourites" : "Features").font(.system(size: 20 * fontScale, weight: .medium))
-          Text(favouritesOnly ? "Your selected shortcuts. Right-click to change their order." : "Open or star a feature. Right-click to reorder or change favourites.")
+          Text(favouritesOnly ? "Your selected shortcuts. Right-click to reorder or pin to Sidebar and Menu Bar." : "Open or star a feature. Right-click to reorder or pin to Sidebar and Menu Bar.")
             .font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
           if favouritesOnly && AppFeature.favourites(in: favouriteFeatures).isEmpty {
             VStack(alignment: .leading, spacing: 8) {

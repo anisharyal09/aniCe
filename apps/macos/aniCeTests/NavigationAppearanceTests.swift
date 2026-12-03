@@ -27,12 +27,14 @@ extension SessionTests {
   func testSidebarPinsUseIndependentOrderedLocalList() {
     let favourites = AppFeature.defaultFavourites
     let menu = AppFeature.defaultPinnedToCompanion
+    let sidebarDefault = AppFeature.defaultPinnedToSidebar
     let sidebar = AppFeature.files.toggled(in: "")
     XCTAssertEqual(AppFeature.favourites(in: sidebar), [.files])
     XCTAssertEqual(AppFeature.favourites(in: sidebar + ",files,unknown"), [.files])
     XCTAssertEqual(AppFeature.files.toggled(in: sidebar), "")
-    XCTAssertEqual(favourites, AppFeature.defaultFavourites)
-    XCTAssertEqual(menu, AppFeature.defaultPinnedToCompanion)
+    XCTAssertEqual(AppFeature.favourites(in: favourites), [.keyboardTrackpad, .clipboard, .audioSharing])
+    XCTAssertEqual(AppFeature.pinnedToCompanion(in: menu), [.keyboardTrackpad, .messages, .audioSharing])
+    XCTAssertEqual(AppFeature.favourites(in: sidebarDefault), [.messages, .keyboardTrackpad])
     XCTAssertEqual(AniCeSupport.url.scheme, "https")
     XCTAssertEqual(AniCeSupport.url.host, "anisharyal09.com.np")
   }

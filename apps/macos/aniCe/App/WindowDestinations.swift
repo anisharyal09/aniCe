@@ -710,7 +710,7 @@ extension MainWindowView {
                     HStack(spacing: 10) {
                       VStack(alignment: .leading, spacing: 2) {
                         Text("aniCe Guide")
-                        Text("Features, Quick Settings tile, shortcuts, and setup")
+                        Text("Features, Paste tray, shortcuts, and setup")
                           .font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
                       }
                       Spacer()
