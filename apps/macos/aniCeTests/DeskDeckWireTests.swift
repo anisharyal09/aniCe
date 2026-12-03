@@ -58,7 +58,7 @@ final class DeskDeckWireTests: XCTestCase {
       XCTAssertEqual(try message.encode(), bytes)
       versions.insert(message.version)
     }
-    XCTAssertEqual(versions, Set([1, 2, 3, 4, 5]))
+    XCTAssertEqual(versions, Set([1, 2, 3, 4, 5, 6]))
 
     for row in invalid {
       let bytes = try SessionFixtures().b(row, "bytes")
@@ -249,5 +249,143 @@ final class DeskDeckWireTests: XCTestCase {
     try await Task.sleep(for: .seconds(1.2))
     let afterQuietPeriod = try channel.sentData.compactMap(MacDeskDeckMessage.decode).filter { $0.kind == 3 }.count
     XCTAssertEqual(afterQuietPeriod, afterExpiry, "Expired subscriptions must stop the sampling ticker")
+  }
+
+  func testScreenshotArgumentsEnforceAllowlistAndRejectPathsOrWindowMode() {
+    XCTAssertEqual(MacDeskDeckScreenshotRunner.arguments(target: "full", destination: "default", delay: 0), ["-T", "0", "-p"])
+    XCTAssertEqual(MacDeskDeckScreenshotRunner.arguments(target: "full", destination: "clipboard", delay: 3), ["-T", "3", "-c"])
+    XCTAssertEqual(MacDeskDeckScreenshotRunner.arguments(target: "full", destination: "default", delay: 5), ["-T", "5", "-p"])
+    XCTAssertEqual(MacDeskDeckScreenshotRunner.arguments(target: "selection", destination: "default", delay: 0), ["-i", "-s", "-p"])
+    XCTAssertEqual(MacDeskDeckScreenshotRunner.arguments(target: "selection", destination: "clipboard", delay: 0), ["-i", "-s", "-c"])
+
+    XCTAssertNil(MacDeskDeckScreenshotRunner.arguments(target: "window", destination: "default", delay: 0))
+    XCTAssertNil(MacDeskDeckScreenshotRunner.arguments(target: "full", destination: "/tmp/out.png", delay: 0))
+    XCTAssertNil(MacDeskDeckScreenshotRunner.arguments(target: "full", destination: "default", delay: 2))
+    XCTAssertNil(MacDeskDeckScreenshotRunner.arguments(target: "selection", destination: "default", delay: 3))
+    XCTAssertNil(MacDeskDeckScreenshotRunner.arguments(target: "cancel", destination: "default", delay: 0))
+  }
+
+  func testScreenshotRunnerGatingBusyCancelTimeoutAndShutdown() async throws {
+    let backend = FakeScreenshotBackend()
+    let runner = MacDeskDeckScreenshotRunner(
+      backend: backend,
+      startupCheckDelay: .milliseconds(20),
+      interactiveMaxLifetime: .seconds(10),
+      fullCaptureExtraTimeout: 0.1
+    )
+    defer { runner.shutdown() }
+
+    backend.available = false
+    let unavailable = await runner.run(target: "full", destination: "default", delay: 0)
+    XCTAssertEqual(unavailable, 2)
+    backend.available = true
+
+    backend.screenRecording = false
+    let needsPermission = await runner.run(target: "full", destination: "default", delay: 0)
+    XCTAssertEqual(needsPermission, 3)
+
+    let idleCancel = await runner.run(target: "cancel", destination: "", delay: -1)
+    XCTAssertEqual(idleCancel, 5)
+
+    let firstSelection = FakeScreenshotHandle(initialRunning: true)
+    backend.nextHandle = firstSelection
+    let selectionResult = await runner.run(target: "selection", destination: "clipboard", delay: 0)
+    XCTAssertEqual(selectionResult, 0)
+    XCTAssertEqual(backend.spawnedArguments.last, ["-i", "-s", "-c"])
+
+    backend.screenRecording = true
+    let busyFull = await runner.run(target: "full", destination: "default", delay: 0)
+    XCTAssertEqual(busyFull, 6)
+
+    let secondSelection = FakeScreenshotHandle(initialRunning: true)
+    backend.nextHandle = secondSelection
+    let replacedResult = await runner.run(target: "selection", destination: "default", delay: 0)
+    XCTAssertEqual(replacedResult, 0)
+    XCTAssertTrue(firstSelection.terminated)
+    XCTAssertFalse(secondSelection.terminated)
+
+    let cancelled = await runner.run(target: "cancel", destination: "", delay: -1)
+    XCTAssertEqual(cancelled, 0)
+    XCTAssertTrue(secondSelection.terminated)
+
+    let immediateCrash = FakeScreenshotHandle(initialRunning: false, status: 1)
+    backend.nextHandle = immediateCrash
+    let crashResult = await runner.run(target: "selection", destination: "default", delay: 0)
+    XCTAssertEqual(crashResult, 7)
+
+    let fullSuccess = FakeScreenshotHandle(initialRunning: false, status: 0)
+    backend.nextHandle = fullSuccess
+    let fullOk = await runner.run(target: "full", destination: "default", delay: 0)
+    XCTAssertEqual(fullOk, 0)
+
+    let hungFull = FakeScreenshotHandle(initialRunning: true)
+    backend.nextHandle = hungFull
+    let timedOut = await runner.run(target: "full", destination: "default", delay: 0)
+    XCTAssertEqual(timedOut, 7)
+    XCTAssertTrue(hungFull.terminated)
+  }
+
+  func testDeskDeckModelAdvertisesVersionSixScreenshotCapabilitiesAndMasksLegacyPeers() async throws {
+    let backend = FakeScreenshotBackend()
+    backend.available = true
+    backend.screenRecording = false
+    let runner = MacDeskDeckScreenshotRunner(backend: backend, startupCheckDelay: .milliseconds(10))
+    let model = MacDeskDeckModel(screenshotRunner: runner)
+    let channel = MockSecuredChannel(instance: "desk-deck-v6", transport: "lan")
+    defer { model.retired(channel.descriptor); model.shutdown() }
+
+    model.available(channel)
+    for _ in 0..<50 where channel.sentData.count < 6 {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    let capabilities = try channel.sentData.compactMap(MacDeskDeckMessage.decode).filter { $0.kind == 1 }
+    let v6Cap = try XCTUnwrap(capabilities.first { $0.version == 6 })
+    let v5Cap = try XCTUnwrap(capabilities.first { $0.version == 5 })
+    XCTAssertEqual(v6Cap.number(0) & 64, 64)
+    XCTAssertEqual(v6Cap.number(0) & 128, 0)
+    XCTAssertLessThanOrEqual(v5Cap.number(0), 63)
+
+    backend.screenRecording = true
+    model.refreshCapabilities()
+    for _ in 0..<50 where try channel.sentData.compactMap(MacDeskDeckMessage.decode).filter({ $0.kind == 1 && $0.version == 6 }).count < 2 {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    let refreshedV6 = try XCTUnwrap(channel.sentData.compactMap(MacDeskDeckMessage.decode).last { $0.kind == 1 && $0.version == 6 })
+    XCTAssertEqual(refreshedV6.number(0) & 192, 192)
+  }
+}
+
+private final class FakeScreenshotHandle: DeskDeckScreenshotProcessHandle, @unchecked Sendable {
+  var isRunning: Bool
+  var terminationStatus: Int32
+  var onTermination: (@Sendable (Int32) -> Void)?
+  var terminated = false
+
+  init(initialRunning: Bool, status: Int32 = 0) {
+    self.isRunning = initialRunning
+    self.terminationStatus = status
+  }
+
+  func terminate() {
+    terminated = true
+    isRunning = false
+    terminationStatus = 15
+    onTermination?(15)
+  }
+}
+
+private final class FakeScreenshotBackend: DeskDeckScreenshotBackend {
+  var available = true
+  var screenRecording = true
+  var spawnedArguments: [[String]] = []
+  var nextHandle: FakeScreenshotHandle?
+
+  var isAvailable: Bool { available }
+  var hasScreenRecordingAccess: Bool { screenRecording }
+  func requestScreenRecordingAccess() -> Bool { screenRecording }
+
+  func spawn(arguments: [String]) throws -> any DeskDeckScreenshotProcessHandle {
+    spawnedArguments.append(arguments)
+    return nextHandle ?? FakeScreenshotHandle(initialRunning: false, status: 0)
   }
 }

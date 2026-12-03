@@ -90,9 +90,20 @@ fun FeaturesScreen(
                     )
                     else navigation.openDevice(peer.deviceId)
                 },
+                launchFullTrackpad = navigation.phoneInputLaunchFullTrackpad,
+                onLaunchFullTrackpadConsumed = { navigation.phoneInputLaunchFullTrackpad = false },
+                onDoneReturning = if (navigation.returnFeaturePanel != null) navigation::back else null,
             )
         }
     } else if (!favouritesOnly && panel == AppFeature.DeskDeck) {
+        val activeDeskDeckMac = session.deskDeck.peer ?: session.selected
+        val controlMacReady = activeDeskDeckMac != null &&
+            session.selected == activeDeskDeckMac &&
+            session.state == ConnectionState.SECURED &&
+            activeDeskDeckMac.platform == "macos" &&
+            session.phoneInput.connected(activeDeskDeckMac) &&
+            session.phoneInput.compatible(activeDeskDeckMac) &&
+            session.phoneInput.supportsPointer(activeDeskDeckMac)
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(panel.label, style = MaterialTheme.typography.titleMedium)
             io.github.anisharyal09.anice.features.deskdeck.DeskDeckView(
@@ -104,6 +115,8 @@ fun FeaturesScreen(
                 onConnect = session::connect,
                 onPairMac = { navigation.select(AppDestination.Devices, unpaired = peers.none { it.peer.platform == "macos" }) },
                 modifier = Modifier.weight(1f),
+                canControlMac = controlMacReady,
+                onOpenControlMac = { navigation.openControlMacFromFeature(fullTrackpad = true) },
             )
         }
     } else {

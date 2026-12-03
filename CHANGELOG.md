@@ -10,6 +10,7 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Added
 
+- Add direct Mac Desk Deck v6 screenshot controls (**Full screen** with `Now` / `3s` / `5s` timer and **Selected area**, saving to Mac default or Mac clipboard) with Mac Screen Recording permission status and an opt-in (default-off) **Control Mac** full-screen trackpad redirect.
 - Add [**Experimental** Audio Sharing](docs/features/AUDIO_SHARING.md) between
   trusted Macs and Android phones over encrypted LAN, one direction at a time,
   with live Home and Mac menu-bar companion status and Stop controls for both directions.
