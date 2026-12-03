@@ -103,7 +103,7 @@ struct AboutShareLinks: View {
   var fontScale: Double = 1.0
   @State private var copiedLabel: String?
   @Environment(\.colorScheme) private var colorScheme
-  private static let repoURL = URL(string: "https://github.com/anisharyal09/aniCe")!
+  private static let shareURL = URL(string: "https://anisharyal09.github.io/web-anice")!
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -130,7 +130,7 @@ struct AboutShareLinks: View {
     HStack(spacing: 8) {
       Button {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(Self.repoURL.absoluteString, forType: .string)
+        NSPasteboard.general.setString(Self.shareURL.absoluteString, forType: .string)
         copiedLabel = "link"
       } label: {
         Label(copiedLabel == "link" ? "Copied link" : "Copy link", systemImage: "link")
@@ -138,7 +138,7 @@ struct AboutShareLinks: View {
           .padding(.horizontal, 4).frame(minHeight: 36).contentShape(Rectangle())
       }
       .buttonStyle(AniCeHoverButtonStyle())
-      .accessibilityLabel(copiedLabel == "link" ? "aniCe GitHub link copied" : "Copy aniCe GitHub link")
+      .accessibilityLabel(copiedLabel == "link" ? "aniCe website link copied" : "Copy aniCe website link")
 
       Button {
         NSPasteboard.general.clearContents()
@@ -493,6 +493,7 @@ extension MainWindowView {
           }
           .padding(.vertical, 16)
           .overlay(alignment: .bottom) { AniCePalette.separator(colorScheme).frame(height: 0.5) }
+          aboutLink("Website", detail: "anisharyal09.github.io/web-anice", destination: "https://anisharyal09.github.io/web-anice")
           aboutLink("Source code", detail: "GitHub", destination: "https://github.com/anisharyal09/aniCe")
           aboutLink("License", detail: "GPL-3.0-or-later", destination: "https://github.com/anisharyal09/aniCe/blob/main/LICENSE")
           AboutShareLinks(fontScale: fontScale)

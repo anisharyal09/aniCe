@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.os.Build
 import android.provider.Settings
 import android.provider.Telephony
 import androidx.compose.foundation.Image
@@ -174,6 +175,10 @@ fun NotificationSettings(
         if (permissionsOnly) {
             PermissionStatusRow("Notification Access", permissions.notificationAccess,
                 "Read selected phone alerts for mirroring to Mac.", showGranted, notificationAction)
+            if (!permissions.notificationAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                Text("Android may restrict Notification Access for apps installed outside a store. In App info, choose Allow restricted settings, then enable access.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (showGranted || !permissions.phoneAccess) {
                 Column(Modifier.fillMaxWidth()) {
                     PermissionStatusRow("Answer phone calls", permissions.answerCalls,
@@ -194,6 +199,10 @@ fun NotificationSettings(
             if (!permissions.notificationAccess) {
                 Text("Allow notification access to mirror selected alerts.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Text("Android may restrict Notification Access for apps installed outside a store. In App info, choose Allow restricted settings, then enable access.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 notificationAction()
             } else if (!owner.listenerReady) {
                 Text("Access is allowed, but aniCe isn’t receiving alerts. If it stays disconnected, turn Notification Access for aniCe off and back on.",
