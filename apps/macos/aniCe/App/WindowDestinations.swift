@@ -2,7 +2,57 @@
 // Composes the device overview, nested management and settings through application-scoped owners.
 import SwiftUI
 import AppKit
+import ServiceManagement
 import UserNotifications
+
+protocol LaunchAtLoginServing {
+  var status: SMAppService.Status { get }
+  func register() throws
+  func unregister() throws
+  func openLoginItemsSettings()
+}
+
+private struct SystemLaunchAtLoginService: LaunchAtLoginServing {
+  var status: SMAppService.Status { SMAppService.mainApp.status }
+  func register() throws { try SMAppService.mainApp.register() }
+  func unregister() throws { try SMAppService.mainApp.unregister() }
+  func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
+}
+
+@Observable @MainActor final class LaunchAtLoginModel {
+  private let service: any LaunchAtLoginServing
+  private(set) var status: SMAppService.Status
+  private(set) var errorMessage: String?
+
+  init(service: any LaunchAtLoginServing = SystemLaunchAtLoginService()) {
+    self.service = service
+    self.status = IdentityView.isTesting && service is SystemLaunchAtLoginService ? .notRegistered : service.status
+  }
+
+  var isEnabled: Bool { status == .enabled }
+
+  func refresh() {
+    guard !(IdentityView.isTesting && service is SystemLaunchAtLoginService) else { return }
+    status = service.status
+  }
+
+  func setEnabled(_ enabled: Bool) {
+    errorMessage = nil
+    do {
+      if enabled { try service.register() }
+      else { try service.unregister() }
+    } catch {
+      errorMessage = enabled
+        ? "Move aniCe to Applications to open automatically at login."
+        : error.localizedDescription
+    }
+    status = service.status
+  }
+
+  func openLoginItemsSettings() {
+    service.openLoginItemsSettings()
+  }
+}
 
 struct MacPermissionSummary: View {
   let clipboard: MacClipboardModel
@@ -688,6 +738,9 @@ extension MainWindowView {
                     AutomaticUpdateCheckOptions(checked: $updates.automaticChecks)
                   }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                 }
+                preferenceSection("Startup", id: "startup") {
+                  LaunchAtLoginSection(fontScale: fontScale)
+                }
                 preferenceSection("Connection", id: "connection") {
                   Toggle("Use local network automatically", isOn: Binding(get: { lan.automatic }, set: { lan.setAutomatic($0) }))
                     .toggleStyle(AniCePreferenceToggleStyle(description: "Enable on both devices to use Wi-Fi."))
@@ -1026,6 +1079,42 @@ private struct DeskDeckSettingsView: View {
       notice = ""
     } else {
       notice = "App could not be approved."
+    }
+  }
+}
+
+private struct LaunchAtLoginSection: View {
+  var fontScale: Double = 1.0
+  @State private var model = LaunchAtLoginModel()
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Toggle("Open aniCe at login", isOn: Binding(get: { model.isEnabled }, set: { model.setEnabled($0) }))
+        .toggleStyle(AniCePreferenceToggleStyle(description: "Keeps aniCe ready in the menu bar after you sign in."))
+      if model.status == .requiresApproval {
+        HStack(spacing: 10) {
+          Text("Approval needed in macOS Login Items.")
+            .font(.system(size: 12 * fontScale))
+            .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          Spacer(minLength: 8)
+          Button("Open Login Items") { model.openLoginItemsSettings() }
+            .buttonStyle(AniCeButtonStyle())
+            .controlSize(.small)
+        }
+      }
+      if let error = model.errorMessage {
+        Text(error)
+          .font(.system(size: 12 * fontScale))
+          .foregroundStyle(AniCePalette.error(colorScheme))
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.vertical, 10)
+    .onAppear { model.refresh() }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      model.refresh()
     }
   }
 }

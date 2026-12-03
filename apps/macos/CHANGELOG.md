@@ -6,6 +6,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Added
 
+- Add an **Open aniCe at login** toggle under **Settings → General → Startup** backed by `SMAppService.mainApp` (off by default, with approval recovery).
 - Send Mac system audio to Android with inline LAN setup, explicit capture
   preparation and Start/Stop controls. **Also play through Mac speakers** is
   off by default.
@@ -22,6 +23,10 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Changed
 
+- Default Mac Sidebar pins to **Messages** and **Control Android**, default Favourites to **Control Android**, **Clipboard**, and **Audio Sharing**, default Menu Bar Quick Actions to **Control Android**, **Messages**, and **Audio Sharing**, and enable background transfer notifications by default.
+- Require explicit confirmation for incoming file batches containing executable, installer, script, or profile extensions even when **Automatically receive files** is enabled.
+- Add a **Website** row (`https://anisharyal09.github.io/web-anice`) in About, point **Share aniCe** link sharing to it, and align Mac Settings Guide copy to reference **Paste tray**.
+- Streamline **Control Android** initial system Bluetooth pairing setup and adapt trackpad height cleanly between combined and split input modes.
 - Raise the macOS deployment target to 14.2 for system audio capture.
 - Explain login Keychain and System Audio Recording access in Settings → Permissions and the offline Guide, add Share aniCe actions in About, surface active Phone Audio in Overview and the menu-bar companion, and refine Audio Sharing section organization.
 - Add a categorized offline Guide with contextual help, wrapping sticky filters and entry points in Features and Settings. Explain connection, permission and device limits for clipboard sharing, input, notifications and Find Device. The Help menu also provides aniCe Guide (⌘?) and Support aniCe.

@@ -18,6 +18,9 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Changed
 
+- Require explicit confirmation for incoming file batches containing executable, installer, script, or profile extensions even when **Automatically receive files** is enabled.
+- Add a **Website** row (`https://anisharyal09.github.io/web-anice`) in About, point **Share aniCe** to it, and show an Android 13+ **Allow restricted settings** hint for blocked Notification Access.
+- Streamline **Control Mac**'s **Type on Mac** bar, add a **Start control** action in full-screen trackpad mode, and add tactile feedback with clearer hold-to-drag hints.
 - Add a signed `storeRelease` APK (`aniCe-android-store.apk`) with in-app updates disabled, `REQUEST_INSTALL_PACKAGES`, `RECEIVE_BOOT_COMPLETED`, and update components stripped, one-shot cleanup of leftover direct-release schedules/notices, and store-aligned Settings, About, and Guide copy.
 - Add a categorized offline Guide with contextual help, wrapping sticky filters and entry points in Features and Settings. Explain connection, permission and device limits for clipboard sharing, input, notifications, Audio Sharing and Find Device.
 - Clarify call mirroring and show a recovery action when Notification Access is allowed but the listener isn’t connected.

@@ -70,7 +70,7 @@ Shared information architecture mapped into platform-native navigation:
 | Overview / Home | Active device context, current playback, file transfer progress, quick actions |
 | Devices | Connection management, pairing, transport toggles (Bluetooth, LAN), device identity |
 | Features | Feature launcher and per-feature settings |
-| Favourites | Pinned quick-access features (defaults: Android = Control Mac, Desk Deck, Clipboard; macOS = Clipboard, Control Android, Messages) |
+| Favourites | Pinned quick-access features (defaults: Android = Control Mac, Desk Deck, Clipboard; macOS = Control Android, Clipboard, Audio Sharing) |
 | Settings | App-wide preferences (Appearance, Text Scale, Permissions, LAN timeout) |
 | About | Version, license, source, developer links, and support |
 | Guide | Categorized offline reference for built-in capabilities, shortcuts, and settings (opened via `?` outside primary navigation) |
@@ -78,7 +78,7 @@ Shared information architecture mapped into platform-native navigation:
 Guide topics use the controls’ visible names and identify which device owns each action. State connection, permission and platform limits beside the affected instructions; background clipboard reads, Mac wake, recipient delivery and unsupported controls must not be implied. Expanded instructions follow the topic label’s text column, and category controls wrap at narrow widths.
 
 ### macOS layout
-- Sidebar pins are independent of Favourites and menu-bar pins, with Pin/Unpin in feature context menus. Pinned navigation scrolls vertically while Settings/About remain available. Overview and companion shortcut faces wrap in saved order. Companion uses native behind-window vibrancy and a separate quiet Support aniCe heart beside Open aniCe.
+- Sidebar pins (default: Messages, Control Android) are independent of Favourites and menu-bar pins, with Pin/Unpin in feature context menus. Pinned navigation scrolls vertically while Settings/About remain available. Overview and companion shortcut faces wrap in saved order. Companion uses native behind-window vibrancy and a separate quiet Support aniCe heart beside Open aniCe.
 - **Main window**: Resizable window with traffic lights and Back/Forward history navigation on the left of the split header, aniCe branding in the window titlebar, and a trailing contextual Guide (`?`) toolbar action in the detail bar. Sidebar holds navigation destinations; workspace content is centered with a maximum of two columns.
 - **Initial size and sidebar**: A new main window defaults to 960 × 640 pt; native resizing and restored window sizes remain in control. The sidebar uses a 27 pt brand mark and fits the wordmark and full destination labels at the current text size, with 12 pt of additional width. It remains resizable.
 - **Menu-bar companion**: Compact popover (max 520 pt height) showing active device state, Now Playing, file transfers, quick actions, and pinned favorite shortcuts.
