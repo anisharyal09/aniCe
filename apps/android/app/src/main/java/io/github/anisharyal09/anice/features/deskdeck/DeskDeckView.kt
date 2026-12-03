@@ -434,9 +434,10 @@ private fun DeskDeckScreenshotSheet(
     var showScreenRecordingHelp by rememberSaveable { mutableStateOf(false) }
     var pendingTrackpadRedirect by rememberSaveable { mutableStateOf(false) }
 
-    val supportsDirect = sample != null && sample.protocolVersion >= 6L && (sample.actions and 64L != 0L)
-    val fullScreenAllowed = supportsDirect && sample != null && (sample.actions and 128L != 0L)
-    val supportsToolbar = sample != null && (sample.actions and 8L != 0L)
+    val actions = sample?.actions ?: 0L
+    val supportsDirect = sample != null && sample.protocolVersion >= 6L && (actions and 64L != 0L)
+    val fullScreenAllowed = supportsDirect && (actions and 128L != 0L)
+    val supportsToolbar = actions and 8L != 0L
     val busy = owner.isBusy(11L) || owner.isBusy(5L)
 
     LaunchedEffect(destination) {

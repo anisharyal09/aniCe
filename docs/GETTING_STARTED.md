@@ -45,7 +45,7 @@ Device-name edits sync to capable paired peers over existing secure connections;
 
 ## Permissions
 
-Grant feature permissions when you use the feature. Notification mirroring needs Android Notification Access; SMS needs the phone's SMS permissions; Mac input needs Event Posting access; Audio Sharing uses Mac System Audio Recording (Mac → Android) and single-use Android screen-capture consent for audio only (Phone Audio). DND sync needs configured Mac Shortcuts. On Mac, choose **Always Allow** when prompted for login Keychain access so aniCe can use its device identity signing key for pairing and encrypted sessions. Setup and platform limits are described in the [feature guides](../README.md#features).
+Grant feature permissions when you use the feature. Notification mirroring needs Android Notification Access; SMS needs the phone's SMS permissions; Mac input needs Event Posting access; Desk Deck full-screen screenshots need Mac Screen Recording access; Audio Sharing uses Mac System Audio Recording (Mac → Android) and single-use Android screen-capture consent for audio only (Phone Audio). DND sync needs configured Mac Shortcuts. On Mac, choose **Always Allow** when prompted for login Keychain access so aniCe can use its device identity signing key for pairing and encrypted sessions. Setup and platform limits are described in the [feature guides](../README.md#features).
 
 Automatic receiving is enabled for new pairings. Review each sender's file-transfer preference and save location if you want approval before receiving files.
 
