@@ -903,6 +903,39 @@ class AggregateGateTests(unittest.TestCase):
         self.assertIn('reports revoked', output.getvalue())
 
 
+class StoreBuildFlagTests(unittest.TestCase):
+    # The store variant's manifest strip only holds if its BuildConfig switch stays wired.
+    def _write(self, root, variant, value):
+        path = (root / 'app/build/generated/source/buildConfig' / variant
+                / 'io/github/anisharyal09/anice/BuildConfig.java')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('public static final boolean IN_APP_UPDATES_ENABLED = %s;\n' % value)
+
+    def test_store_build_must_disable_in_app_updates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._write(root, 'debug', 'true')
+            self._write(root, 'storeRelease', 'true')
+            with patch.object(suite, 'ANDROID', root):
+                with self.assertRaisesRegex(suite.GateError, 'storeRelease must compile with'):
+                    suite.assert_store_build_flags()
+
+    def test_store_build_flags_accept_expected_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._write(root, 'debug', 'true')
+            self._write(root, 'storeRelease', 'false')
+            with patch.object(suite, 'ANDROID', root):
+                suite.assert_store_build_flags()
+
+    def test_missing_build_config_is_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(suite, 'ANDROID', root):
+                with self.assertRaisesRegex(suite.GateError, 'debug BuildConfig was not generated'):
+                    suite.assert_store_build_flags()
+
+
 class AndroidReportFreshnessTests(unittest.TestCase):
     # Seed or block old reports to prove a no-op runner cannot inherit a previous green result.
     def test_old_reports_are_removed_and_a_noop_runner_cannot_pass(self):
@@ -916,6 +949,8 @@ class AndroidReportFreshnessTests(unittest.TestCase):
                     suite.run_android_jvm({}, root)
                 self.assertIn('--no-build-cache', command.call_args.args[1])
                 self.assertIn('assembleDebugAndroidTest', command.call_args.args[1])
+                self.assertIn('compileStoreReleaseKotlin', command.call_args.args[1])
+                self.assertIn('processStoreReleaseMainManifest', command.call_args.args[1])
             self.assertFalse(reports.exists())
 
     def test_emulator_lane_uses_preview_but_physical_lane_keeps_its_selected_package(self):

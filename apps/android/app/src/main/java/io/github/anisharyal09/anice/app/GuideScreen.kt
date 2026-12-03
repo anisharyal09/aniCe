@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.anisharyal09.anice.BuildConfig
 import io.github.anisharyal09.anice.R
 import io.github.anisharyal09.anice.ui.ExpandableHelpNote
 
@@ -144,9 +145,15 @@ private object GuideCatalog {
         GuideTopicEntry(
             topic = GuideTopic.CompanionAndShortcuts,
             title = "Menu bar, Favourites & Settings",
-            summary = "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, themes, and updates.",
+            summary = if (BuildConfig.IN_APP_UPDATES_ENABLED)
+                "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, themes, and updates."
+            else
+                "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, and themes.",
             iconRes = R.drawable.ic_star,
-            body = "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing.",
+            body = if (BuildConfig.IN_APP_UPDATES_ENABLED)
+                "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
+            else
+                "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. On Mac, Settings → Updates lets you check manually, choose automatic checks or opt into betas. Review release notes before installing.",
         ),
     )
 }

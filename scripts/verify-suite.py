@@ -863,6 +863,25 @@ def _raise_with_junit_diagnostics(roots, json_output, label, step_error):
     ) from step_error
 
 
+def assert_store_build_flags():
+    """Keep the store variant's in-app update switch wired to its manifest strip."""
+    expected = {"debug": "true", "storeRelease": "false"}
+    for variant, value in expected.items():
+        source = (ANDROID / "app/build/generated/source/buildConfig" / variant
+                  / "io/github/anisharyal09/anice/BuildConfig.java")
+        if not source.is_file():
+            raise GateError(
+                "The %s BuildConfig was not generated, so update gating cannot be checked "
+                "(expected %s)" % (variant, source)
+            )
+        text = source.read_text(encoding="utf-8")
+        if "IN_APP_UPDATES_ENABLED = %s;" % value not in text:
+            raise GateError(
+                "%s must compile with IN_APP_UPDATES_ENABLED = %s; check the buildConfigField "
+                "for the build type (%s)" % (variant, value, source)
+            )
+
+
 def run_android_jvm(env, artifacts):
     reports = ANDROID / "app/build/test-results/testDebugUnitTest"
     # Old XML could make a runner that executes nothing appear successful. Cleanup errors must fail.
@@ -875,7 +894,8 @@ def run_android_jvm(env, artifacts):
             # Dependency caches remain usable, but cached task outputs must not replace test execution.
             [
                 ANDROID / "gradlew", "--console=plain", "--no-build-cache",
-                "cleanTestDebugUnitTest", "testDebugUnitTest", "lintDebug", "assembleDebugAndroidTest",
+                "cleanTestDebugUnitTest", "testDebugUnitTest", "lintDebug",
+                "assembleDebugAndroidTest", "compileStoreReleaseKotlin", "processStoreReleaseMainManifest",
             ],
             artifacts, cwd=ANDROID, env=env, timeout=2400,
         )
@@ -887,6 +907,7 @@ def run_android_jvm(env, artifacts):
             "Android JVM run produced no JUnit reports; the tests did not execute "
             "(expected %s)" % reports
         )
+    assert_store_build_flags()
     results = parse_junit_files(paths)
     # Keep individual results even when the acceptance checks below reject the suite.
     write_json(artifacts / "android-tests.json", [asdict(result) for result in results])

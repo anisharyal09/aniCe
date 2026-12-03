@@ -60,7 +60,14 @@ internal class UpdateNotification(private val context: Context) {
     companion object {
         const val OPEN_REVIEW = "io.github.anisharyal09.anice.update.OPEN_REVIEW"
         const val EXTRA_VERSION_TAG = "io.github.anisharyal09.anice.update.VERSION_TAG"
-        private const val CHANNEL = "app_updates"
+        internal const val CHANNEL = "app_updates"
         private const val ID = 730
+
+        // Clears any leftover direct-release notice or channel without creating the channel on fresh store installs.
+        fun clearExisting(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            manager.cancel(ID)
+            if (manager.getNotificationChannel(CHANNEL) != null) manager.deleteNotificationChannel(CHANNEL)
+        }
     }
 }

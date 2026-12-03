@@ -11,6 +11,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import io.github.anisharyal09.anice.BuildConfig
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +35,8 @@ internal sealed interface UpdateStatus {
 internal class AndroidUpdateManager(
     context: Context,
     private val discovery: ReleaseDiscovery = ReleaseDiscovery(context),
-    private val automaticLifecycleEnabled: Boolean = context.packageName == "io.github.anisharyal09.anice",
+    val inAppUpdatesEnabled: Boolean = BuildConfig.IN_APP_UPDATES_ENABLED,
+    private val automaticLifecycleEnabled: Boolean = inAppUpdatesEnabled && context.packageName == "io.github.anisharyal09.anice",
 ) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -48,6 +50,7 @@ internal class AndroidUpdateManager(
     private var reviewRestoreJob: Job? = null
     private var dismissRefreshJob: Job? = null
     private var foregroundActivities = 0
+    private var storeCleanupDone = false
     private var downloadJob: Job? = null
     private var downloaded: File? = null
     private val _status = MutableStateFlow<UpdateStatus>(UpdateStatus.Idle)
@@ -58,7 +61,7 @@ internal class AndroidUpdateManager(
     val includeBeta: StateFlow<Boolean> = _includeBeta.asStateFlow()
     private val _automaticChecks = MutableStateFlow(discovery.automaticChecks)
     val automaticChecks: StateFlow<Boolean> = _automaticChecks.asStateFlow()
-    val automaticSchedulingEnabled: Boolean get() = _automaticChecks.value && automaticLifecycleEnabled
+    val automaticSchedulingEnabled: Boolean get() = inAppUpdatesEnabled && _automaticChecks.value && automaticLifecycleEnabled
     private val _reviewing = MutableStateFlow(false)
     val reviewing: StateFlow<Boolean> = _reviewing.asStateFlow()
     private val prefs = app.getSharedPreferences("update_preferences", Context.MODE_PRIVATE)
@@ -73,6 +76,14 @@ internal class AndroidUpdateManager(
 
     fun foregroundStarted() {
         foregroundActivities++
+        if (!inAppUpdatesEnabled) {
+            if (!storeCleanupDone) {
+                storeCleanupDone = true
+                cancelScheduledUpdateCheck(app)
+                UpdateNotification.clearExisting(app)
+            }
+            return
+        }
         if (!automaticLifecycleEnabled) return
         scope.launch {
             restoreCachedRelease()
@@ -94,6 +105,7 @@ internal class AndroidUpdateManager(
     fun foregroundStopped() { foregroundActivities = (foregroundActivities - 1).coerceAtLeast(0) }
 
     fun review(expectedTag: String? = null): Job? {
+        if (!inAppUpdatesEnabled) return null
         val current = _available.value
         if (current != null && expectedTag != null && current.version.tag != expectedTag) return null
         val myReviewGen = ++reviewGeneration
@@ -152,6 +164,7 @@ internal class AndroidUpdateManager(
     }
 
     fun check(force: Boolean = false, userInitiated: Boolean = force): Job? {
+        if (!inAppUpdatesEnabled) return null
         if (!userInitiated && !_automaticChecks.value) return null
         checkJob?.takeIf { !it.isCompleted }?.let {
             if (force) {
@@ -219,6 +232,7 @@ internal class AndroidUpdateManager(
         return job
     }
     fun setAutomaticChecks(value: Boolean) {
+        if (!inAppUpdatesEnabled) return
         if (_automaticChecks.value == value) return
         discovery.automaticChecks = value
         _automaticChecks.value = value
@@ -242,6 +256,7 @@ internal class AndroidUpdateManager(
         }
     }
     fun setIncludeBeta(value: Boolean) {
+        if (!inAppUpdatesEnabled) return
         selectionGeneration++
         discovery.includeBeta = value; _includeBeta.value = value
         if (!value) notification.clear()
@@ -252,6 +267,8 @@ internal class AndroidUpdateManager(
         if (_automaticChecks.value) check(force = true, userInitiated = false)
     }
     fun skip(version: UpdateVersion) {
+        // Clearing a notice would lazily recreate the channel that store builds deliberately remove.
+        if (!inAppUpdatesEnabled) return
         if (_available.value?.version != version) return
         if (_status.value == UpdateStatus.Installing || _status.value is UpdateStatus.AwaitingConfirmation) return
         selectionGeneration++
@@ -260,11 +277,13 @@ internal class AndroidUpdateManager(
         scheduleNextCheck()
     }
     fun cancel() {
+        if (!inAppUpdatesEnabled) return
         downloadJob?.cancel(); downloadJob = null; downloaded?.delete(); downloaded = null
         _status.value = UpdateStatus.Idle; scheduleNextCheck()
     }
 
     fun downloadAndInstall(version: UpdateVersion) {
+        if (!inAppUpdatesEnabled) return
         val release = _available.value?.takeIf { it.version == version } ?: return
         if (downloadJob?.isActive == true || checkJob?.isCompleted == false) return
         downloadJob = scope.launch {
@@ -362,6 +381,7 @@ internal class AndroidUpdateManager(
     }
 
     fun install() {
+        if (!inAppUpdatesEnabled) return
         if (_status.value == UpdateStatus.Installing || _status.value is UpdateStatus.AwaitingConfirmation) return
         val file = downloaded
         if (file == null || !file.isFile || file.length() <= 0L) {
@@ -409,6 +429,7 @@ internal class AndroidUpdateManager(
 
     @Suppress("DEPRECATION")
     fun onInstallStatus(intent: Intent) {
+        if (!inAppUpdatesEnabled) return
         val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         if (id < 0 || id != prefs.getInt("installer_session", -2)) return
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {

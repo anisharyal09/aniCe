@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Removes self-update install/boot permissions, receivers, and background check service for app-store distribution builds. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
+    <application>
+        <receiver android:name=".update.UpdateInstallReceiver" tools:node="remove" />
+        <receiver android:name=".update.UpdateClockReceiver" tools:node="remove" />
+        <service android:name=".update.UpdateCheckService" tools:node="remove" />
+    </application>
+</manifest>

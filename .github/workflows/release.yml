@@ -122,6 +122,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            apps/android/**/*.gradle.kts
+            apps/android/gradle.properties
+            apps/android/gradle/wrapper/gradle-wrapper.properties
+      - name: Cache Cargo downloads
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-downloads-v1-${{ runner.os }}-${{ hashFiles('core/rust/pairing/Cargo.lock') }}
+          restore-keys: |
+            cargo-downloads-v1-${{ runner.os }}-
       - name: Install Android and Rust prerequisites
         shell: bash
         run: |
@@ -152,25 +167,53 @@ jobs:
           trap 'rm -f "$ANICE_ANDROID_KEYSTORE"' EXIT
           umask 077
           python3 -c 'import base64, os, pathlib; pathlib.Path(os.environ["ANICE_ANDROID_KEYSTORE"]).write_bytes(base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"], validate=True))'
-          (cd apps/android && ./gradlew assembleRelease --no-daemon "-PaniceVersionName=$RELEASE_VERSION" "-PaniceVersionCode=$RELEASE_CODE")
-          apk='apps/android/app/build/outputs/apk/release/app-release.apk'
-          [[ -f "$apk" && "$(stat -c '%s' "$apk")" -le 268435456 ]]
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/apk-signature.txt"
-          [[ "$(grep -c 'certificate SHA-256 digest:' "$RUNNER_TEMP/apk-signature.txt")" == 1 ]]
-          actual="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2}' "$RUNNER_TEMP/apk-signature.txt" | tr '[:upper:]' '[:lower:]' | tr -d ':')"
-          [[ "$actual" == "$ANDROID_CERT_SHA256" ]] || { echo 'Android signer does not match configured pin' >&2; exit 1; }
-          ANICE_AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt" PYTHONPATH=scripts python3 - "$apk" "$RELEASE_CODE" "$RELEASE_VERSION" <<'PY'
+          (cd apps/android && ./gradlew assembleRelease assembleStoreRelease --no-daemon "-PaniceVersionName=$RELEASE_VERSION" "-PaniceVersionCode=$RELEASE_CODE")
+          verify_apk() {
+            local apk="$1" dest="$2" require_install="$3"
+            [[ -f "$apk" && "$(stat -c '%s' "$apk")" -le 268435456 ]]
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/apk-signature.txt"
+            [[ "$(grep -c 'certificate SHA-256 digest:' "$RUNNER_TEMP/apk-signature.txt")" == 1 ]]
+            local actual
+            actual="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2}' "$RUNNER_TEMP/apk-signature.txt" | tr '[:upper:]' '[:lower:]' | tr -d ':')"
+            [[ "$actual" == "$ANDROID_CERT_SHA256" ]] || { echo "Android signer does not match configured pin for $apk" >&2; exit 1; }
+            ANICE_AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt" PYTHONPATH=scripts python3 - "$apk" "$RELEASE_CODE" "$RELEASE_VERSION" <<'PY'
           import os, sys
           from publish_release import apk_code
           if apk_code(sys.argv[1], os.environ['ANICE_AAPT']) != (int(sys.argv[2]), sys.argv[3]):
               raise SystemExit('APK version or package does not match the release')
           PY
+            local perms manifest perm component
+            perms="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$apk")"
+            manifest="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$apk" AndroidManifest.xml)"
+            if [[ "$require_install" == true ]]; then
+              for perm in REQUEST_INSTALL_PACKAGES RECEIVE_BOOT_COMPLETED; do
+                grep -q "android.permission.$perm" <<< "$perms" || { echo "Expected $perm in $apk" >&2; exit 1; }
+              done
+              for component in UpdateInstallReceiver UpdateClockReceiver UpdateCheckService; do
+                grep -q "io.github.anisharyal09.anice.update.$component" <<< "$manifest" || { echo "Expected $component in $apk" >&2; exit 1; }
+              done
+            else
+              for perm in REQUEST_INSTALL_PACKAGES RECEIVE_BOOT_COMPLETED; do
+                ! grep -q "android.permission.$perm" <<< "$perms" || { echo "Store APK must not declare $perm: $apk" >&2; exit 1; }
+              done
+              for component in UpdateInstallReceiver UpdateClockReceiver UpdateCheckService; do
+                ! grep -q "io.github.anisharyal09.anice.update.$component" <<< "$manifest" || { echo "Store APK must not declare $component: $apk" >&2; exit 1; }
+              done
+            fi
+            cp "$apk" "$dest"
+          }
           mkdir -p dist
-          cp "$apk" dist/aniCe-android.apk
+          verify_apk 'apps/android/app/build/outputs/apk/release/app-release.apk' 'dist/aniCe-android.apk' true
+          verify_apk 'apps/android/app/build/outputs/apk/storeRelease/app-storeRelease.apk' 'dist/aniCe-android-store.apk' false
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: anice-android
           path: dist/aniCe-android.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: store-android
+          path: dist/aniCe-android-store.apk
           if-no-files-found: error
 
   macos:
@@ -187,6 +230,16 @@ jobs:
         with:
           ref: ${{ needs.metadata.outputs.commit }}
           persist-credentials: false
+      - name: Cache Cargo downloads
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-downloads-v1-${{ runner.os }}-${{ hashFiles('core/rust/pairing/Cargo.lock') }}
+          restore-keys: |
+            cargo-downloads-v1-${{ runner.os }}-
       - name: Install Rust targets
         run: |
           rustup toolchain install stable --profile minimal

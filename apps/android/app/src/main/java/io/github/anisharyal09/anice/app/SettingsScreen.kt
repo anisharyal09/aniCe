@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.anisharyal09.anice.BuildConfig
 import io.github.anisharyal09.anice.R
 import io.github.anisharyal09.anice.features.deviceidentity.DeviceIdentityViewModel
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
@@ -202,8 +203,10 @@ fun SettingsScreen(
                         }
                     }
 
-                    PreferenceSection("Updates") {
-                        io.github.anisharyal09.anice.update.UpdateSettings(app.updates)
+                    if (app.updates.inAppUpdatesEnabled) {
+                        PreferenceSection("Updates") {
+                            io.github.anisharyal09.anice.update.UpdateSettings(app.updates)
+                        }
                     }
 
                     PreferenceSection("Connection") {
@@ -530,8 +533,13 @@ internal fun AboutScreen(context: Context) {
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("No account needed to connect your devices. No telemetry. Updates and issue reports use GitHub.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (BuildConfig.IN_APP_UPDATES_ENABLED)
+                        "No account needed to connect your devices. No telemetry. Updates and issue reports use GitHub."
+                    else
+                        "No account needed to connect your devices. No telemetry. Issue reports use GitHub.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(
                         modifier = Modifier.heightIn(min = 48.dp)

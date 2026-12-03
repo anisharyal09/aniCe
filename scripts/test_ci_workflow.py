@@ -481,12 +481,12 @@ exit "$ANICE_TEST_SDK_EXIT"
         documents = workflow_documents()
         cache_steps = [
             step["with"]
-            for workflow in ("ci.yml", "runtime.yml", "security.yml")
+            for workflow in ("ci.yml", "runtime.yml", "security.yml", "release.yml")
             for job in documents[workflow]["jobs"].values()
             for step in job["steps"]
             if step.get("uses", "").startswith("actions/cache@")
         ]
-        self.assertEqual(len(cache_steps), 6)
+        self.assertEqual(len(cache_steps), 8)
         for settings in cache_steps:
             self.assertEqual(settings, cache_steps[0])
             self.assertEqual(settings["path"].splitlines(),
@@ -847,6 +847,7 @@ PY
             "/scripts/release_version.py",
             "/scripts/test_release_version.py",
             "/apps/android/app/src/main/java/io/github/anisharyal09/anice/update/",
+            "/apps/android/app/src/storeRelease/",
             "/apps/android/app/src/test/java/io/github/anisharyal09/anice/update/",
             "/apps/android/app/build.gradle.kts",
             "/apps/macos/aniCe/Update/",
@@ -862,6 +863,117 @@ PY
             "/apps/macos/aniCe/Infrastructure/Session/",
         ):
             self.assertIn(required, patterns)
+
+    def test_security_workflow_cancels_stale_runs_and_release_builds_store_apk_separately(self):
+        documents = workflow_documents()
+        security = documents["security.yml"]
+        self.assertTrue(security["concurrency"]["cancel-in-progress"])
+        self.assertIn("github.event_name", security["concurrency"]["group"])
+
+        release = documents["release.yml"]["jobs"]
+        release_android = release["android"]
+        build_step = next(s for s in release_android["steps"] if s.get("name") == "Build and verify signed APK")
+        run_script = build_step["run"]
+        self.assertIn("assembleRelease", run_script)
+        self.assertIn("assembleStoreRelease", run_script)
+        self.assertIn("aniCe-android-store.apk", run_script)
+
+        artifact_names = [s["with"]["name"] for s in release_android["steps"] if s.get("uses", "").startswith("actions/upload-artifact")]
+        self.assertIn("anice-android", artifact_names)
+        self.assertIn("store-android", artifact_names)
+        self.assertFalse(any(name.startswith("anice-") and name != "anice-android" for name in artifact_names))
+        download_step = next(s for s in release["publish"]["steps"] if s.get("uses", "").startswith("actions/download-artifact"))
+        self.assertEqual(download_step["with"]["pattern"], "anice-*")
+
+        # Execute the real verify_apk shell function against mock apksigner and aapt to prove
+        # both positive acceptance and negative rejection of permission, component, and pin drift.
+        func_start = run_script.index("verify_apk() {")
+        func_end = run_script.index("\nmkdir -p dist", func_start)
+        verify_fn = run_script[func_start:func_end]
+        pin = "a" * 64
+        all_components = (
+            "io.github.anisharyal09.anice.update.UpdateInstallReceiver\n"
+            "io.github.anisharyal09.anice.update.UpdateClockReceiver\n"
+            "io.github.anisharyal09.anice.update.UpdateCheckService\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            stat_shim = bin_dir / "stat"
+            stat_shim.write_text(
+                f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -c "
+                "'import os, sys; print(os.path.getsize(sys.argv[-1]))' \"$@\"\n"
+            )
+            stat_shim.chmod(0o755)
+            tools = root / "sdk/build-tools/36.0.0"
+            tools.mkdir(parents=True)
+            apksigner = tools / "apksigner"
+            apksigner.write_text("#!/bin/sh\nprintf 'Signer #1 certificate SHA-256 digest: %s\\n' \"$MOCK_CERT\"\n")
+            apksigner.chmod(0o755)
+            aapt = tools / "aapt"
+            aapt.write_text(
+                "#!/bin/sh\n"
+                "case \"$2\" in\n"
+                "  badging) printf \"package: name='io.github.anisharyal09.anice' versionCode='90099' versionName='0.9.9'\\n\" ;;\n"
+                "  permissions) printf '%s\\n' \"$MOCK_PERMS\" ;;\n"
+                "  xmltree) printf '%s\\n' \"$MOCK_MANIFEST\" ;;\n"
+                "  *) exit 2 ;;\n"
+                "esac\n"
+            )
+            aapt.chmod(0o755)
+            apk = root / "candidate.apk"
+            apk.write_bytes(b"signed-apk-bytes")
+            dest = root / "out.apk"
+            direct_perms = (
+                "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'\n"
+                "uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'\n"
+            )
+            cases = [
+                ("valid_direct", "true", pin, direct_perms, all_components, True),
+                ("valid_store", "false", pin, "uses-permission: name='android.permission.INTERNET'", "MainActivity", True),
+                ("store_with_install_perm", "false", pin, "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'", "MainActivity", False),
+                ("store_with_boot_perm", "false", pin, "uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'", "MainActivity", False),
+                ("store_with_install_receiver", "false", pin, "", "io.github.anisharyal09.anice.update.UpdateInstallReceiver", False),
+                ("store_with_clock_receiver", "false", pin, "", "io.github.anisharyal09.anice.update.UpdateClockReceiver", False),
+                ("store_with_check_service", "false", pin, "", "io.github.anisharyal09.anice.update.UpdateCheckService", False),
+                ("direct_missing_install_perm", "true", pin, "uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'", all_components, False),
+                ("direct_missing_boot_perm", "true", pin, "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'", all_components, False),
+                ("direct_missing_check_service", "true", pin, direct_perms,
+                 "io.github.anisharyal09.anice.update.UpdateInstallReceiver\nio.github.anisharyal09.anice.update.UpdateClockReceiver", False),
+                ("store_wrong_signer_pin", "false", "b" * 64, "", "MainActivity", False),
+            ]
+            for label, require_install, cert, perms, manifest, expected in cases:
+                with self.subTest(case=label):
+                    dest.unlink(missing_ok=True)
+                    script = (
+                        "set -euo pipefail\n"
+                        + verify_fn
+                        + f"\nverify_apk {shlex.quote(str(apk))} {shlex.quote(str(dest))} {require_install}\n"
+                    )
+                    result = subprocess.run(
+                        ["bash", "-c", script],
+                        cwd=ROOT,
+                        env={
+                            **os.environ,
+                            "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+                            "ANDROID_HOME": str(root / "sdk"),
+                            "RUNNER_TEMP": str(root),
+                            "ANDROID_CERT_SHA256": pin,
+                            "RELEASE_CODE": "90099",
+                            "RELEASE_VERSION": "0.9.9",
+                            "MOCK_CERT": cert,
+                            "MOCK_PERMS": perms,
+                            "MOCK_MANIFEST": manifest,
+                        },
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
+                    if expected:
+                        self.assertEqual(result.stderr, "")
+                    self.assertEqual(dest.exists(), expected)
 
 
 if __name__ == "__main__":

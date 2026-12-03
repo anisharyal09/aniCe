@@ -34,6 +34,11 @@ android {
             }
         }
         release { if (releaseSigningReady) signingConfig = signingConfigs.getByName("production") }
+        create("storeRelease") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "IN_APP_UPDATES_ENABLED", "false")
+        }
     }
     namespace = "io.github.anisharyal09.anice"
     compileSdk = 36
@@ -41,6 +46,7 @@ android {
     defaultConfig {
         applicationId = "io.github.anisharyal09.anice"
         manifestPlaceholders["aniceAppLabel"] = "@string/app_name"
+        buildConfigField("boolean", "IN_APP_UPDATES_ENABLED", "true")
         minSdk = 29
         targetSdk = 36
         versionCode = providers.gradleProperty("aniceVersionCode").orNull?.toInt() ?: 90024
@@ -51,7 +57,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     sourceSets.getByName("main").jniLibs.directories.add("build/native")
     sourceSets.getByName("main").assets.directories.add("build/pairing-notices")
     sourceSets.getByName("test").resources.directories.add("../../../protocol/test-vectors")
@@ -96,7 +102,7 @@ dependencies {
 
 // Public releases must never fall back to an unsigned or debug-signed APK.
 tasks.configureEach {
-    if (name == "packageRelease") {
+    if (name == "packageRelease" || name == "packageStoreRelease") {
         doFirst {
             check(!previewBuild) { "Preview builds are Debug-only and cannot be packaged as a release." }
             check(releaseSigningReady) { "Set ANICE_ANDROID_KEYSTORE, ANICE_ANDROID_STORE_PASSWORD, ANICE_ANDROID_KEY_ALIAS and ANICE_ANDROID_KEY_PASSWORD for a release build." }

@@ -37,6 +37,7 @@ import java.util.Locale
 
 @Composable
 internal fun UpdateNotice(manager: AndroidUpdateManager) {
+    if (!manager.inAppUpdatesEnabled) return
     val release by manager.available.collectAsState()
     val status by manager.status.collectAsState()
     val showing by manager.reviewing.collectAsState()
@@ -196,6 +197,7 @@ internal fun downloadSummary(bytes: Long, total: Long?): String {
 
 @Composable
 internal fun UpdateSettings(manager: AndroidUpdateManager) {
+    if (!manager.inAppUpdatesEnabled) return
     val beta by manager.includeBeta.collectAsState()
     val automaticChecks by manager.automaticChecks.collectAsState()
     val status by manager.status.collectAsState()

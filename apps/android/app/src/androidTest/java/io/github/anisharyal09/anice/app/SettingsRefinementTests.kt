@@ -1081,6 +1081,79 @@ class SettingsRefinementTests {
         }
     }
 
+    @Test
+    fun storeUpdateManagerRemainsInertWhenInAppUpdatesDisabled() = runBlocking {
+        assumeEmulator()
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val context = runner.targetContext
+        val preferences = context.getSharedPreferences("store-update-test-${UUID.randomUUID()}", 0)
+        val system = context.getSystemService(NotificationManager::class.java)
+        val scheduler = context.getSystemService(JobScheduler::class.java)
+        assumeTrue("Do not replace another preview's update job", scheduler.getPendingJob(UPDATE_JOB_ID) == null)
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+        val tag = "v${installed.substringBefore(".").toInt() + 1}.0.0"
+        val body = """[{"tag_name":"$tag","draft":false,"prerelease":false,"body":"Cached release","assets":[{"name":"aniCe-android.apk","state":"uploaded","size":50,"browser_download_url":"https://github.com/anisharyal09/aniCe/releases/download/$tag/aniCe-android.apk"}]}]"""
+        val calls = AtomicInteger(0)
+        try {
+            // A direct-release install migrating to the store build leaves both artifacts behind.
+            UpdateNotification(context)
+            assertNotNull(system.getNotificationChannel(UpdateNotification.CHANNEL))
+            assertEquals(JobScheduler.RESULT_SUCCESS, scheduler.schedule(
+                JobInfo.Builder(UPDATE_JOB_ID, ComponentName(context, UpdateCheckService::class.java))
+                    .setMinimumLatency(86_400_000L).build()))
+            assertNotNull(scheduler.getPendingJob(UPDATE_JOB_ID))
+            // Seed a cached direct-release notice to simulate migrating from GitHub APK to store APK.
+            val seeded = ReleaseDiscovery(preferences, ReleaseTransport { _, _, _ -> ReleaseResponse(200, body, "fixture") })
+                .check(requireNotNull(UpdateVersion.parse("v$installed")), force = true)
+            assertTrue(seeded is DiscoveryResult.Available)
+            val seededVersion = (seeded as DiscoveryResult.Available).release.version
+
+            val discovery = ReleaseDiscovery(preferences, ReleaseTransport { _, _, _ ->
+                calls.incrementAndGet()
+                ReleaseResponse(200, body, "fixture")
+            })
+            assertTrue(discovery.automaticChecks)
+            assertFalse(discovery.includeBeta)
+
+            lateinit var manager: AndroidUpdateManager
+            runner.runOnMainSync {
+                manager = AndroidUpdateManager(context, discovery, inAppUpdatesEnabled = false)
+                assertFalse(manager.inAppUpdatesEnabled)
+                assertFalse(manager.automaticSchedulingEnabled)
+                manager.foregroundStarted()
+                assertNull(manager.check(force = true))
+                assertNull(manager.review())
+                assertNull(manager.review(expectedTag = tag))
+                manager.setAutomaticChecks(false)
+                manager.setIncludeBeta(true)
+                manager.skip(seededVersion)
+                manager.cancel()
+                manager.downloadAndInstall(seededVersion)
+                manager.install()
+                manager.onInstallStatus(Intent("${context.packageName}.UPDATE_INSTALL"))
+                manager.foregroundStopped()
+            }
+            assertEquals(0, calls.get())
+            assertNull(manager.available.value)
+            assertFalse(manager.reviewing.value)
+            assertEquals(UpdateStatus.Idle, manager.status.value)
+            assertTrue("Disabled store manager must not mutate automaticChecks preference", discovery.automaticChecks)
+            assertFalse("Disabled store manager must not mutate includeBeta preference", discovery.includeBeta)
+            assertNull(
+                "Store cleanup must not leave an App updates notification channel behind",
+                system.getNotificationChannel(UpdateNotification.CHANNEL),
+            )
+            assertNull(
+                "Store cleanup must cancel the direct-release update job",
+                scheduler.getPendingJob(UPDATE_JOB_ID),
+            )
+        } finally {
+            system.deleteNotificationChannel(UpdateNotification.CHANNEL)
+            scheduler.cancel(UPDATE_JOB_ID)
+            assertTrue(preferences.edit().clear().commit())
+        }
+    }
+
     @Test fun aboutContactReflowsAndReportLinkContainsOnlyVersionInformation() {
         assumeEmulator()
         val runner = InstrumentationRegistry.getInstrumentation()

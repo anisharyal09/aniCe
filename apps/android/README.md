@@ -86,6 +86,8 @@ Enable USB debugging and approve the computer first. One authorized device is se
 
 APK: `apps/android/app/build/outputs/apk/debug/app-debug.apk`. Installation uses `adb install -r`, preserving data and pairing. Installing another branch replaces the phone's current build. A signing mismatch fails without uninstalling. Android permissions still require user approval.
 
+For app-store distribution without in-app self-updates (`storeRelease` strips `REQUEST_INSTALL_PACKAGES`, `RECEIVE_BOOT_COMPLETED`, and update components and disables update UI/scheduling), run `./gradlew assembleStoreRelease` with the same signing variables as `assembleRelease` (`ANICE_ANDROID_KEYSTORE`, `ANICE_ANDROID_STORE_PASSWORD`, `ANICE_ANDROID_KEY_ALIAS`, `ANICE_ANDROID_KEY_PASSWORD`). Unsigned packaging is rejected. CI uploads `aniCe-android-store.apk` as the separate `store-android` workflow artifact (not a GitHub Release asset); when a store preserves the signing certificate, users can switch in place between direct and store installs.
+
 For an isolated emulator preview, run from the repository root:
 
 ```sh

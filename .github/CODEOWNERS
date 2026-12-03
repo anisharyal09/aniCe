@@ -22,6 +22,7 @@
 /scripts/release_version.py @anisharyal09
 /scripts/test_release_version.py @anisharyal09
 /apps/android/app/src/main/java/io/github/anisharyal09/anice/update/ @anisharyal09
+/apps/android/app/src/storeRelease/ @anisharyal09
 /apps/android/app/src/test/java/io/github/anisharyal09/anice/update/ @anisharyal09
 /apps/android/app/build.gradle.kts @anisharyal09
 /apps/macos/aniCe/Update/ @anisharyal09
