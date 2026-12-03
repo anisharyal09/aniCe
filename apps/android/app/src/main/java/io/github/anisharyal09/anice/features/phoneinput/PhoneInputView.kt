@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,9 +54,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.Role
@@ -71,7 +75,6 @@ import io.github.anisharyal09.anice.features.session.SessionViewModel
 import io.github.anisharyal09.anice.infrastructure.connections.ConnectionState
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
-import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
@@ -342,52 +345,69 @@ fun PhoneInputView(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Type on Mac", style = MaterialTheme.typography.titleSmall)
-                    TextButton(
-                        onClick = ::clearTypedBuffer,
-                        enabled = owner.active && hasEditorText,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.heightIn(min = 32.dp),
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .toggleable(value = liveTyping, role = Role.Checkbox, onValueChange = { liveTyping = it })
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("Clear", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "Live typing",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Checkbox(checked = liveTyping, onCheckedChange = null)
                     }
                 }
-                AutomaticConnectionToggle(
-                    checked = liveTyping,
-                    enabled = true,
-                    label = "Live typing",
-                    description = "Send text as it is composed.",
-                    compact = true,
-                    onCheckedChange = { liveTyping = it },
-                )
-                AndroidView(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp, max = 104.dp)
-                        .semantics { contentDescription = "Text field for typing on the connected Mac" },
-                    factory = { viewContext ->
-                        PhoneInputEditor(viewContext).apply {
-                            configurePhoneEditor(this)
-                            editor = this
-                        }
-                    },
-                    update = { field ->
-                        editor = field
-                        configurePhoneEditor(field)
-                    },
-                )
+                if (connectedPeer != null) {
+                    PhoneInputTypingBar(
+                        active = owner.active,
+                        starting = owner.state == PhoneInputState.STARTING,
+                        compatible = compatible,
+                        canStart = owner.canStart(connectedPeer),
+                        hasEditorText = hasEditorText,
+                        onClear = ::clearTypedBuffer,
+                        onTapToStart = {
+                            localStatus = ""
+                            openKeyboardAfterStart = true
+                            if (!owner.start(connectedPeer)) openKeyboardAfterStart = false
+                        },
+                        factory = { viewContext ->
+                            PhoneInputEditor(viewContext).apply {
+                                configurePhoneEditor(this, "Type here on Mac")
+                                editor = this
+                                onFocusChangeListener = android.view.View.OnFocusChangeListener { view, focused ->
+                                    if (focused) view.post {
+                                        (context.getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                                            ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+                                    }
+                                }
+                            }
+                        },
+                        update = { field ->
+                            editor = field
+                            configurePhoneEditor(field, "Type here on Mac")
+                        },
+                    )
+                } else {
+                    Text(
+                        "Connect a Mac to type.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
-                    if (owner.active) "Tap here to open your keyboard."
-                    else "Start control, then tap here to type.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "Text is encrypted in transit and cleared when control stops.",
+                    "Encrypted in transit · cleared when control stops.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -406,91 +426,125 @@ fun PhoneInputView(
                 onFullScreen = { keyboard?.hide(); fullTrackpad = false },
                 fullScreen = true,
                 sessionActive = owner.active,
+                onStartControl = connectedPeer?.let { peer ->
+                    {
+                        openKeyboardAfterStart = false
+                        localStatus = ""
+                        owner.start(peer)
+                    }
+                },
+                canStartControl = connectedPeer != null && compatible && owner.canStart(connectedPeer),
+                onStopControl = ::stopAndClear,
                 statusMessage = if (owner.active) null else localStatus.ifEmpty { owner.status },
                 typingField = {
                     if (connectedPeer != null) {
-                        Box(
-                            Modifier.fillMaxWidth().height(52.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Row(
-                                Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                AndroidView(
-                                    modifier = Modifier.weight(1f).fillMaxSize().semantics {
-                                        contentDescription = "Tap to type on the connected Mac"
-                                    },
-                                    factory = { viewContext ->
-                                        PhoneInputEditor(viewContext).apply {
-                                            editor?.let { setText(it.text) }
-                                            configurePhoneEditor(this, "Type here on Mac")
-                                            fullScreenEditor = this
-                                            onFocusChangeListener = android.view.View.OnFocusChangeListener { view, focused ->
-                                                if (focused) view.post {
-                                                    (context.getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
-                                                        ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
-                                                }
-                                            }
+                        PhoneInputTypingBar(
+                            active = owner.active,
+                            starting = owner.state == PhoneInputState.STARTING,
+                            compatible = compatible,
+                            canStart = owner.canStart(connectedPeer),
+                            hasEditorText = hasEditorText,
+                            onClear = ::clearTypedBuffer,
+                            onTapToStart = {
+                                localStatus = ""
+                                openKeyboardAfterStart = true
+                                if (!owner.start(connectedPeer)) openKeyboardAfterStart = false
+                            },
+                            factory = { viewContext ->
+                                PhoneInputEditor(viewContext).apply {
+                                    editor?.let { setText(it.text) }
+                                    configurePhoneEditor(this, "Type here on Mac")
+                                    fullScreenEditor = this
+                                    onFocusChangeListener = android.view.View.OnFocusChangeListener { view, focused ->
+                                        if (focused) view.post {
+                                            (context.getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                                                ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
                                         }
-                                    },
-                                    update = { field ->
-                                        fullScreenEditor = field
-                                        configurePhoneEditor(field, "Type here on Mac")
-                                    },
-                                )
-                                if (owner.active && hasEditorText) {
-                                    TextButton(
-                                        onClick = ::clearTypedBuffer,
-                                        contentPadding = PaddingValues(horizontal = 8.dp),
-                                        modifier = Modifier.heightIn(min = 40.dp),
-                                    ) {
-                                        Text("Clear", style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
-                            }
-                            if (!owner.active) {
-                                Surface(
-                                    modifier = Modifier.fillMaxSize().clickable(
-                                        enabled = owner.state != PhoneInputState.STARTING && compatible &&
-                                            owner.canStart(connectedPeer),
-                                        role = Role.Button,
-                                    ) {
-                                        localStatus = ""
-                                        openKeyboardAfterStart = true
-                                        if (!owner.start(connectedPeer)) openKeyboardAfterStart = false
-                                    }.semantics {
-                                        contentDescription = when {
-                                            !compatible -> "Update the Mac app to enable phone typing"
-                                            owner.state == PhoneInputState.STARTING -> "Connecting to Mac"
-                                            else -> "Tap to start typing on the connected Mac"
-                                        }
-                                    },
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                ) {
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        Text(
-                                            when {
-                                                !compatible -> "Update the Mac app to enable typing"
-                                                owner.state == PhoneInputState.STARTING -> "Connecting to Mac…"
-                                                else -> "Tap to start typing"
-                                            },
-                                            modifier = Modifier.padding(horizontal = 12.dp),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                            },
+                            update = { field ->
+                                fullScreenEditor = field
+                                configurePhoneEditor(field, "Type here on Mac")
+                            },
+                        )
                     } else {
                         Text("Reconnect to a Mac to type.", style = MaterialTheme.typography.bodySmall)
                     }
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun PhoneInputTypingBar(
+    active: Boolean,
+    starting: Boolean,
+    compatible: Boolean,
+    canStart: Boolean,
+    hasEditorText: Boolean,
+    onClear: () -> Unit,
+    onTapToStart: () -> Unit,
+    factory: (android.content.Context) -> PhoneInputEditor,
+    update: (PhoneInputEditor) -> Unit,
+) {
+    Box(
+        Modifier.fillMaxWidth().height(52.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AndroidView(
+                modifier = Modifier.weight(1f).fillMaxSize().semantics {
+                    contentDescription = "Tap to type on the connected Mac"
+                },
+                factory = factory,
+                update = update,
+            )
+            if (active && hasEditorText) {
+                TextButton(
+                    onClick = onClear,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.heightIn(min = 40.dp),
+                ) {
+                    Text("Clear", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        if (!active) {
+            Surface(
+                modifier = Modifier.fillMaxSize().clickable(
+                    enabled = !starting && compatible && canStart,
+                    role = Role.Button,
+                    onClick = onTapToStart,
+                ).semantics {
+                    contentDescription = when {
+                        !compatible -> "Update the Mac app to enable phone typing"
+                        starting -> "Connecting to Mac"
+                        else -> "Tap to start typing on the connected Mac"
+                    }
+                },
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Box(contentAlignment = Alignment.CenterStart) {
+                    Text(
+                        when {
+                            !compatible -> "Update the Mac app to enable typing"
+                            starting -> "Connecting to Mac…"
+                            else -> "Tap to start typing"
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -503,13 +557,18 @@ private fun PhoneInputTrackpad(
     onFullScreen: () -> Unit,
     fullScreen: Boolean = false,
     sessionActive: Boolean = enabled,
+    onStartControl: (() -> Unit)? = null,
+    canStartControl: Boolean = false,
+    onStopControl: (() -> Unit)? = null,
     statusMessage: String? = null,
     typingField: (@Composable () -> Unit)? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
     val viewConfiguration = LocalViewConfiguration.current
     val touchSlop = viewConfiguration.touchSlop
     val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+    var isDraggingVisual by remember { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -520,9 +579,12 @@ private fun PhoneInputTrackpad(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Mac trackpad", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.weight(1f))
-                if (fullScreen && sessionActive) TextButton(onClick = owner::stop) { Text("Stop control") }
-                else if (fullScreen && owner.state == PhoneInputState.STARTING) {
-                    TextButton(onClick = owner::stop) { Text("Cancel") }
+                if (fullScreen && sessionActive) {
+                    TextButton(onClick = { onStopControl?.invoke() ?: owner.stop() }) { Text("Stop control") }
+                } else if (fullScreen && owner.state == PhoneInputState.STARTING) {
+                    TextButton(onClick = { onStopControl?.invoke() ?: owner.stop() }) { Text("Cancel") }
+                } else if (fullScreen && onStartControl != null) {
+                    TextButton(onClick = onStartControl, enabled = canStartControl) { Text("Start control") }
                 }
                 TextButton(onClick = onFullScreen) { Text(if (fullScreen) "Done" else "Full screen") }
             }
@@ -572,14 +634,20 @@ private fun PhoneInputTrackpad(
                                         // A failed long-press must not retry in a tight loop or become a tap.
                                         longPressTriggered = true
                                         dragging = owner.sendPointerButtons(1)
+                                        if (dragging) {
+                                            isDraggingVisual = true
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
                                         continue
                                     }
 
                                     val pressed = event.changes.filter { it.pressed }
                                     if (pressed.isEmpty()) {
                                         event.changes.forEach { it.consume() }
-                                        if (dragging) owner.sendPointerButtons(0)
-                                        else if (!multiplePointers && !moved && !longPressTriggered) {
+                                        if (dragging) {
+                                            owner.sendPointerButtons(0)
+                                            isDraggingVisual = false
+                                        } else if (!multiplePointers && !moved && !longPressTriggered) {
                                             owner.sendPointerButtons(1)
                                             owner.sendPointerButtons(0)
                                         }
@@ -590,6 +658,7 @@ private fun PhoneInputTrackpad(
                                         if (dragging) {
                                             owner.sendPointerButtons(0)
                                             dragging = false
+                                            isDraggingVisual = false
                                         }
                                         multiplePointers = true
                                         val center = pressed.fold(Offset.Zero) { total, change -> total + change.position } /
@@ -619,6 +688,7 @@ private fun PhoneInputTrackpad(
                                     event.changes.forEach { it.consume() }
                                 }
                             } finally {
+                                isDraggingVisual = false
                                 if (dragging) owner.sendPointerButtons(0)
                             }
                         }
@@ -629,9 +699,10 @@ private fun PhoneInputTrackpad(
                     Text("⌖", style = MaterialTheme.typography.headlineMedium, color = colorScheme.onSurfaceVariant)
                     Text(
                         when {
+                            isDraggingVisual -> "Dragging…"
                             enabled -> "Move to point · tap to click"
                             pointerUnavailable -> "Trackpad input needs a Mac update"
-                            else -> "Start typing to use the trackpad"
+                            else -> "Tap Start control to use the trackpad"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colorScheme.onSurfaceVariant,
@@ -640,7 +711,7 @@ private fun PhoneInputTrackpad(
                 }
             }
             Text(
-                "One finger moves · long-press to drag · two fingers to scroll",
+                "One finger moves · tap to click · hold, then slide to drag · two fingers scroll",
                 style = MaterialTheme.typography.bodySmall,
                 color = colorScheme.onSurfaceVariant,
             )
