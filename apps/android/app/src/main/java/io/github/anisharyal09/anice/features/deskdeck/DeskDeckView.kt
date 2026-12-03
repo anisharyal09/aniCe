@@ -53,6 +53,7 @@ import io.github.anisharyal09.anice.features.finddevice.FindDeviceController
 import io.github.anisharyal09.anice.features.finddevice.findDeviceFeedbackText
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
+import io.github.anisharyal09.anice.ui.AniCeSegmentedControl
 import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
 import java.text.DateFormat
 import java.util.Date
@@ -68,6 +69,8 @@ fun DeskDeckView(
     onConnect: (DeviceIdentity) -> Unit,
     onPairMac: () -> Unit,
     modifier: Modifier = Modifier,
+    canControlMac: Boolean = false,
+    onOpenControlMac: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current.applicationContext
     val preferences = remember(context) { context.getSharedPreferences("desk_deck", Context.MODE_PRIVATE) }
@@ -164,6 +167,8 @@ fun DeskDeckView(
                 keepAwake = keepAwake,
                 onKeepAwakeChange = { keepAwake = it },
                 onConnect = { target?.let(onConnect) },
+                canControlMac = canControlMac,
+                onOpenControlMac = onOpenControlMac,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -183,12 +188,15 @@ private fun DeskDeckGrid(
     keepAwake: Boolean,
     onKeepAwakeChange: (Boolean) -> Unit,
     onConnect: () -> Unit,
+    canControlMac: Boolean = false,
+    onOpenControlMac: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
     var cpuDetails by rememberSaveable { mutableStateOf(false) }
     var memoryDetails by rememberSaveable { mutableStateOf(false) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
+    var showScreenshotSheet by rememberSaveable { mutableStateOf(false) }
     var microphoneHelp by rememberSaveable { mutableStateOf(false) }
     var lockHelp by rememberSaveable { mutableStateOf(false) }
     var focusHelp by rememberSaveable { mutableStateOf(false) }
@@ -220,10 +228,21 @@ private fun DeskDeckGrid(
         }
     }
     val screenshot: @Composable () -> Unit = {
-        val supported = sample != null && sample.actions and 8L != 0L
-        MacroCard("Screenshot", owner.actionFeedback(5).ifBlank { if (supported) "Open Mac capture controls" else "Capture controls unavailable" },
-            fresh && supported && !owner.isBusy(5)) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress); owner.command(5)
+        val supportsDirect = sample != null && sample.protocolVersion >= 6L && (sample.actions and 64L != 0L)
+        val supportsToolbar = sample != null && (sample.actions and 8L != 0L)
+        val enabled = fresh && (supportsDirect || supportsToolbar) && !owner.isBusy(5) && !owner.isBusy(11)
+        val detail = owner.actionFeedback(11).ifBlank {
+            owner.actionFeedback(5).ifBlank {
+                when {
+                    supportsDirect -> "Full screen or selected area"
+                    supportsToolbar -> "Open Mac capture controls"
+                    else -> "Capture controls unavailable"
+                }
+            }
+        }
+        MacroCard("Screenshot", detail, enabled) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            if (supportsDirect) showScreenshotSheet = true else owner.command(5)
         }
     }
     val focusToggle: @Composable () -> Unit = {
@@ -377,6 +396,226 @@ private fun DeskDeckGrid(
     if (focusHelp) DeckDetailDialog("Set up DND mode", { focusHelp = false }) {
         Text("This control runs the selected toggle Shortcut on the Mac only. It does not sync DND to the phone. Select a tested shortcut in Mac aniCe → Settings → Do Not Disturb → Desk Deck button.", style = MaterialTheme.typography.bodyMedium)
         Text("aniCe confirms whether Shortcuts ran, not the resulting Focus state. Focus may sync to other Apple devices when Share Across Devices is enabled.", style = MaterialTheme.typography.bodySmall)
+    }
+    if (showScreenshotSheet) {
+        DeskDeckScreenshotSheet(
+            owner = owner,
+            sample = sample,
+            fresh = fresh,
+            canControlMac = canControlMac,
+            onOpenControlMac = onOpenControlMac,
+            onDismiss = { showScreenshotSheet = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeskDeckScreenshotSheet(
+    owner: DeskDeckController,
+    sample: DeskDeckSnapshot?,
+    fresh: Boolean,
+    canControlMac: Boolean,
+    onOpenControlMac: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val haptic = LocalHapticFeedback.current
+    val preferences = remember(context) { context.getSharedPreferences("desk_deck", Context.MODE_PRIVATE) }
+    var destination by rememberSaveable {
+        mutableStateOf(preferences.getString("screenshot_destination", "default")?.takeIf { it in setOf("default", "clipboard") } ?: "default")
+    }
+    var delaySeconds by rememberSaveable {
+        mutableStateOf(preferences.getLong("screenshot_delay", 0L).takeIf { it in setOf(0L, 3L, 5L) } ?: 0L)
+    }
+    var openTrackpadOnSelection by rememberSaveable {
+        mutableStateOf(preferences.getBoolean("screenshot_open_trackpad", false))
+    }
+    var showScreenRecordingHelp by rememberSaveable { mutableStateOf(false) }
+    var pendingTrackpadRedirect by rememberSaveable { mutableStateOf(false) }
+
+    val supportsDirect = sample != null && sample.protocolVersion >= 6L && (sample.actions and 64L != 0L)
+    val fullScreenAllowed = supportsDirect && sample != null && (sample.actions and 128L != 0L)
+    val supportsToolbar = sample != null && (sample.actions and 8L != 0L)
+    val busy = owner.isBusy(11L) || owner.isBusy(5L)
+
+    LaunchedEffect(destination) {
+        preferences.edit().putString("screenshot_destination", destination).apply()
+    }
+    LaunchedEffect(delaySeconds) {
+        preferences.edit().putLong("screenshot_delay", delaySeconds).apply()
+    }
+    LaunchedEffect(openTrackpadOnSelection) {
+        preferences.edit().putBoolean("screenshot_open_trackpad", openTrackpadOnSelection).apply()
+    }
+    LaunchedEffect(owner.interactiveScreenshotActive, owner.isBusy(11L), pendingTrackpadRedirect, canControlMac) {
+        if (!pendingTrackpadRedirect || owner.isBusy(11L)) return@LaunchedEffect
+        pendingTrackpadRedirect = false
+        if (owner.interactiveScreenshotActive && canControlMac && onOpenControlMac != null) {
+            onDismiss()
+            onOpenControlMac()
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Screenshot", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Done")
+                }
+            }
+
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val stacked = maxWidth < 280.dp * LocalDensity.current.fontScale
+                val fullCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                    Box(cardModifier) {
+                        MacroCard(
+                            title = "Full screen",
+                            detail = if (fullScreenAllowed) "Capture entire Mac screen" else "Screen Recording needed",
+                            enabled = fresh && supportsDirect && !busy,
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (fullScreenAllowed) {
+                                showScreenRecordingHelp = false
+                                owner.captureScreenshot("full", destination, delaySeconds)
+                            } else {
+                                showScreenRecordingHelp = !showScreenRecordingHelp
+                            }
+                        }
+                    }
+                }
+                val selectionCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                    Box(cardModifier) {
+                        MacroCard(
+                            title = "Selected area",
+                            detail = if (canControlMac && openTrackpadOnSelection && onOpenControlMac != null) {
+                                "Drag area from phone trackpad"
+                            } else {
+                                "Start crosshair on Mac"
+                            },
+                            enabled = fresh && supportsDirect && !busy,
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            pendingTrackpadRedirect = canControlMac && openTrackpadOnSelection && onOpenControlMac != null
+                            if (!owner.captureScreenshot("selection", destination, 0L)) {
+                                pendingTrackpadRedirect = false
+                            }
+                        }
+                    }
+                }
+                if (stacked) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        fullCard(Modifier.fillMaxWidth())
+                        selectionCard(Modifier.fillMaxWidth())
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        fullCard(Modifier.weight(1f))
+                        selectionCard(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            if (showScreenRecordingHelp && !fullScreenAllowed) {
+                DeckSurfaceCard {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Allow Screen Recording on Mac", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "On your Mac: aniCe → Settings → Permissions → Request Screen Recording. If already allowed in System Settings, restart aniCe once.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Save to", style = MaterialTheme.typography.titleSmall)
+                AniCeSegmentedControl(
+                    options = listOf("default" to "Mac default", "clipboard" to "Mac clipboard"),
+                    selected = destination,
+                    onSelected = { destination = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Full-screen timer", style = MaterialTheme.typography.titleSmall)
+                AniCeSegmentedControl(
+                    options = listOf(0L to "Now", 3L to "3s", 5L to "5s"),
+                    selected = delaySeconds,
+                    onSelected = { delaySeconds = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Applies to full-screen capture.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (onOpenControlMac != null) {
+                AutomaticConnectionToggle(
+                    checked = openTrackpadOnSelection,
+                    enabled = true,
+                    onCheckedChange = { openTrackpadOnSelection = it },
+                    label = "Open Mac trackpad for selection",
+                    description = if (canControlMac) {
+                        "Opens Control Mac full-screen trackpad right after selection starts."
+                    } else {
+                        "Connect Bluetooth and allow Mac Events access to control from your phone."
+                    },
+                    compact = true,
+                )
+            }
+
+            val feedbackText = owner.actionFeedback(11L).ifBlank { owner.actionFeedback(5L) }
+            if (feedbackText.isNotBlank()) {
+                Text(feedbackText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            if (owner.interactiveScreenshotActive || supportsToolbar) {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (owner.interactiveScreenshotActive) {
+                        OutlinedButton(
+                            onClick = { owner.cancelScreenshot() },
+                            enabled = fresh && !busy,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Cancel capture") }
+                        if (canControlMac && onOpenControlMac != null) {
+                            FilledTonalButton(
+                                onClick = { onDismiss(); onOpenControlMac() },
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("Open trackpad") }
+                        }
+                    }
+                    if (supportsToolbar) {
+                        TextButton(
+                            onClick = { owner.command(5) },
+                            enabled = fresh && !busy,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Open Mac toolbar") }
+                    }
+                }
+            }
+        }
     }
 }
 

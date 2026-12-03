@@ -26,7 +26,7 @@ struct MacDeskDeckMessage {
   static func decode(_ data: Data) throws -> Self? {
     guard data.count <= 4000 else { throw MacDeskDeckWireError.malformed }
     guard case .array(let row) = try SessionCbor.decode(data), case .text("aniCe desk deck")? = row.first else { return nil }
-    guard row.count == 4, case .integer(let version) = row[1], (1...5).contains(version),
+    guard row.count == 4, case .integer(let version) = row[1], (1...6).contains(version),
       data.count <= (version == 1 ? 512 : 3800), case .integer(let kind) = row[2], case .array(let fields) = row[3] else {
       throw MacDeskDeckWireError.malformed
     }
@@ -40,7 +40,7 @@ struct MacDeskDeckMessage {
   func bool(_ index: Int) -> Bool { if fields.indices.contains(index), case .bool(let value) = fields[index] { return value }; return false }
 
   private func validate() throws {
-    guard (1...5).contains(version) else { throw MacDeskDeckWireError.malformed }
+    guard (1...6).contains(version) else { throw MacDeskDeckWireError.malformed }
     func text(_ i: Int) -> Bool { fields.indices.contains(i) && { if case .text = fields[i] { return true }; return false }() }
     func number(_ i: Int, _ range: ClosedRange<Int64>) -> Bool { fields.indices.contains(i) && { if case .integer(let n) = fields[i] { return range.contains(n) }; return false }() }
     func integer(_ i: Int) -> Int64 { self.number(i) }
@@ -57,7 +57,7 @@ struct MacDeskDeckMessage {
       return used >= 0 && total >= 0 && used <= total
     }()
     let valid: Bool
-    let capabilityMask: ClosedRange<Int64> = version >= 5 ? 0...63 : version >= 4 ? 0...31 : 0...15
+    let capabilityMask: ClosedRange<Int64> = version >= 6 ? 0...255 : version >= 5 ? 0...63 : version >= 4 ? 0...31 : 0...15
     switch kind {
     case 1: valid = fields.count == 1 && number(0, capabilityMask)
     case 2, 6, 7: valid = fields.count == 1 && uuid(0) && (kind != 7 || version >= 2)
@@ -106,7 +106,7 @@ struct MacDeskDeckMessage {
           validControl(self.bool(9), self.string(10), self.string(11), self.number(12)) && validIdentity(self.bool(13), self.string(14), self.string(15))
       }
     case 4:
-      guard fields.count == 6, uuid(0), number(1, 1...4294967295), number(2, 1...(version == 1 ? 7 : version >= 5 ? 10 : version >= 4 ? 9 : 8)), text(3), text(4), number(5, -1...100) else {
+      guard fields.count == 6, uuid(0), number(1, 1...4294967295), number(2, 1...(version == 1 ? 7 : version >= 6 ? 11 : version >= 5 ? 10 : version >= 4 ? 9 : 8)), text(3), text(4), number(5, -1...100) else {
         throw MacDeskDeckWireError.malformed
       }
       let action = self.number(2), target = self.string(3), revision = self.string(4), value = self.number(5)
@@ -119,6 +119,12 @@ struct MacDeskDeckMessage {
       case 8: valid = version >= 2 && uuid(3) && uuid(4) && value == -1
       case 9: valid = version >= 4 && target.isEmpty && revision.isEmpty && value == -1
       case 10: valid = version >= 5 && uuid(3) && uuid(4) && value == -1
+      case 11:
+        valid = version >= 6 && (
+          (target == "cancel" && revision.isEmpty && value == -1) ||
+          (target == "full" && (revision == "default" || revision == "clipboard") && (value == 0 || value == 3 || value == 5)) ||
+          (target == "selection" && (revision == "default" || revision == "clipboard") && value == 0)
+        )
       default: valid = false
       }
     case 5: valid = fields.count == 3 && uuid(0) && number(1, 1...4294967295) && number(2, 0...7)

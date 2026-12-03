@@ -82,6 +82,9 @@ fun PhoneInputView(
     peers: List<PeerTrustRecord>,
     onOpenDevice: (DeviceIdentity?) -> Unit,
     modifier: Modifier = Modifier,
+    launchFullTrackpad: Boolean = false,
+    onLaunchFullTrackpadConsumed: () -> Unit = {},
+    onDoneReturning: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -94,6 +97,7 @@ fun PhoneInputView(
     var localStatus by remember { mutableStateOf("") }
     var liveTyping by remember { mutableStateOf(false) }
     var fullTrackpad by remember { mutableStateOf(false) }
+    var launchedForScreenshot by remember { mutableStateOf(false) }
     var openKeyboardAfterStart by remember { mutableStateOf(false) }
     var previouslyActive by remember { mutableStateOf(false) }
     var hasEditorText by remember { mutableStateOf(false) }
@@ -195,6 +199,27 @@ fun PhoneInputView(
         owner.stop()
         keyboard?.hide()
         clearEditor()
+    }
+
+    fun closeFullTrackpad() {
+        keyboard?.hide()
+        fullTrackpad = false
+        if (launchedForScreenshot) {
+            launchedForScreenshot = false
+            stopAndClear()
+            onDoneReturning?.invoke()
+        }
+    }
+
+    LaunchedEffect(launchFullTrackpad, connectedPeer?.deviceId, compatible) {
+        if (launchFullTrackpad) {
+            onLaunchFullTrackpadConsumed()
+            if (connectedPeer != null && compatible && owner.supportsPointer(connectedPeer)) {
+                launchedForScreenshot = true
+                if (owner.canStart(connectedPeer)) owner.start(connectedPeer)
+                fullTrackpad = true
+            }
+        }
     }
 
     fun syncEditorText(source: PhoneInputEditor, value: String) {
@@ -395,7 +420,7 @@ fun PhoneInputView(
         }
     }
     if (fullTrackpad) Dialog(
-        onDismissRequest = { keyboard?.hide(); fullTrackpad = false },
+        onDismissRequest = ::closeFullTrackpad,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
@@ -403,10 +428,19 @@ fun PhoneInputView(
                 owner = owner,
                 enabled = owner.active && connectedPeer?.let(owner::supportsPointer) == true,
                 pointerUnavailable = owner.active && connectedPeer?.let { !owner.supportsPointer(it) } == true,
-                onFullScreen = { keyboard?.hide(); fullTrackpad = false },
+                onFullScreen = ::closeFullTrackpad,
                 fullScreen = true,
                 sessionActive = owner.active,
                 statusMessage = if (owner.active) null else localStatus.ifEmpty { owner.status },
+                onCancelScreenshot = if (launchedForScreenshot) {
+                    {
+                        if (owner.active) {
+                            owner.sendKey(0x29, 0, true)
+                            owner.sendKey(0x29, 0, false)
+                        }
+                        closeFullTrackpad()
+                    }
+                } else null,
                 typingField = {
                     if (connectedPeer != null) {
                         Box(
@@ -504,6 +538,7 @@ private fun PhoneInputTrackpad(
     fullScreen: Boolean = false,
     sessionActive: Boolean = enabled,
     statusMessage: String? = null,
+    onCancelScreenshot: (() -> Unit)? = null,
     typingField: (@Composable () -> Unit)? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -520,11 +555,19 @@ private fun PhoneInputTrackpad(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Mac trackpad", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.weight(1f))
-                if (fullScreen && sessionActive) TextButton(onClick = owner::stop) { Text("Stop control") }
-                else if (fullScreen && owner.state == PhoneInputState.STARTING) {
-                    TextButton(onClick = owner::stop) { Text("Cancel") }
+                if (fullScreen && onCancelScreenshot != null) {
+                    TextButton(
+                        onClick = onCancelScreenshot,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text("Cancel capture") }
+                } else if (fullScreen && sessionActive) {
+                    TextButton(onClick = owner::stop, modifier = Modifier.heightIn(min = 48.dp)) { Text("Stop control") }
+                } else if (fullScreen && owner.state == PhoneInputState.STARTING) {
+                    TextButton(onClick = owner::stop, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
                 }
-                TextButton(onClick = onFullScreen) { Text(if (fullScreen) "Done" else "Full screen") }
+                TextButton(onClick = onFullScreen, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(if (fullScreen) "Done" else "Full screen")
+                }
             }
             if (fullScreen) typingField?.invoke()
             if (fullScreen && !sessionActive && !statusMessage.isNullOrBlank()) {

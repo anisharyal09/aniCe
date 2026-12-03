@@ -134,6 +134,7 @@ class DeskDeckController(
     var outputCatalogLoaded by mutableStateOf(false); private set
     var outputCatalogLoading by mutableStateOf(false); private set
     var pinnedShortcutIDs by mutableStateOf<Set<String>>(emptySet()); private set
+    var interactiveScreenshotActive by mutableStateOf(false); private set
 
     init { restoreCachedSnapshot() }
 
@@ -180,6 +181,9 @@ class DeskDeckController(
         val link = activeLink() ?: return false
         return command(10, target = id, revision = link.outputCatalogRevision)
     }
+    fun captureScreenshot(mode: String, destination: String = "default", delaySeconds: Long = 0L): Boolean =
+        command(11, value = delaySeconds, target = mode, revision = destination)
+    fun cancelScreenshot(): Boolean = command(11, value = -1L, target = "cancel", revision = "")
     fun refreshOutputRoutes(): Boolean {
         val link = activeLink() ?: return false
         if (link.protocolVersion < 5L || link.subscription.isEmpty()) return false
@@ -224,6 +228,7 @@ class DeskDeckController(
             snapshotPeerFingerprint = target.fingerprint
             actionFeedbackValues = emptyMap()
             shortcutFeedbackValues = emptyMap()
+            interactiveScreenshotActive = false
             clearCachedSnapshot()
         }
         feedback = ""
@@ -259,6 +264,7 @@ class DeskDeckController(
         pinnedShortcutIDs = emptySet()
         actionFeedbackValues = emptyMap()
         shortcutFeedbackValues = emptyMap()
+        interactiveScreenshotActive = false
         feedback = ""
         peer = null
         connectionState = DeskDeckConnectionState.DISCONNECTED
@@ -290,9 +296,10 @@ class DeskDeckController(
         val link = activeLink() ?: return false
         val current = snapshot ?: return false
         if (!readingsAreFresh || link.subscription.isEmpty() || current.sequence == 0L) return false
-        if (action !in 1L..10L || action == 7L || action == 8L && link.protocolVersion < 2L ||
+        if (action !in 1L..11L || action == 7L || action == 8L && link.protocolVersion < 2L ||
             action == 9L && link.protocolVersion < 4L ||
             action == 10L && link.protocolVersion < 5L ||
+            action == 11L && link.protocolVersion < 6L ||
             action in 3L..4L && link.protocolVersion != 1L) return false
         if ((action == 1L || action in 3L..5L || action == 9L || action == 10L) && value != -1L) return false
         if (action == 2L && (!current.microphoneSupported || current.microphoneTarget != target || current.microphoneRevision != revision)) return false
@@ -301,6 +308,16 @@ class DeskDeckController(
         if (action == 8L && (value != -1L || revision != link.catalogRevision || link.shortcuts.none { it.id == target })) return false
         if (action == 10L && (current.protocolVersion < 5L || current.actions and 32L == 0L ||
                 revision != link.outputCatalogRevision || link.outputRoutes.none { it.id == target })) return false
+        if (action == 11L) {
+            if (current.protocolVersion < 6L || (current.actions and 64L) == 0L) return false
+            val validScreenshot = when (target) {
+                "cancel" -> revision.isEmpty() && value == -1L
+                "full" -> (current.actions and 128L) != 0L && revision in setOf("default", "clipboard") && value in setOf(0L, 3L, 5L)
+                "selection" -> revision in setOf("default", "clipboard") && value == 0L
+                else -> false
+            }
+            if (!validScreenshot) return false
+        }
         if ((action in setOf(1L, 3L, 4L, 5L) || action == 9L) &&
             (current.actions and actionBit(action)) == 0L) return false
 
@@ -339,9 +356,14 @@ class DeskDeckController(
             previewIntents[intent.action] = intent
             outputPreview = intent.value
         }
-        setActionFeedback(intent.action, "Sending…")
+        setActionFeedback(intent.action, pendingText(intent))
         if (intent.action == 8L) setShortcutFeedback(intent.target, "Launching…")
         feedback = ""
+        val timeoutMillis = if (intent.action == 11L && intent.target == "full" && intent.value > 0L) {
+            COMMAND_TIMEOUT_MILLIS + intent.value * 1_000L
+        } else {
+            COMMAND_TIMEOUT_MILLIS
+        }
         val submission = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 link.channel.sendData(command.encode())
@@ -357,7 +379,7 @@ class DeskDeckController(
         }
         submissionJobs[id] = submission
         val timeout = scope.launch(start = CoroutineStart.LAZY) {
-            wait(COMMAND_TIMEOUT_MILLIS)
+            wait(timeoutMillis)
             if (pendingCommands[id] == pending && isCurrent(descriptor, subscription, pending.generation)) {
                 val message = if (submission.isActive) {
                     "Request timed out before submission was confirmed. Check the Mac before trying again."
@@ -535,12 +557,18 @@ class DeskDeckController(
                 message.result == 0L -> successText(pending.intent)
                 message.result == 1L -> "Control target changed. Refresh the deck."
                 message.result == 2L -> "Control is unsupported on this Mac."
+                message.result == 3L && pending.intent.action == 11L -> "Allow Screen Recording on Mac: aniCe → Settings → Permissions."
                 message.result == 3L -> "Mac permission is needed."
                 message.result == 4L -> "Mac denied the action."
+                message.result == 5L && pending.intent.action == 11L && pending.intent.target == "cancel" -> "No active Mac selection to cancel."
                 message.result == 5L -> "Control is unavailable."
+                message.result == 6L && pending.intent.action == 11L -> "Another screenshot is already active on Mac."
                 message.result == 6L -> "Mac is busy."
                 pending.intent.action == 9L -> "Do Not Disturb status is unconfirmed. Check Focus before trying again."
                 else -> "Mac action failed."
+            }
+            if (pending.intent.action == 11L && message.result == 0L) {
+                interactiveScreenshotActive = pending.intent.target == "selection"
             }
             finishCommand(message.commandId, pending, result, preserveQueuedSlider = message.result == 0L && pending.intent.action == 6L)
             if (pending.intent.action == 8L) setShortcutFeedback(pending.intent.target, result)
@@ -765,6 +793,7 @@ class DeskDeckController(
         pendingCommands.clear()
         latestSliderIntents.clear(); previewIntents.clear()
         busy = false; outputPreview = null; brightnessPreview = null
+        interactiveScreenshotActive = false
     }
 
     private fun addHistoryGap() {
@@ -960,6 +989,16 @@ class DeskDeckController(
         shortcutFeedbackValues = shortcutFeedbackValues + (id to message)
     }
 
+    private fun pendingText(intent: Intent): String = when (intent.action) {
+        11L -> when (intent.target) {
+            "full" -> if (intent.value > 0L) "Capturing in ${intent.value}s…" else "Capturing full screen…"
+            "selection" -> "Starting selection…"
+            "cancel" -> "Cancelling screenshot…"
+            else -> "Sending…"
+        }
+        else -> "Sending…"
+    }
+
     private fun successText(intent: Intent): String = when (intent.action) {
         1L -> "Mac lock requested."
         2L -> if (intent.value == 1L) "Default microphone muted." else "Default microphone unmuted."
@@ -968,6 +1007,12 @@ class DeskDeckController(
         5L -> "Screenshot controls opened on Mac."
         6L -> "Mac output volume updated."
         10L -> "Mac default output changed."
+        11L -> when (intent.target) {
+            "full" -> if (intent.revision == "clipboard") "Full screen copied to Mac clipboard." else "Full screen saved on Mac."
+            "selection" -> "Selection crosshair ready on Mac."
+            "cancel" -> "Screenshot cancelled."
+            else -> "Done"
+        }
         8L -> "App launch requested."
         9L -> "Mac Shortcut finished. Check Focus to confirm the change."
         else -> "Done"
