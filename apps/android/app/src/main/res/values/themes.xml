@@ -8,6 +8,7 @@
         <item name="android:colorAccent">#355B70</item>
     </style>
     <style name="Theme.AniCe.ClipboardAction" parent="android:style/Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowCloseOnTouchOutside">false</item>
         <item name="android:windowMinWidthMajor">85%</item>
         <item name="android:windowMinWidthMinor">85%</item>

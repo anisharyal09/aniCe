@@ -41,7 +41,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Send files & Edge Drop",
         summary: "Encrypted batches up to 128 files, phone Share sheet, and Mac Edge Drop.",
         symbol: "arrow.up.doc",
-        body: "Open Features → Send files to send a batch of 1–128 files. On your phone, you can also use Share → Send to Mac. On Mac, drag local Finder files to the Edge Drop edge chosen in Settings → File transfer. Edge Drop accepts files, not folders.\n\nChoose Automatically receive files per sender and set the save folder in Mac Settings → File transfer or in the phone’s Send files panel. Without auto-receive, the receiver reviews the offer.\n\nLocal network is faster than Bluetooth. Interrupted transfers keep resume checkpoints for up to 15 minutes. Reconnect to the same peer; after local-network loss, continuing over Bluetooth needs your approval."
+        body: "Open Features → Send files to send a batch of 1–128 files. On your phone, you can also use Share → Send to Mac. On Mac, drag local Finder files to the Edge Drop edge chosen in Settings → File transfer. Edge Drop accepts files, not folders.\n\nChoose Automatically receive files per sender and set the save folder in Mac Settings → File transfer or in the phone’s Send files panel. Without auto-receive, the receiver reviews the offer. Executable, installer, script, and configuration files still ask before saving.\n\nLocal network is faster than Bluetooth. Interrupted transfers keep resume checkpoints for up to 15 minutes. Reconnect to the same peer; after local-network loss, continuing over Bluetooth needs your approval."
       ),
       GuideTopicEntry(
         topic: .clipboardAndQuickSend,
@@ -76,7 +76,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Mac Desk Deck (from phone)",
         summary: "Live Mac CPU/memory/thermal meters, quick actions, audio output, and approved apps.",
         symbol: "slider.horizontal.3",
-        body: "Open phone Features → Mac Desk Deck for CPU, memory, thermal pressure and battery. If readings are stale, open Details and tap Refresh readings. Ping Mac can work independently of the readings.\n\nInput mute, Lock Mac, Screenshot and audio controls depend on hardware and permissions. Screenshot lets you capture Full screen (with optional 3s or 5s timer, needing Mac Screen Recording permission) or Selected area (with an opt-in, default-off Control Mac full-screen trackpad redirect) to Mac default save or Mac clipboard; the image stays on the Mac. Allow app shortcuts in Mac Settings → Desk Deck. Choose the DND mode Shortcut in Mac Settings → Do Not Disturb.\n\nDetails → Keep awake while charging applies only while Desk Deck is visible and the phone has external power."
+        body: "Open phone Features → Mac Desk Deck for CPU, memory, thermal pressure and battery. If readings are stale, open Details and tap Refresh readings. Ping Mac works independently of the readings.\n\nOn compatible Macs, Screenshot offers Full screen (requires Mac Screen Recording) and Selected area. Images stay on the Mac. With an updated Mac, Open Mac trackpad for selection is optional and needs Bluetooth and Mac Event Posting access. The phone trackpad closes when the selection ends. Allow app shortcuts in Mac Settings → Desk Deck and choose the DND Shortcut in Mac Settings → Do Not Disturb.\n\nDetails → Keep awake while charging applies only while Desk Deck is visible and the phone has external power."
       ),
       GuideTopicEntry(
         topic: .nowPlayingAndAudio,
@@ -125,7 +125,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Menu bar, Favourites & Settings",
         summary: "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, Glass, and updates.",
         symbol: "star",
-        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme and text size. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
+        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme and text size. Use Settings → General → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
       ),
     ]
   }

@@ -486,12 +486,13 @@ internal fun AboutScreen(context: Context) {
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            AboutDetailRow("Website", "anisharyal09.github.io/web-anice", "https://anisharyal09.github.io/web-anice", uriHandler::openUri)
             AboutDetailRow("Source code", "GitHub", "https://github.com/anisharyal09/aniCe", uriHandler::openUri)
             AboutDetailRow("License", "GPL-3.0-or-later", "https://github.com/anisharyal09/aniCe/blob/main/LICENSE", uriHandler::openUri)
             AboutDetailRow(
                 "Share aniCe",
                 "Send link",
-                "https://github.com/anisharyal09/aniCe",
+                "https://anisharyal09.github.io/web-anice",
                 { url ->
                     val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                         type = "text/plain"

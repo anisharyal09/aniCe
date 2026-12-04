@@ -47,11 +47,11 @@ Device-name edits sync to capable paired peers over existing secure connections;
 
 Grant feature permissions when you use the feature. Notification mirroring needs Android Notification Access; SMS needs the phone's SMS permissions; Mac input needs Event Posting access; Desk Deck full-screen screenshots need Mac Screen Recording access; Audio Sharing uses Mac System Audio Recording (Mac → Android) and single-use Android screen-capture consent for audio only (Phone Audio). DND sync needs configured Mac Shortcuts. On Mac, choose **Always Allow** when prompted for login Keychain access so aniCe can use its device identity signing key for pairing and encrypted sessions. Setup and platform limits are described in the [feature guides](../README.md#features).
 
-Automatic receiving is enabled for new pairings. Review each sender's file-transfer preference and save location if you want approval before receiving files.
+Automatic receiving is enabled for new pairings (executable, installer, script, and configuration files still require explicit confirmation). Review each sender's file-transfer preference and save location if you want approval before receiving files.
 
 ## Find help in aniCe
 
-Open the offline **aniCe Guide** with **?** in the toolbar, **More in aniCe · Guide** in Features, or **Settings → General → Guide**. On Mac, **Help → aniCe Guide** also opens it. The toolbar button opens a relevant topic when one is available.
+Open the offline **aniCe Guide** with **?** in the toolbar, **More in aniCe · Guide** in Features, or **Settings → General → Guide**. On Mac, **Help → aniCe Guide** also opens it, and **Settings → General → Startup** offers an opt-in **Open aniCe at login** toggle. The toolbar button opens a relevant topic when one is available.
 
 If a call alert reaches Mac but **Answer** has no effect, use the phone while it is still ringing. **Request sent to phone** confirms dispatch only. See [notification troubleshooting](features/NOTIFICATION_MIRRORING.md#if-an-alert-or-action-doesnt-work) for app selection, SIM permissions, and listener recovery.
 

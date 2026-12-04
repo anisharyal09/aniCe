@@ -9,11 +9,11 @@ Incoming offers need a discovery path while aniCe is backgrounded. Approval, pro
 ### Background offers
 
 - `AppDelegate` owns the shared `UNUserNotificationCenterDelegate` and registers transfer categories alongside Messages and Find Device. Responses route to the existing feature owner.
-- **Background offer notifications** defaults off; **Play sound** defaults on. Files and Settings edit the same local preferences. Notification authorization is requested when the first enabled background offer is posted; denial never gates transfer execution.
-- Post one `FILE_TRANSFER_OFFER` notice per batch only while aniCe is inactive. Show authenticated peer name, file count and total size; omit peer-supplied filenames.
-- **Accept** saves through the transfer owner to Downloads. **Choose folder…** activates the main window for destination selection. **Decline** rejects the offer.
-- Accept and Decline validate the notification identifier against the current pending batch. Stale actions cannot approve or reject a successor offer. Choose folder opens the window without applying approval to another batch.
-- Pause, resume, completion and failure clear the active offer notice and remain in the app; they post no new system banners. Startup removes legacy transfer notices without clearing Messages or Find Device notices. Legacy result and pause categories retain their action handlers. *(Superseded in part: verified receive-completion notifications are now delivered when incoming files are published to the destination folder; see [File Transfer](../../../features/FILE_TRANSFER.md)).*
+- **Background transfer notifications** and **Play sound** default on. Files and Settings edit the same local preferences. macOS notification authorization is requested when an enabled background notice is posted; denial never gates transfer execution.
+- Post one `FILE_TRANSFER_OFFER` (or `FILE_TRANSFER_OFFER_REVIEW` when flagged by filename extension) notice per batch only while aniCe is inactive. Show authenticated peer name, file count and total size; omit peer-supplied filenames.
+- For ordinary offers, **Accept** uses the saved receive destination, **Review files** opens the offer in the main window, and **Decline** rejects it. Batches flagged by filename use a review-only category; the handler also refuses **Accept** on these offers.
+- Accept and Decline validate the notification's token and operation against the pending batch. The transfer owner serializes decisions while preparation or submission is suspended. Review has no approval effect.
+- Pause, resume and failure are shown in the app. Verified receives can post a completion notice with **Show in Finder** for the actual saved folder. Startup removes only transfer-owned notices. See [File Transfer](../../../features/FILE_TRANSFER.md).
 
 ### Companion activity
 

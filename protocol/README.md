@@ -19,7 +19,7 @@ Contracts define required behavior.
 | **Connection pause notice** | `1` | Implemented | [`connection-pause/README.md`](connection-pause/README.md) | Authenticated peer pause presentation before teardown; local preferences remain independent |
 | **Now Playing** | `1` | Implemented | [`media/README.md`](media/README.md) | Subscribed playback and directed commands in secured DATA |
 | **Player volume** | `1` | Capability gated | [`media/PLAYER_VOLUME.md`](media/PLAYER_VOLUME.md) | Separately negotiated selected-player integer volume |
-| **Mac Desk Deck** | `1`–`6` | Implemented | [`desk-deck/README.md`](desk-deck/README.md) | Subscribed Mac telemetry, renewable leases, approved app shortcuts and trusted-phone controls in secured DATA |
+| **Mac Desk Deck** | `1`–`7` | Implemented | [`desk-deck/README.md`](desk-deck/README.md) | Mac telemetry, approved app shortcuts, and subscription-bound controls including screenshots |
 | **Device Power** | `1` | Implemented | [`device-power/README.md`](device-power/README.md) | Peer battery and charging status on existing device surfaces over authenticated DATA, with no new connection lease |
 | **Device Names** | `1` | Capability gated | [`device-names/README.md`](device-names/README.md) | Revisioned device-owned display names over existing authenticated DATA; private aliases remain local |
 | **LAN Binding** | `3` (legacy `1`/`2`) | Implemented | [`lan/README.md`](lan/README.md) | Anonymous DNS-SD discovery and bounded TCP stream framing |
@@ -138,7 +138,7 @@ protocol/
 │   └── connection-pause.cddl      # Additive pause/resume DATA notices
 ├── desk-deck/
 │   ├── README.md                  # Mac telemetry, app approval and control behavior
-│   └── desk-deck.cddl             # Bounded Desk Deck v1–v6 messages
+│   └── desk-deck.cddl             # Bounded Desk Deck v1–v7 messages
 ├── device-power/
 │   ├── README.md                  # Reciprocal phone power status behavior
 │   └── device-power.cddl          # Shared device-power capability and report
@@ -180,7 +180,7 @@ protocol/
     │   ├── vectors.json           # Canonical pause/resume and rejected notices
     │   └── generate.py            # Independent CBOR pause-notice oracle
     ├── discovery-vectors.json     # Positive & negative BLE discovery test vectors
-    ├── desk-deck-vectors.json      # Desk Deck v1–v6 samples, actions and invalid records
+    ├── desk-deck-vectors.json      # Desk Deck v1–v7 samples, actions and invalid records
     ├── device-power-vectors.json   # Phone power states and invalid records
     ├── identity-vectors.json      # Positive & negative P-256 identity & DER signature vectors
     ├── generate_identity_vectors.py # Deterministic OpenSSL fixture regeneration script
@@ -223,7 +223,7 @@ protocol/
 
 ## Mac Desk Deck and Device Power
 
-[Mac Desk Deck v1–v6](desk-deck/README.md) defines subscription-bound Mac telemetry and controls. V2 adds renewable leases, richer memory and Mac power readings, and paged launches for Mac-approved app bundles; v4 adds one locally selected Do Not Disturb Shortcut; v5 adds default-output selection; v6 adds direct Mac screenshot actions and Screen Recording capability bits while keeping the v5 sample layout. Older peers remain supported. [Device Power v1](device-power/README.md) shares peer battery and charging state on Mac device surfaces and Android Home and Devices over a secured channel that is already open. Both contracts have shared Kotlin/Swift fixtures under [test-vectors](test-vectors/desk-deck-vectors.json).
+[Mac Desk Deck v1–v7](desk-deck/README.md) defines subscription-bound Mac telemetry and controls. V6 adds direct screenshot capture and Screen Recording status. V7 adds a live selection bit to the v6 sample layout and leaves older versions' masks unchanged. [Device Power v1](device-power/README.md) shares battery and charging state on Mac device surfaces and Android Home and Devices over an already-open secured channel. The [Desk Deck](test-vectors/desk-deck-vectors.json) and [Device Power](test-vectors/device-power-vectors.json) fixtures are shared by Kotlin and Swift.
 
 ## Media
 

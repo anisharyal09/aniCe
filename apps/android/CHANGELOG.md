@@ -6,7 +6,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Added
 
-- Add a Mac Desk Deck v6 **Screenshot** bottom sheet with **Full screen** (`Now` / `3s` / `5s` timer) and **Selected area** actions, **Save to** (`Mac default` / `Mac clipboard`) selector, active-selection **Cancel capture**, and an opt-in (default-off) **Control Mac** full-screen trackpad redirect with return to Desk Deck.
+- Add the Desk Deck **Screenshot** sheet with **Full screen**, **Selected area**, **Save to**, and **Cancel capture**. The opt-in v7 phone trackpad returns to Desk Deck when selection ends; Cancel stays reachable when readings are stale.
 - Play Mac audio with local media volume, verified headphone or speaker
   output, and adaptive Balanced and Lower delay modes. Receiving and speaker
   fallback default on for trusted Macs without saved choices.
@@ -19,6 +19,9 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Changed
 
+- Require explicit confirmation for incoming file batches containing executable, installer, script, or configuration filename extensions even when **Automatically receive files** is enabled, with full expandable file review.
+- Add a **Website** row (`https://anisharyal09.github.io/web-anice`) in About, point **Share aniCe** to it, and show an Android 13+ **Allow restricted settings** hint with an **App info** shortcut for blocked Notification Access.
+- Streamline **Control Mac**'s **Type on Mac** bar, keep composing text silent across editors until committed, add a **Start control** action in full-screen trackpad mode, and add tactile feedback with clearer hold-to-drag hints.
 - Add a signed `storeRelease` APK (`aniCe-android-store.apk`) with in-app updates disabled, `REQUEST_INSTALL_PACKAGES`, `RECEIVE_BOOT_COMPLETED`, and update components stripped, one-shot cleanup of leftover direct-release schedules/notices, and store-aligned Settings, About, and Guide copy.
 - Add a categorized offline Guide with contextual help, wrapping sticky filters and entry points in Features and Settings. Explain connection, permission and device limits for clipboard sharing, input, notifications, Audio Sharing and Find Device.
 - Clarify call mirroring and show a recovery action when Notification Access is allowed but the listener isn’t connected.

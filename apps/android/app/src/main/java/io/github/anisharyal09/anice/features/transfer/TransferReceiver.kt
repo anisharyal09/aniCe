@@ -141,9 +141,28 @@ private fun TransferController.rejectInvalidOffer(batchId: String, descriptor: C
     }
 }
 
+private val MANUAL_CONFIRMATION_EXTENSIONS = setOf(
+    "apk", "apks", "apkm", "xapk", "aab",
+    "dmg", "pkg", "mpkg", "app",
+    "exe", "msi", "deb", "rpm", "appimage",
+    "command", "sh", "zsh", "bash", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "hta",
+    "scr", "com", "pif", "lnk", "scpt", "applescript", "workflow", "action", "terminal",
+    "jar", "mobileconfig", "reg", "inf",
+)
+
+internal fun requiresManualTransferConfirmation(fileName: String): Boolean {
+    val trimmed = fileName.trimEnd { it == '.' || it.isWhitespace() }
+    val dot = trimmed.lastIndexOf('.')
+    if (dot <= 0 || dot == trimmed.lastIndex) return false
+    return trimmed.substring(dot + 1).lowercase() in MANUAL_CONFIRMATION_EXTENSIONS
+}
+
+internal fun TransferBatch.requiresManualConfirmation(): Boolean =
+    files.any { requiresManualTransferConfirmation(it.name) }
+
 private fun TransferController.captureAutomaticReceive(batch: TransferBatch, descriptor: ChannelDescriptor) {
     val peer = descriptor.peer
-    if (peer.platform != "macos" || !autoReceivePreferences.enabled(peer)) {
+    if (peer.platform != "macos" || !autoReceivePreferences.enabled(peer) || batch.requiresManualConfirmation()) {
         pendingAutomaticReceive = null
         automaticReceiveNeedsApp = false
         return

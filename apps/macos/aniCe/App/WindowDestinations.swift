@@ -2,7 +2,65 @@
 // Composes the device overview, nested management and settings through application-scoped owners.
 import SwiftUI
 import AppKit
+import ServiceManagement
 import UserNotifications
+
+protocol LaunchAtLoginServing {
+  var status: SMAppService.Status { get }
+  var isInApplications: Bool { get }
+  func register() throws
+  func unregister() throws
+  func openLoginItemsSettings()
+}
+
+private struct SystemLaunchAtLoginService: LaunchAtLoginServing {
+  var status: SMAppService.Status { SMAppService.mainApp.status }
+  var isInApplications: Bool { Bundle.main.bundleURL.path.hasPrefix("/Applications/") }
+  func register() throws { try SMAppService.mainApp.register() }
+  func unregister() throws { try SMAppService.mainApp.unregister() }
+  func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
+}
+
+@Observable @MainActor final class LaunchAtLoginModel {
+  private let service: any LaunchAtLoginServing
+  private(set) var status: SMAppService.Status
+  private(set) var errorMessage: String?
+
+  init(service: any LaunchAtLoginServing = SystemLaunchAtLoginService()) {
+    self.service = service
+    self.status = IdentityView.isTesting && service is SystemLaunchAtLoginService ? .notRegistered : service.status
+  }
+
+  var isEnabled: Bool { status == .enabled }
+  var isRegistered: Bool { status == .enabled || status == .requiresApproval }
+
+  func refresh() {
+    guard !(IdentityView.isTesting && service is SystemLaunchAtLoginService) else { return }
+    status = service.status
+  }
+
+  func setEnabled(_ enabled: Bool) {
+    errorMessage = nil
+    do {
+      if enabled { try service.register() }
+      else { try service.unregister() }
+      status = service.status
+    } catch {
+      status = service.status
+      if enabled && status == .requiresApproval {
+        errorMessage = nil
+      } else if enabled && !service.isInApplications {
+        errorMessage = "Move aniCe to Applications to open automatically at login."
+      } else {
+        errorMessage = error.localizedDescription
+      }
+    }
+  }
+
+  func openLoginItemsSettings() {
+    service.openLoginItemsSettings()
+  }
+}
 
 struct MacPermissionSummary: View {
   let clipboard: MacClipboardModel
@@ -129,7 +187,7 @@ struct AboutShareLinks: View {
   var fontScale: Double = 1.0
   @State private var copiedLabel: String?
   @Environment(\.colorScheme) private var colorScheme
-  private static let repoURL = URL(string: "https://github.com/anisharyal09/aniCe")!
+  private static let shareURL = URL(string: "https://anisharyal09.github.io/web-anice")!
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -156,7 +214,7 @@ struct AboutShareLinks: View {
     HStack(spacing: 8) {
       Button {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(Self.repoURL.absoluteString, forType: .string)
+        NSPasteboard.general.setString(Self.shareURL.absoluteString, forType: .string)
         copiedLabel = "link"
       } label: {
         Label(copiedLabel == "link" ? "Copied link" : "Copy link", systemImage: "link")
@@ -164,7 +222,7 @@ struct AboutShareLinks: View {
           .padding(.horizontal, 4).frame(minHeight: 36).contentShape(Rectangle())
       }
       .buttonStyle(AniCeHoverButtonStyle())
-      .accessibilityLabel(copiedLabel == "link" ? "aniCe GitHub link copied" : "Copy aniCe GitHub link")
+      .accessibilityLabel(copiedLabel == "link" ? "aniCe website link copied" : "Copy aniCe website link")
 
       Button {
         NSPasteboard.general.clearContents()
@@ -519,6 +577,7 @@ extension MainWindowView {
           }
           .padding(.vertical, 16)
           .overlay(alignment: .bottom) { AniCePalette.separator(colorScheme).frame(height: 0.5) }
+          aboutLink("Website", detail: "anisharyal09.github.io/web-anice", destination: "https://anisharyal09.github.io/web-anice")
           aboutLink("Source code", detail: "GitHub", destination: "https://github.com/anisharyal09/aniCe")
           aboutLink("License", detail: "GPL-3.0-or-later", destination: "https://github.com/anisharyal09/aniCe/blob/main/LICENSE")
           AboutShareLinks(fontScale: fontScale)
@@ -684,6 +743,9 @@ extension MainWindowView {
                     NativeGlassPreferencesView()
                   }
                 }
+                preferenceSection("Startup", id: "startup") {
+                  LaunchAtLoginSection(fontScale: fontScale)
+                }
                 preferenceSection("Updates", id: "updates") {
                   VStack(alignment: .leading, spacing: 8) {
                     if let message = updates.recoveryMessage {
@@ -736,7 +798,7 @@ extension MainWindowView {
                     HStack(spacing: 10) {
                       VStack(alignment: .leading, spacing: 2) {
                         Text("aniCe Guide")
-                        Text("Features, Quick Settings tile, shortcuts, and setup")
+                        Text("Features, Paste tray, shortcuts, and setup")
                           .font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
                       }
                       Spacer()
@@ -836,7 +898,7 @@ extension MainWindowView {
   }
 
   private var hasMissingPermissions: Bool {
-    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed || !deskDeck.hasScreenRecordingAccess ||
+    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed ||
       notificationPermissionStatus.map { !MacPermissionSummary.notificationsAllowed($0) } == true
   }
 
@@ -1057,6 +1119,42 @@ private struct DeskDeckSettingsView: View {
       notice = ""
     } else {
       notice = "App could not be approved."
+    }
+  }
+}
+
+private struct LaunchAtLoginSection: View {
+  var fontScale: Double = 1.0
+  @State private var model = LaunchAtLoginModel()
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Toggle("Open aniCe at login", isOn: Binding(get: { model.isRegistered }, set: { model.setEnabled($0) }))
+        .toggleStyle(AniCePreferenceToggleStyle(description: "Opens aniCe automatically when you sign in to your Mac."))
+      if model.status == .requiresApproval {
+        HStack(spacing: 10) {
+          Text("Approval needed in macOS Login Items.")
+            .font(.system(size: 12 * fontScale))
+            .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          Spacer(minLength: 8)
+          Button("Open Login Items") { model.openLoginItemsSettings() }
+            .buttonStyle(AniCeButtonStyle())
+            .controlSize(.small)
+        }
+      }
+      if let error = model.errorMessage {
+        Text(error)
+          .font(.system(size: 12 * fontScale))
+          .foregroundStyle(AniCePalette.error(colorScheme))
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.vertical, 10)
+    .onAppear { model.refresh() }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+      model.refresh()
     }
   }
 }

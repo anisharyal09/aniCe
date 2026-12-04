@@ -8,6 +8,7 @@ protocol DeskDeckScreenshotProcessHandle: AnyObject, Sendable {
   var terminationStatus: Int32 { get }
   var onTermination: (@Sendable (Int32) -> Void)? { get set }
   func terminate()
+  func forceKill()
 }
 
 protocol DeskDeckScreenshotBackend {
@@ -42,10 +43,16 @@ private final class SystemScreenshotProcessHandle: DeskDeckScreenshotProcessHand
     guard process.isRunning else { return }
     process.terminate()
     let pid = process.processIdentifier
-    DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { [weak self] in
-      guard let self, self.process.isRunning, self.process.processIdentifier == pid, pid > 0 else { return }
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { [self] in
+      guard self.process.isRunning, self.process.processIdentifier == pid, pid > 0 else { return }
       _ = kill(pid, SIGKILL)
     }
+  }
+
+  func forceKill() {
+    guard process.isRunning else { return }
+    let pid = process.processIdentifier
+    if pid > 0 { _ = kill(pid, SIGKILL) }
   }
 }
 
@@ -78,6 +85,7 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
   private var isCapturingFull = false
   private var activeFullHandle: (any DeskDeckScreenshotProcessHandle)?
   private var activeInteractive: (id: UInt64, handle: any DeskDeckScreenshotProcessHandle)?
+  private var terminatingHandles: [any DeskDeckScreenshotProcessHandle] = []
   private var lastInteractiveExit: (id: UInt64, code: Int32)?
   private var interactiveGeneration: UInt64 = 0
   private var interactiveWatchdog: Task<Void, Never>?
@@ -94,6 +102,8 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
     self.fullCaptureExtraTimeout = fullCaptureExtraTimeout
   }
 
+  var onInteractiveEnded: (@MainActor () -> Void)?
+  var hasActiveInteractiveSelection: Bool { activeInteractive?.handle.isRunning == true }
   var isAvailable: Bool { backend.isAvailable }
   var hasScreenRecordingAccess: Bool { backend.hasScreenRecordingAccess }
 
@@ -127,6 +137,8 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
     }
     guard isAvailable else { return 2 }
     guard let args = Self.arguments(target: target, destination: destination, delay: delay) else { return 2 }
+    terminatingHandles.removeAll { !$0.isRunning }
+    guard terminatingHandles.isEmpty else { return 6 }
 
     if target == "full" {
       guard hasScreenRecordingAccess else { return 3 }
@@ -135,18 +147,47 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
     }
 
     if target == "selection" {
-      guard !isCapturingFull else { return 6 }
+      guard !isCapturingFull, activeInteractive == nil else { return 6 }
       return await startInteractiveSelection(arguments: args)
     }
 
     return 2
   }
 
-  func shutdown() {
-    activeFullHandle?.terminate()
+  func shutdown(terminationGracePeriod: TimeInterval = 0.5) {
+    let full = activeFullHandle
     activeFullHandle = nil
     isCapturingFull = false
-    _ = cancelInteractive()
+    interactiveWatchdog?.cancel()
+    interactiveWatchdog = nil
+    let interactive = activeInteractive?.handle
+    activeInteractive = nil
+    interactive?.onTermination = nil
+    let pendingTermination = terminatingHandles.filter { $0.isRunning }
+    terminatingHandles.removeAll()
+    var handles = [full, interactive].compactMap { $0 }
+    for handle in handles { handle.terminate() }
+    for handle in pendingTermination where !handles.contains(where: { $0 === handle }) {
+      handles.append(handle)
+    }
+    let deadline = ProcessInfo.processInfo.systemUptime + max(0, terminationGracePeriod)
+    while handles.contains(where: { $0.isRunning }), ProcessInfo.processInfo.systemUptime < deadline {
+      Thread.sleep(forTimeInterval: 0.01)
+    }
+    for handle in handles where handle.isRunning {
+      handle.forceKill()
+    }
+  }
+
+  @discardableResult func cancelInteractiveSelection() -> Bool {
+    cancelInteractive()
+  }
+
+  private func trackTerminating(_ handle: any DeskDeckScreenshotProcessHandle) {
+    terminatingHandles.removeAll { !$0.isRunning }
+    if handle.isRunning, !terminatingHandles.contains(where: { $0 === handle }) {
+      terminatingHandles.append(handle)
+    }
   }
 
   private func cancelInteractive() -> Bool {
@@ -155,7 +196,9 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
     guard let current = activeInteractive else { return false }
     activeInteractive = nil
     current.handle.onTermination = nil
+    guard current.handle.isRunning else { return false }
     current.handle.terminate()
+    trackTerminating(current.handle)
     return true
   }
 
@@ -202,17 +245,20 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
           try? await Task.sleep(for: .seconds(budget))
           guard !Task.isCancelled, !waiter.resumed else { return }
           handle.terminate()
+          self.trackTerminating(handle)
           waiter.finish(-1)
         }
       }
     } onCancel: {
       handle.terminate()
+      Task { @MainActor [weak self] in
+        self?.trackTerminating(handle)
+      }
     }
     return status == 0 ? 0 : 7
   }
 
   private func startInteractiveSelection(arguments: [String]) async -> Int64 {
-    _ = cancelInteractive()
     interactiveGeneration &+= 1
     let generation = interactiveGeneration
     let handle: any DeskDeckScreenshotProcessHandle
@@ -221,7 +267,7 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
 
     lastInteractiveExit = nil
     if !handle.isRunning {
-      return handle.terminationStatus == 0 ? 0 : 7
+      return handle.terminationStatus == 0 ? 1 : 7
     }
     activeInteractive = (generation, handle)
     handle.onTermination = { [weak self] code in
@@ -231,12 +277,14 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
         self.activeInteractive = nil
         self.interactiveWatchdog?.cancel()
         self.interactiveWatchdog = nil
+        self.onInteractiveEnded?()
       }
     }
     interactiveWatchdog = Task { @MainActor [weak self] in
       try? await Task.sleep(for: self?.interactiveMaxLifetime ?? .seconds(180))
       guard !Task.isCancelled, let self, self.activeInteractive?.id == generation else { return }
       _ = self.cancelInteractive()
+      self.onInteractiveEnded?()
     }
 
     try? await Task.sleep(for: startupCheckDelay)
@@ -245,11 +293,11 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
       return 6
     }
     if let exit = lastInteractiveExit, exit.id == generation {
-      return exit.code == 0 ? 0 : 7
+      return exit.code == 0 ? 1 : 7
     }
-    if activeInteractive?.id == generation {
-      return handle.isRunning || handle.terminationStatus == 0 ? 0 : 7
-    }
-    return 0
+    guard activeInteractive?.id == generation else { return 1 }
+    if handle.isRunning { return 0 }
+    _ = cancelInteractive()
+    return handle.terminationStatus == 0 ? 1 : 7
   }
 }

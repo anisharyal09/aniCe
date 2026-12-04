@@ -70,15 +70,15 @@ Shared information architecture mapped into platform-native navigation:
 | Overview / Home | Active device context, current playback, file transfer progress, quick actions |
 | Devices | Connection management, pairing, transport toggles (Bluetooth, LAN), device identity |
 | Features | Feature launcher and per-feature settings |
-| Favourites | Pinned quick-access features (defaults: Android = Control Mac, Desk Deck, Clipboard; macOS = Clipboard, Control Android, Messages) |
-| Settings | App-wide preferences (Appearance, Text Scale, Permissions, LAN timeout) |
+| Favourites | Pinned quick-access features (defaults: Android = Control Mac, Desk Deck, Clipboard; macOS = Control Android, Clipboard, Audio Sharing) |
+| Settings | App-wide preferences (Appearance, Startup, Permissions, LAN timeout) |
 | About | Version, license, source, developer links, and support |
 | Guide | Categorized offline reference for built-in capabilities, shortcuts, and settings (opened via `?` outside primary navigation) |
 
 Guide topics use the controls’ visible names and identify which device owns each action. State connection, permission and platform limits beside the affected instructions; background clipboard reads, Mac wake, recipient delivery and unsupported controls must not be implied. Expanded instructions follow the topic label’s text column, and category controls wrap at narrow widths.
 
 ### macOS layout
-- Sidebar pins are independent of Favourites and menu-bar pins, with Pin/Unpin in feature context menus. Pinned navigation scrolls vertically while Settings/About remain available. Overview and companion shortcut faces wrap in saved order. Companion uses native behind-window vibrancy and a separate quiet Support aniCe heart beside Open aniCe.
+- Sidebar pins (default: Messages, Control Android) are independent of Favourites and menu-bar pins, with Pin/Unpin in feature context menus. Pinned navigation scrolls vertically while Settings/About remain available. Overview and companion shortcut faces wrap in saved order. Companion uses native behind-window vibrancy and a separate quiet Support aniCe heart beside Open aniCe.
 - **Main window**: Resizable window with traffic lights and Back/Forward history navigation on the left of the split header, aniCe branding in the window titlebar, and a trailing contextual Guide (`?`) toolbar action in the detail bar. Sidebar holds navigation destinations; workspace content is centered with a maximum of two columns.
 - **Initial size and sidebar**: A new main window defaults to 960 × 640 pt; native resizing and restored window sizes remain in control. The sidebar uses a 27 pt brand mark and fits the wordmark and full destination labels at the current text size, with 12 pt of additional width. It remains resizable.
 - **Menu-bar companion**: Compact popover (max 520 pt height) showing active device state, Now Playing, file transfers, quick actions, and pinned favorite shortcuts.
@@ -130,7 +130,7 @@ Connection, trust, support, permission, and enabled states are separate facts. N
 - Long-press a Devices name to open its editor directly; Mac also offers a native right-click Edit name action. This device edits the shared device-owned name; a paired device edits a private nickname. Normal taps/clicks retain details, and explicit edit controls in details remain available without gestures.
 
 ### Desk Deck and Control Android
-- **Mac Desk Deck (Android)**: Real-time Mac telemetry display. Stale readings show their last-received timestamp, keeping the header **Details** action on one clean line unless narrow widths or larger text require wrapping the action row below the status text; very narrow large-text layouts use one meter column. Mac choices wrap as labeled native chips. Find Mac (also labeled **Ping Mac**) sits below the selected peer's status and uses the independent Find Device capability, never telemetry freshness; pending/results and Mac-local permission recovery stay inline cleanly. Output device switching and Output volume sit together inside a grouped card with a clean selector row, active-route checkmark menu, and tabular percentage readout. Tapping **Screenshot** on v6 Macs opens a compact bottom sheet with **Full screen** and **Selected area**, **Save to** (`Mac default` / `Mac clipboard`), **Full-screen timer** (`Now` / `3s` / `5s`), and an opt-in (default-off) **Control Mac** full-screen trackpad redirect for area selection. No separate Android Find Device launcher remains.
+- **Mac Desk Deck (Android)**: Real-time Mac telemetry display. Stale readings show their last-received timestamp, keeping **Details** inline unless width or text size requires wrapping. Very narrow large-text layouts use one meter column. Mac choices wrap as labeled native chips. Find Mac sits below the selected peer's status and uses independent readiness; results and permission recovery stay inline. Output selection and volume share a grouped card with a route checkmark and tabular volume readout. **Screenshot** on v6 or newer opens a bottom sheet with **Full screen**, **Selected area**, **Save to** and **Full-screen timer**. The opt-in v7 phone trackpad stays over Desk Deck and closes when the selection ends. Keep **Cancel capture** reachable while the owning connection remains live, even with stale readings.
 - **Control Android (macOS)**: Low-latency Classic HID mouse and keyboard input. Includes the Floating Key non-activating typing overlay in the menu-bar companion. See [Keyboard & Trackpad](../features/KEYBOARD_TRACKPAD.md).
 
 ### Now Playing
@@ -165,7 +165,7 @@ Connection, trust, support, permission, and enabled states are separate facts. N
 - Supports native macOS drag-and-drop and Android share sheets. Light Mac file-drop haptics supplement visible target and result feedback; an accepted drop and verified completion are separate states. See [File Transfer](../features/FILE_TRANSFER.md).
 - Share action styling across send, receive, pause and result states; preserve primary/secondary roles and wrap long action groups instead of squeezing labels.
 - Bluetooth fallback names its slower route and offers **Connect LAN for speed** in the existing transfer panel; no modal blocks an active batch. New local file actions request enabled automatic LAN but cannot undo a connection Pause.
-- Android transfer notifications retain native progress, private lock-screen visibility, expandable current-file context and operation-bound review/cancel actions. Mac offers use Accept / Review files / Decline; completed receives use Show in Finder for the original saved folder. Review and native dismissal never grant approval or repeat work.
+- Android transfer notifications retain native progress, private lock-screen visibility, expandable current-file context and operation-bound review/cancel actions. Mac offers flagged by filename extension use **Review files** and **Decline**; ordinary offers also provide **Accept**. Completed receives use **Show in Finder** for the original saved folder. Review and native dismissal never approve an offer.
 
 ### Messages (SMS relay)
 - Scoped to connected phone. Threaded conversation list with chronological messages.

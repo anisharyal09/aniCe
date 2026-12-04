@@ -43,7 +43,7 @@ struct TransferAutoReceiveSettings: View {
             get: { preferences.enabled(for: record.peer) },
             set: { preferences.setEnabled($0, for: record.peer) }))
         }
-        Text("Accepts incoming files without a prompt.")
+        Text("Accepts incoming files without a prompt. Executable, installer, script, and configuration files still ask before saving.")
           .font(settingsFontScale.map { Font.system(size: 12 * $0) } ?? .caption).foregroundStyle(AniCePalette.secondaryText(scheme))
       }
     }
@@ -579,30 +579,17 @@ struct TransferView: View {
         Text("Incoming files from \(batch.peerName)").font(.callout.weight(.medium))
         Spacer()
       }
-      Text("Review the file list and save location before accepting.")
+      Text(batch.requiresManualConfirmation
+        ? "Includes executable, installer, script, or configuration files — review before accepting."
+        : "Review the file list and save location before accepting.")
         .font(.caption)
         .foregroundStyle(AniCePalette.secondaryText(colorScheme))
       Text("\(batch.files.count) file\(batch.files.count == 1 ? "" : "s") · \(ByteCountFormatter.string(fromByteCount: batch.totalBytes, countStyle: .file))")
         .font(.caption)
         .foregroundStyle(AniCePalette.secondaryText(colorScheme))
 
-      VStack(alignment: .leading, spacing: 3) {
-        let maxFiles = compact ? 2 : 4
-        ForEach(batch.files.prefix(maxFiles)) { f in
-          Text(f.name)
-            .font(.caption)
-            .lineLimit(1)
-            .truncationMode(.middle)
-        }
-        if batch.files.count > maxFiles {
-          Text("+ \(batch.files.count - maxFiles) more…")
-            .font(.caption2)
-            .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-        }
-      }
-      .padding(6)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(AniCePalette.background(colorScheme), in: RoundedRectangle(cornerRadius: 6))
+      TransferOfferFileList(files: batch.files, compact: compact)
+        .id(batch.id)
 
       if !controlsOpen || compact {
         TransferReceiveDestinationControls(model: model)
@@ -610,22 +597,31 @@ struct TransferView: View {
         Text("Save to: \(model.receiveDestinationPreferences.summary)")
           .font(.caption).foregroundStyle(AniCePalette.secondaryText(colorScheme))
       }
-      if model.autoReceivePreparing {
-        Text("Checking the saved folder…")
+      if model.receiveOfferBusy {
+        Text("Working on this offer…")
           .font(.caption).foregroundStyle(AniCePalette.secondaryText(colorScheme))
       }
 
       actionGroup {
-        Button(model.autoReceivePreparing ? "Preparing…" : "Accept") {
-          Task { await model.acceptIncomingOffer() }
+        Button("Accept") {
+          let operation = model.epoch
+          Task {
+            guard model.epoch == operation, model.pendingOffer?.id == batch.id else { return }
+            await model.acceptIncomingOffer()
+          }
         }
         .buttonStyle(AniCeButtonStyle(prominent: true, compact: compact))
-        .disabled(model.autoReceivePreparing)
+        .disabled(model.receiveOfferBusy)
 
         Button("Decline", role: .cancel) {
-          Task { await model.rejectIncomingOffer(reason: 0) }
+          let operation = model.epoch
+          Task {
+            guard model.epoch == operation, model.pendingOffer?.id == batch.id else { return }
+            await model.rejectIncomingOffer(reason: 0)
+          }
         }
         .buttonStyle(AniCeButtonStyle(compact: compact))
+        .disabled(model.receiveDecisionInProgress)
       }
     }
   }
@@ -803,5 +799,64 @@ struct TransferView: View {
 
   private func promptAndSendFiles() {
     promptAndSendTransferFiles(model: model)
+  }
+}
+
+private struct TransferOfferFileList: View {
+  let files: [TransferFile]
+  let compact: Bool
+  @State private var expanded = false
+  @Environment(\.colorScheme) private var colorScheme
+
+  private var orderedFiles: [TransferFile] {
+    files.filter { TransferBatch.requiresManualConfirmation(fileName: $0.name) } +
+      files.filter { !TransferBatch.requiresManualConfirmation(fileName: $0.name) }
+  }
+
+  var body: some View {
+    let maxFiles = compact ? 2 : 4
+    let ordered = orderedFiles
+    let visible = expanded ? ordered : Array(ordered.prefix(maxFiles))
+    VStack(alignment: .leading, spacing: 4) {
+      if expanded && ordered.count > 6 {
+        ScrollView {
+          rows(visible)
+        }
+        .frame(maxHeight: 180)
+      } else {
+        rows(visible)
+      }
+      if ordered.count > maxFiles {
+        Button(expanded ? "Show fewer" : "Show all \(ordered.count) files") {
+          expanded.toggle()
+        }
+        .buttonStyle(.plain)
+        .font(.caption2.weight(.medium))
+        .foregroundStyle(AniCePalette.accent(colorScheme))
+      }
+    }
+    .padding(6)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(AniCePalette.background(colorScheme), in: RoundedRectangle(cornerRadius: 6))
+  }
+
+  private func rows(_ items: [TransferFile]) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      ForEach(items) { f in
+        HStack(spacing: 6) {
+          Text(f.name)
+            .font(.caption)
+            .lineLimit(1)
+            .truncationMode(.middle)
+          if TransferBatch.requiresManualConfirmation(fileName: f.name) {
+            Spacer(minLength: 4)
+            Text("Review")
+              .font(.caption2.weight(.medium))
+              .foregroundStyle(AniCePalette.warning(colorScheme))
+          }
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

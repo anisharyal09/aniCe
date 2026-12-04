@@ -6,7 +6,8 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Added
 
-- Add Desk Deck v6 direct screenshot capture (`full`, `selection`, `cancel`) via `/usr/sbin/screencapture` with bounded process ownership and a **Screen Recording** row in **Settings → Permissions**.
+- Add an **Open aniCe at login** toggle under **Settings → General → Startup** backed by `SMAppService.mainApp` (off by default, with approval recovery).
+- Add Desk Deck direct screenshot capture via `/usr/sbin/screencapture`, a **Screen Recording** permission row, and v7 selection status tied to its owning subscription.
 - Send Mac system audio to Android with inline LAN setup, explicit capture
   preparation and Start/Stop controls. **Also play through Mac speakers** is
   off by default.
@@ -23,6 +24,10 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Changed
 
+- Default Mac Sidebar pins to **Messages** and **Control Android**, default Favourites to **Control Android**, **Clipboard**, and **Audio Sharing**, default Menu Bar Quick Actions to **Control Android**, **Messages**, and **Audio Sharing**, and enable background transfer notifications by default.
+- Require explicit confirmation for incoming file batches containing executable, installer, script, or configuration filename extensions even when **Automatically receive files** is enabled (omitting **Accept** from flagged notifications and showing full expandable file lists), and hold idle-sleep assertions only for approved transfers.
+- Add a **Website** row (`https://anisharyal09.github.io/web-anice`) in About, point **Share aniCe** link sharing to it, and align Mac Settings Guide copy to reference **Paste tray**.
+- Streamline **Control Android** initial system Bluetooth pairing setup and adapt trackpad height cleanly between combined and split input modes.
 - Raise the macOS deployment target to 14.2 for system audio capture.
 - Explain login Keychain and System Audio Recording access in Settings → Permissions and the offline Guide, add Share aniCe actions in About, surface active Phone Audio in Overview and the menu-bar companion, and refine Audio Sharing section organization.
 - Add a categorized offline Guide with contextual help, wrapping sticky filters and entry points in Features and Settings. Explain connection, permission and device limits for clipboard sharing, input, notifications and Find Device. The Help menu also provides aniCe Guide (⌘?) and Support aniCe.
@@ -40,6 +45,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Serialize incoming file offer decisions so a second click cannot start another receive or replace the staging file.
 - Include dates on older Messages timestamps (and years on prior-year items), show dates alongside times in Clipboard activity, Clipboard history, and the Quick Paste Tray, and align Clipboard activity origin labels and history metadata.
 - Update `PairingTests` after `Op 5` server-handle consumption and update the `FeaturesView` guide footer label check in `NavigationAppearanceTests`.
 - Isolate the Messages reply composer, auto-load conversations on LAN-only connect and after initial split-view history, queue rapid conversation switches, highlight the selected split-view thread, clear local unread badges once viewed, enrich live alerts quietly when LAN icons arrive, and request low BLE connection latency on central admission.

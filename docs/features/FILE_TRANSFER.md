@@ -1,6 +1,6 @@
 # Local File Transfer
 
-Transfer batches of 1–128 files between trusted Mac and Android devices over their existing authenticated LAN or BLE sessions. Both peers must advertise file-transfer support. Ready LAN is preferred; BLE remains available under the rules below. The receiver approves each batch unless automatic receiving is enabled for that trusted sender.
+Transfer batches of 1–128 files between trusted Mac and Android devices over existing authenticated LAN or BLE sessions. Both peers must advertise file-transfer support. Ready LAN is preferred. A batch needs approval unless it qualifies for the recipient's automatic-receive setting.
 
 ## Sending
 
@@ -28,7 +28,7 @@ With automatic LAN enabled, opening a new file picker or sending a new batch req
 
 Receives default to `~/Downloads/aniCe` on Mac and `Downloads/aniCe` on Android. Each platform can remember a supported local folder and reset to its default. Android uses pending MediaStore entries for the default and a validated document-tree grant for a custom folder; cloud-only providers are unsupported.
 
-Both platforms offer **Automatically receive files** per trusted sender. New pairings enable it on both sides; existing peers keep their saved choice, and a peer with no saved choice remains off. The receiver can change this at any time. Consent and the destination are captured when a complete offer is admitted. With consent off, the receiver shows the file list and save folder for review before approval; with consent on, it validates the offer and destination before accepting. Success identifies the received files and save folder. The user can cancel an active transfer. Trust removal clears that sender’s consent.
+Both platforms offer **Automatically receive files** per trusted sender. New pairings enable it on both sides. Existing peers keep their saved choice; no saved choice means off. The receiver captures automatic consent and the destination when a complete offer arrives. Batches containing a flagged filename extension (such as `.apk`, `.dmg`, `.pkg`, `.exe`, `.sh`, or `.mobileconfig`) always require manual approval. The offer shows the save folder and an expandable file list with flagged files first. The check uses filenames and does not inspect file contents. After approval, the app verifies and saves the files. Removing trust clears the sender's consent.
 
 On Android Home, a pending manual offer appears below the connected device summary and before Quick access. The file list and destination stay visible above the equal-width **Accept** and **Decline** actions.
 
@@ -52,7 +52,7 @@ With mutually capable peers, LAN renews its cryptographic session before the lif
 
 A verified file that cannot be published retains its private partial and publication checkpoint. Restarting aniCe within the checkpoint lifetime reconciles an already-published file or restores the retained bytes for a fresh resume handshake. Cancel, dismissing the failed result or starting another batch discards that retained recovery state; published files are never removed. Hash-mismatched input is not retained for recovery.
 
-Mac background transfer notifications are off by default and optional; their controls are in Settings → File transfer. While aniCe is in the background, they announce incoming offers and confirm a successfully received batch, including automatic receives, after its files are verified and saved. They require macOS notification permission. Offers expose **Accept**, **Review files** and **Decline**; Review opens the transfer panel without granting approval. Acceptance/decline checks the original operation again when the deferred action executes. An obsolete alert never approves or declines a successor batch.
+Mac background transfer notifications are on by default and can be turned off; their controls are in Settings → File transfer. While aniCe is in the background, they announce incoming offers and confirm a successfully received batch, including automatic receives, after its files are verified and saved. They require macOS notification permission. Ordinary offers expose **Accept**, **Review files** and **Decline**; batches flagged by the filename-extension check expose only **Review files** and **Decline**, and the action handler enforces that rule without accepting them from a banner. Review opens the transfer panel without granting approval. Acceptance/decline checks the original operation again when the deferred action executes. An obsolete alert never approves or declines a successor batch.
 
 **Show in Finder** and the received-result tap open the original saved folder held in memory, not a folder supplied by a notification response or the next batch. Result targets are bounded; startup and normal Quit clear only transfer-owned notices. Late native submissions cannot restore a retired offer. Progress remains in the app, where success identifies the files and save folder. Native dismissal, closing a window and leaving the Edge Drop shelf do not cancel or approve an admitted transfer.
 

@@ -26,7 +26,7 @@ struct MacDeskDeckMessage {
   static func decode(_ data: Data) throws -> Self? {
     guard data.count <= 4000 else { throw MacDeskDeckWireError.malformed }
     guard case .array(let row) = try SessionCbor.decode(data), case .text("aniCe desk deck")? = row.first else { return nil }
-    guard row.count == 4, case .integer(let version) = row[1], (1...6).contains(version),
+    guard row.count == 4, case .integer(let version) = row[1], (1...7).contains(version),
       data.count <= (version == 1 ? 512 : 3800), case .integer(let kind) = row[2], case .array(let fields) = row[3] else {
       throw MacDeskDeckWireError.malformed
     }
@@ -40,7 +40,7 @@ struct MacDeskDeckMessage {
   func bool(_ index: Int) -> Bool { if fields.indices.contains(index), case .bool(let value) = fields[index] { return value }; return false }
 
   private func validate() throws {
-    guard (1...6).contains(version) else { throw MacDeskDeckWireError.malformed }
+    guard (1...7).contains(version) else { throw MacDeskDeckWireError.malformed }
     func text(_ i: Int) -> Bool { fields.indices.contains(i) && { if case .text = fields[i] { return true }; return false }() }
     func number(_ i: Int, _ range: ClosedRange<Int64>) -> Bool { fields.indices.contains(i) && { if case .integer(let n) = fields[i] { return range.contains(n) }; return false }() }
     func integer(_ i: Int) -> Int64 { self.number(i) }
@@ -58,6 +58,7 @@ struct MacDeskDeckMessage {
     }()
     let valid: Bool
     let capabilityMask: ClosedRange<Int64> = version >= 6 ? 0...255 : version >= 5 ? 0...63 : version >= 4 ? 0...31 : 0...15
+    let sampleActionMask: ClosedRange<Int64> = version == 7 ? 0...511 : capabilityMask
     switch kind {
     case 1: valid = fields.count == 1 && number(0, capabilityMask)
     case 2, 6, 7: valid = fields.count == 1 && uuid(0) && (kind != 7 || version >= 2)
@@ -99,7 +100,7 @@ struct MacDeskDeckMessage {
         } else { detailValid = true }
         let selectedOutputValid = version < 5 || (text(24) && (string(24).isEmpty || uuid(24)))
         valid = number(3, 0...Int64.max) && number(4, 0...Int64.max) && number(5, 0...Int64.max) && number(6, 0...Int64.max) &&
-          number(1, 1...4294967295) && number(2, -1...100) && sumValid && detailValid && number(7, 0...3) && number(8, capabilityMask) &&
+          number(1, 1...4294967295) && number(2, -1...100) && sumValid && detailValid && number(7, 0...3) && number(8, sampleActionMask) &&
           bool(9) && text(10) && text(11) && number(12, -1...100) && bool(13) && text(14) && text(15) && bool(16) &&
           number(17, 0...5) && number(18, -1...100) && number(19, 0...3) &&
           (integer(17) >= 2 || integer(18) == -1) && selectedOutputValid &&

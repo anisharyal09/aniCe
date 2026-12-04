@@ -5,7 +5,7 @@ import SwiftUI
 
 struct MacKeyboardTrackpadView: View {
   @Bindable var model: MacKeyboardTrackpadModel
-  @AppStorage("keyboardTrackpad.trackpadAreaHeight") private var savedTrackpadAreaHeight = 260.0
+  @AppStorage("keyboardTrackpad.trackpadAreaHeight") private var savedTrackpadAreaHeight = 280.0
   private let presentationID: UUID?
   private let floatingPresentation: Bool
   @Environment(\.colorScheme) private var scheme
@@ -17,7 +17,7 @@ struct MacKeyboardTrackpadView: View {
   @State private var keyboardInputID = UUID()
   @State private var fullScreenPad: FullScreenTrackpadController?
   @State private var resizeStartTrackpadHeight: CGFloat?
-  @State private var currentResizeTrackpadHeight: CGFloat = 260
+  @State private var currentResizeTrackpadHeight: CGFloat = 280
   @State private var resizeHandleHovered = false
   var onOpenDevices: () -> Void = {}
   var onOpenApp: () -> Void = {}
@@ -34,25 +34,131 @@ struct MacKeyboardTrackpadView: View {
   private var activePresentationID: UUID { presentationID ?? generatedPresentationID }
   private let minimumTrackpadAreaHeight: CGFloat = 160
   private let maximumTrackpadAreaHeight: CGFloat = 520
-  private var trackpadAreaHeight: CGFloat {
-    clampedTrackpadAreaHeight(resizeStartTrackpadHeight == nil
-      ? CGFloat(savedTrackpadAreaHeight) : currentResizeTrackpadHeight)
+  private var showsInputControls: Bool {
+    model.targetPeer != nil && !model.needsDeviceLink
   }
+  private var trackpadAreaHeight: CGFloat {
+    if let _ = resizeStartTrackpadHeight {
+      return Self.clampedDisplayedTrackpadHeight(
+        currentResizeTrackpadHeight,
+        combinedInput: model.combinedInput,
+        minimum: minimumTrackpadAreaHeight,
+        maximum: maximumTrackpadAreaHeight
+      )
+    }
+    return Self.displayedTrackpadHeight(
+      savedSplitHeight: CGFloat(savedTrackpadAreaHeight),
+      combinedInput: model.combinedInput,
+      minimum: minimumTrackpadAreaHeight,
+      maximum: maximumTrackpadAreaHeight
+    )
+  }
+
+  static func clampedTrackpadHeight(_ height: CGFloat, minimum: CGFloat = 160, maximum: CGFloat = 520) -> CGFloat {
+    guard height.isFinite else { return 280 }
+    return min(max(height, minimum), maximum)
+  }
+
+  static func displayedMinimumTrackpadHeight(
+    combinedInput: Bool,
+    minimum: CGFloat = 160,
+    maximum: CGFloat = 520,
+    combinedBonus: CGFloat = 50
+  ) -> CGFloat {
+    combinedInput ? min(maximum, minimum + combinedBonus) : minimum
+  }
+
+  static func clampedDisplayedTrackpadHeight(
+    _ height: CGFloat,
+    combinedInput: Bool,
+    minimum: CGFloat = 160,
+    maximum: CGFloat = 520,
+    combinedBonus: CGFloat = 50
+  ) -> CGFloat {
+    let minHeight = displayedMinimumTrackpadHeight(
+      combinedInput: combinedInput,
+      minimum: minimum,
+      maximum: maximum,
+      combinedBonus: combinedBonus
+    )
+    return clampedTrackpadHeight(height, minimum: minHeight, maximum: maximum)
+  }
+
+  static func displayedTrackpadHeight(
+    savedSplitHeight: CGFloat,
+    combinedInput: Bool,
+    minimum: CGFloat = 160,
+    maximum: CGFloat = 520,
+    combinedBonus: CGFloat = 50
+  ) -> CGFloat {
+    let base = clampedTrackpadHeight(savedSplitHeight, minimum: minimum, maximum: maximum)
+    return combinedInput ? min(maximum, base + combinedBonus) : base
+  }
+
+  static func savedSplitHeight(
+    fromDisplayedHeight displayedHeight: CGFloat,
+    combinedInput: Bool,
+    minimum: CGFloat = 160,
+    maximum: CGFloat = 520,
+    combinedBonus: CGFloat = 50
+  ) -> CGFloat {
+    let clamped = clampedDisplayedTrackpadHeight(
+      displayedHeight,
+      combinedInput: combinedInput,
+      minimum: minimum,
+      maximum: maximum,
+      combinedBonus: combinedBonus
+    )
+    return combinedInput ? max(minimum, clamped - combinedBonus) : clamped
+  }
+
+  static func updatedSavedSplitHeight(
+    currentSavedSplitHeight: CGFloat,
+    startDisplayedHeight: CGFloat,
+    endDisplayedHeight: CGFloat,
+    combinedInput: Bool,
+    minimum: CGFloat = 160,
+    maximum: CGFloat = 520,
+    combinedBonus: CGFloat = 50
+  ) -> CGFloat {
+    let clampedEnd = clampedDisplayedTrackpadHeight(
+      endDisplayedHeight,
+      combinedInput: combinedInput,
+      minimum: minimum,
+      maximum: maximum,
+      combinedBonus: combinedBonus
+    )
+    if abs(clampedEnd - startDisplayedHeight) < 0.5 {
+      return clampedTrackpadHeight(currentSavedSplitHeight, minimum: minimum, maximum: maximum)
+    }
+    return savedSplitHeight(
+      fromDisplayedHeight: clampedEnd,
+      combinedInput: combinedInput,
+      minimum: minimum,
+      maximum: maximum,
+      combinedBonus: combinedBonus
+    )
+  }
+
   private var showsConnectionControls: Bool {
-    guard floatingPresentation, model.targetPeer != nil, !model.needsDeviceLink else { return true }
+    guard model.targetPeer != nil, !model.needsDeviceLink else { return true }
     return model.phase != .connectedIdle && model.phase != .controlling
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: floatingPresentation ? 12 : 16) {
       targetHeader
-      Toggle("Use keyboard and trackpad together", isOn: $model.combinedInput)
-        .toggleStyle(AniCePreferenceToggleStyle())
-
-      if !floatingPresentation {
-        Text("Shortcuts: \(GlobalShortcutPreferences.shared.binding(.floatingKey).label) shows or hides Floating Key · \(GlobalShortcutPreferences.shared.binding(.floatingKeyInput).label) toggles typing focus")
-          .font(.caption)
-          .foregroundStyle(AniCePalette.secondaryText(scheme))
+      if showsInputControls {
+        HStack(spacing: 12) {
+          Toggle("Use keyboard and trackpad together", isOn: $model.combinedInput)
+            .toggleStyle(AniCePreferenceToggleStyle())
+          Spacer(minLength: 8)
+          if model.isControlling {
+            Button("Stop controlling", action: model.stopControlling)
+              .buttonStyle(AniCeButtonStyle())
+              .controlSize(.small)
+          }
+        }
       }
 
       if showsConnectionControls {
@@ -157,6 +263,9 @@ struct MacKeyboardTrackpadView: View {
           }
           if model.targetPeer != nil {
             if model.trustedPeers.count > 1 { Divider() }
+            if [.connectedIdle, .controlling, .suspended].contains(model.phase) {
+              Button("Disconnect", action: model.disconnect)
+            }
             Button("Change Bluetooth device…", action: model.relinkBluetoothDevice)
           }
           Divider()
@@ -263,19 +372,16 @@ struct MacKeyboardTrackpadView: View {
         ProgressView("Checking Bluetooth pairings…")
           .controlSize(.small)
       } else if !model.matchingPairedDevices.isEmpty {
-        Text("Choose the system Bluetooth device you paired with \(model.targetPeer?.displayName ?? "this phone"), then confirm Link device.")
+        Text("Select your phone below to finish linking.")
           .font(.callout)
           .foregroundStyle(AniCePalette.secondaryText(scheme))
           .fixedSize(horizontal: false, vertical: true)
       } else {
-        Text("Pair this phone with your Mac in Bluetooth Settings on both devices. Then choose Refresh to see its system pairing below.")
+        Text("1. Pair \(model.targetPeer?.displayName ?? "this phone") with this Mac in Bluetooth Settings.\n2. Return here — aniCe refreshes automatically.")
           .font(.callout)
           .foregroundStyle(AniCePalette.secondaryText(scheme))
           .fixedSize(horizontal: false, vertical: true)
       }
-      Text("aniCe trust and system Bluetooth pairing are separate. This list shows system-paired Bluetooth devices.")
-        .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
-        .fixedSize(horizontal: false, vertical: true)
 
       if model.pairedDevicesChecked {
         ForEach(model.matchingPairedDevices) { candidate in
@@ -293,13 +399,13 @@ struct MacKeyboardTrackpadView: View {
 
       HStack(spacing: 8) {
         Button("Open Bluetooth Settings") { openBluetoothSettings() }
-          .buttonStyle(AniCeButtonStyle())
+          .buttonStyle(AniCeButtonStyle(prominent: model.matchingPairedDevices.isEmpty))
         Button("Refresh") { model.refreshPairedDevices() }
           .buttonStyle(AniCeButtonStyle())
           .disabled(!model.pairedDevicesChecked)
       }
       .controlSize(.small)
-      Text("After linking, aniCe connects when this feature opens. Input starts only when you click the keyboard or pad.")
+      Text("aniCe trust and system Bluetooth pairing are separate. Input starts only after you click the pad.")
         .font(.caption)
         .foregroundStyle(AniCePalette.secondaryText(scheme))
         .fixedSize(horizontal: false, vertical: true)
@@ -356,16 +462,12 @@ struct MacKeyboardTrackpadView: View {
 
   private var inputSurfaces: some View {
     VStack(alignment: .leading, spacing: 8) {
-      if model.combinedInput {
-        Text("Click the trackpad to control. Type while using the trackpad.")
-          .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
-          .fixedSize(horizontal: false, vertical: true)
-      } else { controls }
+      if !model.combinedInput { controls }
       TrackpadPad(model: model, presentationID: activePresentationID)
         .frame(maxWidth: .infinity)
         .frame(height: trackpadAreaHeight)
       trackpadResizeHandle
-      Text("Drag the handle to resize the pad. Two fingers: up/down to scroll; left/right to drag, pan or select.")
+      Text("Drag handle to resize · Two fingers: scroll, drag or select")
         .font(.caption)
         .foregroundStyle(AniCePalette.secondaryText(scheme))
         .fixedSize(horizontal: false, vertical: true)
@@ -375,9 +477,12 @@ struct MacKeyboardTrackpadView: View {
         VStack(alignment: .leading, spacing: 8) { pointerSettings }
       }
       .controlSize(.small)
-      Text("Stop input: ⌘⇧Esc")
+      let floatingKey = GlobalShortcutPreferences.shared.binding(.floatingKey).label
+      let floatingKeyInput = GlobalShortcutPreferences.shared.binding(.floatingKeyInput).label
+      Text("Stop input: ⌘⇧Esc · Floating Key: \(floatingKey) · Focus typing: \(floatingKeyInput)")
         .font(.caption)
         .foregroundStyle(AniCePalette.secondaryText(scheme))
+        .fixedSize(horizontal: false, vertical: true)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -397,10 +502,23 @@ struct MacKeyboardTrackpadView: View {
           .onChanged { value in
             let startHeight = resizeStartTrackpadHeight ?? trackpadAreaHeight
             if resizeStartTrackpadHeight == nil { resizeStartTrackpadHeight = startHeight }
-            currentResizeTrackpadHeight = clampedTrackpadAreaHeight(startHeight + value.translation.height)
+            currentResizeTrackpadHeight = Self.clampedDisplayedTrackpadHeight(
+              startHeight + value.translation.height,
+              combinedInput: model.combinedInput,
+              minimum: minimumTrackpadAreaHeight,
+              maximum: maximumTrackpadAreaHeight
+            )
           }
           .onEnded { _ in
-            savedTrackpadAreaHeight = Double(currentResizeTrackpadHeight)
+            let startHeight = resizeStartTrackpadHeight ?? trackpadAreaHeight
+            savedTrackpadAreaHeight = Double(Self.updatedSavedSplitHeight(
+              currentSavedSplitHeight: CGFloat(savedTrackpadAreaHeight),
+              startDisplayedHeight: startHeight,
+              endDisplayedHeight: currentResizeTrackpadHeight,
+              combinedInput: model.combinedInput,
+              minimum: minimumTrackpadAreaHeight,
+              maximum: maximumTrackpadAreaHeight
+            ))
             resizeStartTrackpadHeight = nil
           }
       )
@@ -418,13 +536,15 @@ struct MacKeyboardTrackpadView: View {
       }
   }
 
-  private func clampedTrackpadAreaHeight(_ height: CGFloat) -> CGFloat {
-    guard height.isFinite else { return 260 }
-    return min(max(height, minimumTrackpadAreaHeight), maximumTrackpadAreaHeight)
-  }
-
   private func setTrackpadAreaHeight(_ height: CGFloat) {
-    savedTrackpadAreaHeight = Double(clampedTrackpadAreaHeight(height))
+    savedTrackpadAreaHeight = Double(Self.updatedSavedSplitHeight(
+      currentSavedSplitHeight: CGFloat(savedTrackpadAreaHeight),
+      startDisplayedHeight: trackpadAreaHeight,
+      endDisplayedHeight: height,
+      combinedInput: model.combinedInput,
+      minimum: minimumTrackpadAreaHeight,
+      maximum: maximumTrackpadAreaHeight
+    ))
   }
 
   @ViewBuilder private var pointerSettings: some View {
@@ -464,35 +584,31 @@ struct MacKeyboardTrackpadView: View {
   }
 
   private var controls: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("Keyboard").font(.system(size: 14, weight: .medium))
-      ZStack {
-        KeyboardCaptureSurface(model: model, presentationID: activePresentationID,
-          inputID: keyboardInputID, focused: $keyboardFocused)
-        VStack(spacing: 4) {
-          Image(systemName: isKeyboardActive ? "keyboard.fill" : "keyboard")
-            .font(.system(size: 20))
-            .foregroundStyle(isKeyboardActive ? AniCePalette.accent(scheme) : AniCePalette.secondaryText(scheme))
-          Text(isKeyboardActive ? "Typing to phone" : "Click here to type")
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(isKeyboardActive ? AniCePalette.primaryText(scheme) : AniCePalette.secondaryText(scheme))
-        }
-        .allowsHitTesting(false)
+    ZStack {
+      KeyboardCaptureSurface(model: model, presentationID: activePresentationID,
+        inputID: keyboardInputID, focused: $keyboardFocused)
+      HStack(spacing: 8) {
+        Image(systemName: isKeyboardActive ? "keyboard.fill" : "keyboard")
+          .font(.system(size: 14))
+          .foregroundStyle(isKeyboardActive ? AniCePalette.accent(scheme) : AniCePalette.secondaryText(scheme))
+        Text(isKeyboardActive ? "Typing to phone" : "Click here to type")
+          .font(.system(size: 13, weight: .medium))
+          .foregroundStyle(isKeyboardActive ? AniCePalette.primaryText(scheme) : AniCePalette.secondaryText(scheme))
       }
-      .frame(height: 72)
-      .background(AniCePalette.background(scheme), in: RoundedRectangle(cornerRadius: 7))
-      .overlay {
-        RoundedRectangle(cornerRadius: 7)
-          .stroke(isKeyboardActive ? AniCePalette.accent(scheme) : AniCePalette.separator(scheme),
-            lineWidth: isKeyboardActive ? 1.5 : 0.75)
-          .allowsHitTesting(false)
-      }
-      .aniCeControlFeedback(cornerRadius: 7)
-      .accessibilityLabel("Keyboard input area")
-      .accessibilityHint("Click to start typing on your Mac to the phone.")
-
+      .allowsHitTesting(false)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity)
+    .frame(height: 42)
+    .background(AniCePalette.background(scheme), in: RoundedRectangle(cornerRadius: 7))
+    .overlay {
+      RoundedRectangle(cornerRadius: 7)
+        .stroke(isKeyboardActive ? AniCePalette.accent(scheme) : AniCePalette.separator(scheme),
+          lineWidth: isKeyboardActive ? 1.5 : 0.75)
+        .allowsHitTesting(false)
+    }
+    .aniCeControlFeedback(cornerRadius: 7)
+    .accessibilityLabel("Keyboard input area")
+    .accessibilityHint("Click to start typing on your Mac to the phone.")
   }
 
   private var keyboardActionRow: some View {

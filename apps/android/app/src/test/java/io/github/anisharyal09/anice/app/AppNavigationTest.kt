@@ -347,25 +347,4 @@ class AppNavigationTest {
         assertEquals(AppFeature.Playback, newerPanel.featurePanel)
     }
 
-    @Test fun controlMacRedirectFromDeskDeckReturnsToDeskDeckAndPreservesOriginalOrigin() {
-        val navigation = AppNavigation(AppDestination.Favourites, DeviceRoute.Overview, "mac-a")
-        navigation.openFeature(AppFeature.DeskDeck)
-        assertEquals(AppDestination.Features, navigation.destination)
-        assertEquals(AppFeature.DeskDeck, navigation.featurePanel)
-
-        navigation.openControlMacFromFeature(fullTrackpad = true)
-        assertEquals(AppDestination.Features, navigation.destination)
-        assertEquals(AppFeature.PhoneInput, navigation.featurePanel)
-        assertTrue(navigation.phoneInputLaunchFullTrackpad)
-
-        navigation.back()
-        assertEquals(AppDestination.Features, navigation.destination)
-        assertEquals(AppFeature.DeskDeck, navigation.featurePanel)
-        assertFalse(navigation.phoneInputLaunchFullTrackpad)
-
-        navigation.back()
-        assertEquals(AppDestination.Favourites, navigation.destination)
-        assertNull(navigation.featurePanel)
-    }
-
 }

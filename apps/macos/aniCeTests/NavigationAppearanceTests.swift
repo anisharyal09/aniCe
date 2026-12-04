@@ -7,6 +7,7 @@ import XCTest
 import SwiftUI
 import Observation
 import Carbon
+import ServiceManagement
 import UserNotifications
 
 @testable import aniCe
@@ -27,12 +28,15 @@ extension SessionTests {
   func testSidebarPinsUseIndependentOrderedLocalList() {
     let favourites = AppFeature.defaultFavourites
     let menu = AppFeature.defaultPinnedToCompanion
+    let sidebarDefault = AppFeature.defaultPinnedToSidebar
     let sidebar = AppFeature.files.toggled(in: "")
     XCTAssertEqual(AppFeature.favourites(in: sidebar), [.files])
     XCTAssertEqual(AppFeature.favourites(in: sidebar + ",files,unknown"), [.files])
     XCTAssertEqual(AppFeature.files.toggled(in: sidebar), "")
-    XCTAssertEqual(favourites, AppFeature.defaultFavourites)
-    XCTAssertEqual(menu, AppFeature.defaultPinnedToCompanion)
+    XCTAssertEqual(AppFeature.favourites(in: favourites), [.keyboardTrackpad, .clipboard, .audioSharing])
+    XCTAssertEqual(AppFeature.pinnedToCompanion(in: menu), [.keyboardTrackpad, .messages, .audioSharing])
+    XCTAssertEqual(AppFeature.favourites(in: sidebarDefault), [.messages, .keyboardTrackpad])
+    XCTAssertEqual(MacSettingsCategory.category(for: "startup"), .general)
     XCTAssertEqual(AniCeSupport.url.scheme, "https")
     XCTAssertEqual(AniCeSupport.url.host, "anisharyal09.com.np")
   }
@@ -1669,5 +1673,79 @@ final class BetaUpdatePreferenceTests: XCTestCase {
         context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
       window.sendEvent(event)
     }
+  }
+
+  @MainActor func testLaunchAtLoginModelTracksRegistrationApprovalAndErrors() {
+    final class FakeLoginService: LaunchAtLoginServing {
+      var status: SMAppService.Status = .notRegistered
+      var isInApplications = false
+      var registerError: Error?
+      var unregisterError: Error?
+      var statusOnRegisterError: SMAppService.Status?
+      var openedSettings = false
+      func register() throws {
+        if let registerError {
+          if let statusOnRegisterError { status = statusOnRegisterError }
+          throw registerError
+        }
+        status = .enabled
+      }
+      func unregister() throws {
+        if let unregisterError { throw unregisterError }
+        status = .notRegistered
+      }
+      func openLoginItemsSettings() { openedSettings = true }
+    }
+
+    let service = FakeLoginService()
+    let model = LaunchAtLoginModel(service: service)
+    XCTAssertFalse(model.isEnabled)
+    XCTAssertEqual(model.status, .notRegistered)
+    XCTAssertNil(model.errorMessage)
+
+    model.setEnabled(true)
+    XCTAssertTrue(model.isEnabled)
+    XCTAssertEqual(model.status, .enabled)
+    XCTAssertNil(model.errorMessage)
+
+    model.setEnabled(false)
+    XCTAssertFalse(model.isEnabled)
+    XCTAssertEqual(model.status, .notRegistered)
+
+    service.status = .requiresApproval
+    model.refresh()
+    XCTAssertFalse(model.isEnabled)
+    XCTAssertTrue(model.isRegistered)
+    XCTAssertEqual(model.status, .requiresApproval)
+    model.openLoginItemsSettings()
+    XCTAssertTrue(service.openedSettings)
+
+    service.unregisterError = NSError(domain: "LaunchAtLoginTest", code: 2, userInfo: [NSLocalizedDescriptionKey: "Custom unregister error"])
+    model.setEnabled(false)
+    XCTAssertTrue(model.isRegistered)
+    XCTAssertEqual(model.errorMessage, "Custom unregister error")
+
+    service.unregisterError = nil
+    model.setEnabled(false)
+    XCTAssertFalse(model.isRegistered)
+    XCTAssertFalse(model.isEnabled)
+    XCTAssertEqual(model.status, .notRegistered)
+    XCTAssertNil(model.errorMessage)
+
+    service.status = .notRegistered
+    service.isInApplications = false
+    service.registerError = NSError(domain: "LaunchAtLoginTest", code: 1, userInfo: [NSLocalizedDescriptionKey: "Custom register error"])
+    model.setEnabled(true)
+    XCTAssertFalse(model.isEnabled)
+    XCTAssertEqual(model.errorMessage, "Move aniCe to Applications to open automatically at login.")
+
+    service.isInApplications = true
+    model.setEnabled(true)
+    XCTAssertEqual(model.errorMessage, "Custom register error")
+
+    service.statusOnRegisterError = .requiresApproval
+    model.setEnabled(true)
+    XCTAssertEqual(model.status, .requiresApproval)
+    XCTAssertNil(model.errorMessage)
   }
 }

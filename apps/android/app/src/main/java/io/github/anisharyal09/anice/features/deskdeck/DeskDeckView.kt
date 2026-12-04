@@ -50,6 +50,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.anisharyal09.anice.R
 import io.github.anisharyal09.anice.features.finddevice.FindDeviceController
+import io.github.anisharyal09.anice.features.phoneinput.PhoneInputController
+import io.github.anisharyal09.anice.features.phoneinput.PhoneInputScreenshotTrackpadDialog
 import io.github.anisharyal09.anice.features.finddevice.findDeviceFeedbackText
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
@@ -70,7 +72,8 @@ fun DeskDeckView(
     onPairMac: () -> Unit,
     modifier: Modifier = Modifier,
     canControlMac: Boolean = false,
-    onOpenControlMac: (() -> Unit)? = null,
+    phoneInput: PhoneInputController? = null,
+    controlMacPeer: DeviceIdentity? = null,
 ) {
     val context = LocalContext.current.applicationContext
     val preferences = remember(context) { context.getSharedPreferences("desk_deck", Context.MODE_PRIVATE) }
@@ -81,6 +84,11 @@ fun DeskDeckView(
     val view = LocalView.current
     var keepAwake by remember { mutableStateOf(preferences.getBoolean("keep_awake_charging", false)) }
     val phonePower = power.reading
+    var showScreenshotTrackpad by remember(owner, target) { mutableStateOf(false) }
+
+    LaunchedEffect(owner.interactiveScreenshotActive) {
+        if (!owner.interactiveScreenshotActive) showScreenshotTrackpad = false
+    }
 
     LaunchedEffect(peers.map { it.peer.deviceId to it.peer.fingerprint }, trustedPeersLoaded) {
         if (!trustedPeersLoaded) return@LaunchedEffect
@@ -167,11 +175,28 @@ fun DeskDeckView(
                 keepAwake = keepAwake,
                 onKeepAwakeChange = { keepAwake = it },
                 onConnect = { target?.let(onConnect) },
-                canControlMac = canControlMac,
-                onOpenControlMac = onOpenControlMac,
+                canControlMac = canControlMac && phoneInput != null,
+                onOpenControlMac = if (phoneInput != null) { { showScreenshotTrackpad = true } } else null,
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+    if (showScreenshotTrackpad && owner.interactiveScreenshotActive && phoneInput != null) {
+        PhoneInputScreenshotTrackpadDialog(
+            owner = phoneInput,
+            connectedPeer = controlMacPeer.takeIf { owner.readingsAreFresh && !owner.screenshotCancellationPending },
+            onDone = {
+                phoneInput.stop()
+                if (owner.interactiveScreenshotActive) owner.cancelScreenshot()
+                showScreenshotTrackpad = false
+            },
+            onCancelScreenshot = {
+                phoneInput.stop()
+                owner.cancelScreenshot()
+            },
+            screenshotStatus = owner.actionFeedback(11L),
+            canCancelScreenshot = !owner.screenshotCancellationPending,
+        )
     }
 }
 
@@ -230,7 +255,8 @@ private fun DeskDeckGrid(
     val screenshot: @Composable () -> Unit = {
         val supportsDirect = sample != null && sample.protocolVersion >= 6L && (sample.actions and 64L != 0L)
         val supportsToolbar = sample != null && (sample.actions and 8L != 0L)
-        val enabled = fresh && (supportsDirect || supportsToolbar) && !owner.isBusy(5) && !owner.isBusy(11)
+        val manageSelection = connected && owner.interactiveScreenshotActive
+        val enabled = manageSelection || (fresh && (supportsDirect || supportsToolbar) && !owner.isBusy(5) && !owner.isBusy(11))
         val detail = owner.actionFeedback(11).ifBlank {
             owner.actionFeedback(5).ifBlank {
                 when {
@@ -242,7 +268,7 @@ private fun DeskDeckGrid(
         }
         MacroCard("Screenshot", detail, enabled) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (supportsDirect) showScreenshotSheet = true else owner.command(5)
+            if (supportsDirect || manageSelection) showScreenshotSheet = true else owner.command(5)
         }
     }
     val focusToggle: @Composable () -> Unit = {
@@ -401,6 +427,7 @@ private fun DeskDeckGrid(
         DeskDeckScreenshotSheet(
             owner = owner,
             sample = sample,
+            connected = connected,
             fresh = fresh,
             canControlMac = canControlMac,
             onOpenControlMac = onOpenControlMac,
@@ -414,6 +441,7 @@ private fun DeskDeckGrid(
 private fun DeskDeckScreenshotSheet(
     owner: DeskDeckController,
     sample: DeskDeckSnapshot?,
+    connected: Boolean,
     fresh: Boolean,
     canControlMac: Boolean,
     onOpenControlMac: (() -> Unit)?,
@@ -432,12 +460,14 @@ private fun DeskDeckScreenshotSheet(
         mutableStateOf(preferences.getBoolean("screenshot_open_trackpad", false))
     }
     var showScreenRecordingHelp by rememberSaveable { mutableStateOf(false) }
-    var pendingTrackpadRedirect by rememberSaveable { mutableStateOf(false) }
+    var pendingTrackpadRedirect by remember(owner.peer) { mutableStateOf(false) }
 
     val actions = sample?.actions ?: 0L
     val supportsDirect = sample != null && sample.protocolVersion >= 6L && (actions and 64L != 0L)
     val fullScreenAllowed = supportsDirect && (actions and 128L != 0L)
     val supportsToolbar = actions and 8L != 0L
+    val reportsSelection = sample?.protocolVersion == DESK_DECK_CAPTURE_STATE_VERSION
+    val canOpenTrackpad = reportsSelection && fresh && canControlMac && onOpenControlMac != null
     val busy = owner.isBusy(11L) || owner.isBusy(5L)
 
     LaunchedEffect(destination) {
@@ -449,10 +479,10 @@ private fun DeskDeckScreenshotSheet(
     LaunchedEffect(openTrackpadOnSelection) {
         preferences.edit().putBoolean("screenshot_open_trackpad", openTrackpadOnSelection).apply()
     }
-    LaunchedEffect(owner.interactiveScreenshotActive, owner.isBusy(11L), pendingTrackpadRedirect, canControlMac) {
-        if (!pendingTrackpadRedirect || owner.isBusy(11L)) return@LaunchedEffect
+    LaunchedEffect(owner.interactiveScreenshotActive, pendingTrackpadRedirect, canOpenTrackpad, openTrackpadOnSelection) {
+        if (!pendingTrackpadRedirect || !owner.interactiveScreenshotActive) return@LaunchedEffect
         pendingTrackpadRedirect = false
-        if (owner.interactiveScreenshotActive && canControlMac && onOpenControlMac != null) {
+        if (canOpenTrackpad && openTrackpadOnSelection && onOpenControlMac != null) {
             onDismiss()
             onOpenControlMac()
         }
@@ -484,7 +514,7 @@ private fun DeskDeckScreenshotSheet(
                         MacroCard(
                             title = "Full screen",
                             detail = if (fullScreenAllowed) "Capture entire Mac screen" else "Screen Recording needed",
-                            enabled = fresh && supportsDirect && !busy,
+                            enabled = fresh && supportsDirect && !owner.interactiveScreenshotActive && !busy,
                         ) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (fullScreenAllowed) {
@@ -500,15 +530,15 @@ private fun DeskDeckScreenshotSheet(
                     Box(cardModifier) {
                         MacroCard(
                             title = "Selected area",
-                            detail = if (canControlMac && openTrackpadOnSelection && onOpenControlMac != null) {
+                            detail = if (canOpenTrackpad && openTrackpadOnSelection) {
                                 "Drag area from phone trackpad"
                             } else {
                                 "Start crosshair on Mac"
                             },
-                            enabled = fresh && supportsDirect && !busy,
+                            enabled = fresh && supportsDirect && !owner.interactiveScreenshotActive && !busy,
                         ) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            pendingTrackpadRedirect = canControlMac && openTrackpadOnSelection && onOpenControlMac != null
+                            pendingTrackpadRedirect = canOpenTrackpad && openTrackpadOnSelection
                             if (!owner.captureScreenshot("selection", destination, 0L)) {
                                 pendingTrackpadRedirect = false
                             }
@@ -572,10 +602,10 @@ private fun DeskDeckScreenshotSheet(
                     enabled = true,
                     onCheckedChange = { openTrackpadOnSelection = it },
                     label = "Open Mac trackpad for selection",
-                    description = if (canControlMac) {
-                        "Opens Control Mac full-screen trackpad right after selection starts."
-                    } else {
-                        "Connect Bluetooth and allow Mac Events access to control from your phone."
+                    description = when {
+                        !reportsSelection -> "Update aniCe on your Mac to use the phone trackpad for screenshots."
+                        canControlMac -> "Opens the full-screen trackpad after selection starts."
+                        else -> "Connect Bluetooth and allow Mac Events access to control from your phone."
                     },
                     compact = true,
                 )
@@ -595,13 +625,14 @@ private fun DeskDeckScreenshotSheet(
                     if (owner.interactiveScreenshotActive) {
                         OutlinedButton(
                             onClick = { owner.cancelScreenshot() },
-                            enabled = fresh && !busy,
+                            enabled = connected && !owner.screenshotCancellationPending,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Cancel capture") }
-                        if (canControlMac && onOpenControlMac != null) {
+                        if (canOpenTrackpad && onOpenControlMac != null) {
                             FilledTonalButton(
                                 onClick = { onDismiss(); onOpenControlMac() },
+                                enabled = !busy,
                                 shape = MaterialTheme.shapes.small,
                                 modifier = Modifier.heightIn(min = 48.dp),
                             ) { Text("Open trackpad") }

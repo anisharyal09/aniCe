@@ -45,7 +45,7 @@ The main window and menu-bar companion share **Connect automatically** and allow
 
 Manual **Allow connections** lasts 120 seconds. Automatic availability reopens empty 120-second windows while enabled and owned. Five failed candidates in a window trigger a 120-second cooldown. Established interruptions use the same bounded 2/5/15/30/60/90-second reopen policy, reset after fifteen seconds of stable readiness.
 
-Closing the window retains the companion. Sleep retires connections; wake reevaluates enabled choices. Quit stops all work. Automatic login launch is not provided.
+Closing the window retains the companion. Sleep retires connections; wake reevaluates enabled choices. Quit stops all work. Opt-in launch at login is available under Settings → General → Startup (off by default).
 
 Pairing and active discovery temporarily suspend Bluetooth admission. Cleanup resumes eligible work only after the exclusive operation has ended. Radio-off retains native state observation; reset/unsupported/permission states stop application access.
 

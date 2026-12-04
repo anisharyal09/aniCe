@@ -108,8 +108,6 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
     var focusedPeer by mutableStateOf(focusedPeer)
     var featurePanel by mutableStateOf<AppFeature?>(null)
     var featureOrigin by mutableStateOf(AppDestination.Features)
-    var returnFeaturePanel by mutableStateOf<AppFeature?>(null)
-    var phoneInputLaunchFullTrackpad by mutableStateOf(false)
     var mediaDetails by mutableStateOf(false)
     var settingsRoute by mutableStateOf(settingsRoute)
     var favouriteFeatures by mutableStateOf(AppFeature.DEFAULT_FAVOURITES)
@@ -128,8 +126,6 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
         destination = AppDestination.Settings
     }
     fun openFeature(feature: AppFeature) {
-        returnFeaturePanel = null
-        phoneInputLaunchFullTrackpad = false
         if (destination != AppDestination.Features || featurePanel == null) {
             featureOrigin = when (destination) {
                 AppDestination.Home, AppDestination.Favourites -> destination
@@ -139,25 +135,9 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
         featurePanel = feature
         destination = AppDestination.Features
     }
-    fun openControlMacFromFeature(fullTrackpad: Boolean = true) {
-        if (destination == AppDestination.Features && featurePanel != null && featurePanel != AppFeature.PhoneInput) {
-            returnFeaturePanel = featurePanel
-        }
-        phoneInputLaunchFullTrackpad = fullTrackpad
-        featurePanel = AppFeature.PhoneInput
-        destination = AppDestination.Features
-    }
     fun closeFeature() {
-        val returnPanel = returnFeaturePanel
-        returnFeaturePanel = null
-        phoneInputLaunchFullTrackpad = false
-        if (returnPanel != null) {
-            featurePanel = returnPanel
-            destination = AppDestination.Features
-        } else {
-            featurePanel = null
-            destination = featureOrigin
-        }
+        featurePanel = null
+        destination = featureOrigin
     }
 
     fun openGuide(topic: GuideTopic? = null) {
@@ -175,8 +155,6 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
         destination = page
         if (page == AppDestination.Features || page == AppDestination.Favourites) {
             featurePanel = null
-            returnFeaturePanel = null
-            phoneInputLaunchFullTrackpad = false
         }
         if (page == AppDestination.Home) route = DeviceRoute.Overview
         if (page == AppDestination.Devices && unpaired) route = DeviceRoute.Pairing

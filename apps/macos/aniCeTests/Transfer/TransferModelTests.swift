@@ -249,6 +249,92 @@ final class TransferModelTests: XCTestCase {
     XCTAssertEqual(owner.destinationFolder?.standardizedFileURL, tempDir.standardizedFileURL)
   }
 
+  func testExecutableAndInstallerFilesBypassAutoReceiveAndEmitOfferEvent() async throws {
+    let suite = "aniCe.transfer-auto-receive-guard.\(UUID().uuidString)"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let peer = try androidPeer()
+    let consent = TransferAutoReceivePreferences(storage: defaults)
+    consent.setEnabled(true, for: peer)
+    let destinations = TransferReceiveDestinationPreferences(storage: defaults)
+    try destinations.save(folder: tempDir)
+    let owner = MacTransferModel(autoReceivePreferences: consent, receiveDestinationPreferences: destinations)
+    let channel = MockSecuredChannel(peer: peer)
+    var events: [TransferEvent] = []
+    owner.onEvent = { events.append($0) }
+    owner.available(channel)
+    defer { owner.dismiss() }
+    _ = await owner.handle(try TransferMessage.capability().encode(), on: channel.descriptor)
+
+    XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: "photo.jpg"))
+    XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: "archive.zip"))
+    XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: ".env"))
+    XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: "README"))
+    for name in ["app.dmg", "pkg.pkg", "tool.app", "setup.exe", "UPPER.APK", "script.sh. "] {
+      XCTAssertTrue(TransferBatch.requiresManualConfirmation(fileName: name), "Expected guard for \(name)")
+    }
+
+    let batchId = UUID().uuidString.lowercased()
+    let offerMsg = TransferMessage.offer(
+      batch: batchId, sliceIndex: 0, totalSlices: 1, totalFiles: 2, totalBytes: 2,
+      files: [
+        SessionCBOR.array([.text(UUID().uuidString.lowercased()), .text("archive.zip"), .integer(1), .bytes(Data(repeating: 1, count: 32))]),
+        SessionCBOR.array([.text(UUID().uuidString.lowercased()), .text("installer.dmg"), .integer(1), .bytes(Data(repeating: 2, count: 32))]),
+      ]
+    )
+    _ = await owner.handle(try offerMsg.encode(), on: channel.descriptor)
+
+    guard case .incomingOffer(let batch) = owner.state else {
+      return XCTFail("Expected IncomingOffer when batch includes an executable/installer")
+    }
+    XCTAssertTrue(batch.requiresManualConfirmation)
+    XCTAssertFalse(owner.hasSleepAssertion)
+    XCTAssertFalse(channel.sentData.compactMap { try? TransferMessage.decode($0) }.contains { $0.kind == 3 })
+    XCTAssertTrue(events.contains { if case .incomingOffer(let b) = $0 { b.idString == batchId } else { false } })
+
+    // Pausing an offer during preparation releases any sleep assertion.
+    owner.acquireSleepAssertion()
+    XCTAssertTrue(owner.hasSleepAssertion)
+    owner.pauseOffer(.incomingOffer(batch: batch), descriptor: channel.descriptor)
+    XCTAssertFalse(owner.hasSleepAssertion)
+    owner.cancelTransfer()
+  }
+
+  func testAnIncomingOfferCannotBeAcceptedOrDeclinedTwiceWhilePreparing() async throws {
+    let entered = expectation(description: "Receive capacity check entered")
+    let (permission, release) = AsyncStream<Void>.makeStream()
+    let capacityChecks = OSAllocatedUnfairLock(initialState: 0)
+    let owner = MacTransferModel(checkReceiveCapacity: { _, _ in
+      let count = capacityChecks.withLock { $0 += 1; return $0 }
+      guard count == 1 else { return }
+      entered.fulfill()
+      var iterator = permission.makeAsyncIterator()
+      _ = await iterator.next()
+    })
+    defer { release.finish(); owner.dismiss() }
+    let channel = MockSecuredChannel()
+    owner.available(channel)
+    try await offer(owner, channel, size: 1)
+    let batch = try XCTUnwrap(owner.pendingOffer)
+    let first = Task { await owner.acceptIncomingOffer(destination: tempDir) }
+    await fulfillment(of: [entered], timeout: 2)
+    XCTAssertTrue(owner.receiveOfferBusy)
+
+    await owner.acceptIncomingOffer(destination: tempDir)
+    await owner.rejectIncomingOffer()
+    XCTAssertEqual(owner.pendingOffer?.id, batch.id)
+    XCTAssertEqual(capacityChecks.withLock { $0 }, 1)
+    release.finish()
+    await first.value
+
+    let sent = try channel.sentData.compactMap { try TransferMessage.decode($0) }
+    XCTAssertEqual(sent.filter { $0.kind == 3 }.count, 1)
+    XCTAssertFalse(sent.contains { $0.kind == 4 })
+    let partials = try FileManager.default.contentsOfDirectory(atPath: tempDir.path).filter { $0.hasSuffix(".part") }
+    XCTAssertEqual(partials.count, 1)
+    XCTAssertFalse(owner.receiveOfferBusy)
+  }
+
   func testOlderCheckpointWithoutDestinationBackendStillDecodes() async throws {
     let (saved, _, _, _) = try await checkpointFixture()
     let encoded = try JSONEncoder().encode(saved)

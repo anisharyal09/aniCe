@@ -60,7 +60,7 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 
 - **[File transfer](docs/features/FILE_TRANSFER.md):**
    - **Send:** Drag files to Edge Drop or the app window, or use Android **Share → Send to Mac**.
-  - **Receiving:** Choose a local save folder and enable automatic receiving per trusted sender. Incoming files are verified and saved without overwriting existing files.
+  - **Receiving:** Choose a local save folder and enable automatic receiving per trusted sender. Batches containing executable, installer, script, or configuration filename extensions still require explicit review before saving. Incoming files are verified and saved without overwriting existing files.
    - **Recovery:** Interrupted transfers retain verified progress for 15 minutes. LAN can resume automatically; Bluetooth continuation after LAN loss requires an explicit action.
 - **[Clipboard sync](docs/features/CLIPBOARD.md):** Share text and links manually or enable automatic sharing separately on each device. Keep optional local history and open shared HTTP(S) links directly in the Mac browser. Android clipboard observation requires input focus; images and rich text are unsupported.
 

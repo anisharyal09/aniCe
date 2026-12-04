@@ -307,6 +307,49 @@ class TransferControllerTests {
         owner.dismiss()
     }
 
+    @Test fun executableAndInstallerFilesBypassAutoReceiveAndRequireManualConfirmation() = runBlocking {
+        val owner = TransferController(dispatcher = Dispatchers.Unconfined)
+        val channel = MockAndroidSecuredChannel()
+        owner.autoReceivePreferences.set(channel.descriptor.peer, true)
+        var leaseAcquired = false
+        owner.onLeaseChanged = { if (it) leaseAcquired = true }
+        owner.available(channel)
+        owner.handle(channel.descriptor, TransferMessage.capability().encode())
+
+        assertFalse(requiresManualTransferConfirmation("photo.jpg"))
+        assertFalse(requiresManualTransferConfirmation("archive.zip"))
+        assertFalse(requiresManualTransferConfirmation(".env"))
+        assertFalse(requiresManualTransferConfirmation("README"))
+        for (name in listOf("app.apk", "UPPER.APK", "setup.apk. ", "installer.dmg", "tool.exe", "run.sh", "pkg.pkg")) {
+            assertTrue("Expected manual confirmation for $name", requiresManualTransferConfirmation(name))
+        }
+
+        val batchId = UUID.randomUUID().toString()
+        val digest = MessageDigest.getInstance("SHA-256").digest()
+        val offer = TransferMessage.offer(
+            batch = batchId,
+            sliceIndex = 0,
+            totalSlices = 1,
+            totalFiles = 2,
+            totalBytes = 10L,
+            files = listOf(
+                Cbor.Array(listOf(Cbor.Text(UUID.randomUUID().toString()), Cbor.Text("photo.jpg"), Cbor.Integer(5L), Cbor.Bytes(digest))),
+                Cbor.Array(listOf(Cbor.Text(UUID.randomUUID().toString()), Cbor.Text("installer.apk"), Cbor.Integer(5L), Cbor.Bytes(digest))),
+            ),
+        ).encode()
+        owner.handle(channel.descriptor, offer)
+
+        val state = owner.state as? TransferState.IncomingOffer
+        assertNotNull(state)
+        assertTrue(state!!.batch.requiresManualConfirmation())
+        assertNull(owner.pendingAutomaticReceive)
+        assertFalse(owner.automaticReceiveNeedsApp)
+        assertFalse(leaseAcquired)
+        assertFalse(channel.sentData.mapNotNull { TransferMessage.decode(it) }.any { it.kind == 3L })
+        owner.rejectIncomingOffer()
+        owner.dismiss()
+    }
+
     @Test fun backgroundTransitionKeepsConsentedOfferWhenAReceiveOwnerIsAvailable() {
         val owner = TransferController(dispatcher = Dispatchers.Unconfined)
         val peer = MockAndroidSecuredChannel().descriptor.peer

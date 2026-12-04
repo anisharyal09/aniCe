@@ -56,7 +56,7 @@ struct MainWindowView: View {
   @AppStorage("ui.fontScale") var fontScale: Double = 1.0
   @AppStorage("ui.nativeGlass") var nativeGlass = true
   @AppStorage("ui.nativeGlassStyle") private var nativeGlassStyle = NativeGlassStyle.standard.rawValue
-  @AppStorage("ui.sidebarPinnedFeatures") private var sidebarPinnedFeatures = ""
+  @AppStorage("ui.sidebarPinnedFeatures") private var sidebarPinnedFeatures = AppFeature.defaultPinnedToSidebar
   @Environment(\.accessibilityReduceTransparency) var reduceTransparency
 
   var body: some View {

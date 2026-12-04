@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         } else if category.hasPrefix(MacNotificationMirrorNotifier.categoryPrefix) {
             _ = notificationMirrorNotifier?.handleAction(category: category, action: action, identifier: identifier,
                 userText: userText, sourceEpoch: mirrorEpoch, sourceSequence: mirrorSequence)
-        } else if category == MacTransferNotifier.Category.offer || category == MacTransferNotifier.Category.result {
+        } else if MacTransferNotifier.Category.isOffer(category) || category == MacTransferNotifier.Category.result {
             notifier?.handleAction(action, identifier: identifier, category: category, sourceToken: transferToken)
         }
     }
@@ -89,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     nonisolated static func presentationOptions(for content: UNNotificationContent) -> UNNotificationPresentationOptions {
         let category = content.categoryIdentifier
         let known = category == MacFindDeviceNotifier.category || category == MacSmsNotifier.category || category == MacSmsNotifier.resultCategory ||
-            category == MacTransferNotifier.Category.offer || category == MacTransferNotifier.Category.result ||
+            MacTransferNotifier.Category.isOffer(category) || category == MacTransferNotifier.Category.result ||
             category.hasPrefix(MacNotificationMirrorNotifier.categoryPrefix)
         guard known else { return [] }
         // Reconnect snapshots and revisions remain quiet even while aniCe is the foreground app.

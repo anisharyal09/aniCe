@@ -27,8 +27,8 @@ class DeskDeckWireTests {
         val root = JSONObject(javaClass.classLoader!!.getResource("desk-deck-vectors.json")!!.readText())
         val valid = root.getJSONArray("valid")
         val invalid = root.getJSONArray("invalid")
-        assertTrue(valid.length() >= 4)
-        assertTrue(invalid.length() >= 2)
+        assertTrue(valid.length() >= 24)
+        assertTrue(invalid.length() >= 19)
         val versions = mutableSetOf<Long>()
 
         for (index in 0 until valid.length()) {
@@ -42,7 +42,7 @@ class DeskDeckWireTests {
             assertArrayEquals(row.getString("name"), bytes, message.encode())
             versions += message.version
         }
-        assertEquals(setOf(1L, 2L, 3L, 4L, 5L, 6L), versions)
+        assertEquals(setOf(1L, 2L, 3L, 4L, 5L, 6L, 7L), versions)
 
         for (index in 0 until invalid.length()) {
             val row = invalid.getJSONObject(index)
