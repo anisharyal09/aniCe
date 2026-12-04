@@ -674,7 +674,8 @@ extension TransferBatch {
   ]
 
   static func requiresManualConfirmation(fileName: String) -> Bool {
-    let trimmed = String(fileName.reversed().drop { $0 == "." || $0.isWhitespace }.reversed())
+    var trimmed = fileName[...]
+    while let last = trimmed.last, last == "." || last.isWhitespace { trimmed = trimmed.dropLast() }
     guard let dot = trimmed.lastIndex(of: "."), dot != trimmed.startIndex else { return false }
     let ext = trimmed[trimmed.index(after: dot)...].lowercased()
     return manualConfirmationExtensions.contains(ext)

@@ -1672,11 +1672,16 @@ final class BetaUpdatePreferenceTests: XCTestCase {
   @MainActor func testLaunchAtLoginModelTracksRegistrationApprovalAndErrors() {
     final class FakeLoginService: LaunchAtLoginServing {
       var status: SMAppService.Status = .notRegistered
+      var isInApplications = false
       var registerError: Error?
       var unregisterError: Error?
+      var statusOnRegisterError: SMAppService.Status?
       var openedSettings = false
       func register() throws {
-        if let registerError { throw registerError }
+        if let registerError {
+          if let statusOnRegisterError { status = statusOnRegisterError }
+          throw registerError
+        }
         status = .enabled
       }
       func unregister() throws {
@@ -1709,9 +1714,19 @@ final class BetaUpdatePreferenceTests: XCTestCase {
     XCTAssertTrue(service.openedSettings)
 
     service.status = .notRegistered
-    service.registerError = NSError(domain: "LaunchAtLoginTest", code: 1)
+    service.isInApplications = false
+    service.registerError = NSError(domain: "LaunchAtLoginTest", code: 1, userInfo: [NSLocalizedDescriptionKey: "Custom register error"])
     model.setEnabled(true)
     XCTAssertFalse(model.isEnabled)
-    XCTAssertNotNil(model.errorMessage)
+    XCTAssertEqual(model.errorMessage, "Move aniCe to Applications to open automatically at login.")
+
+    service.isInApplications = true
+    model.setEnabled(true)
+    XCTAssertEqual(model.errorMessage, "Custom register error")
+
+    service.statusOnRegisterError = .requiresApproval
+    model.setEnabled(true)
+    XCTAssertEqual(model.status, .requiresApproval)
+    XCTAssertNil(model.errorMessage)
   }
 }

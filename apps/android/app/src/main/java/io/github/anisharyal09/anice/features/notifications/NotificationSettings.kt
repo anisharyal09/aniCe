@@ -108,6 +108,9 @@ internal fun notificationPermissionSnapshot(context: android.content.Context): N
     )
 }
 
+private const val RESTRICTED_NOTIFICATION_ACCESS_HINT =
+    "Android may restrict Notification Access for apps installed outside a store. In App info, choose Allow restricted settings, then enable access."
+
 @Composable
 fun NotificationSettings(
     owner: NotificationMirrorController,
@@ -176,7 +179,7 @@ fun NotificationSettings(
             PermissionStatusRow("Notification Access", permissions.notificationAccess,
                 "Read selected phone alerts for mirroring to Mac.", showGranted, notificationAction)
             if (!permissions.notificationAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                Text("Android may restrict Notification Access for apps installed outside a store. In App info, choose Allow restricted settings, then enable access.",
+                Text(RESTRICTED_NOTIFICATION_ACCESS_HINT,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (showGranted || !permissions.phoneAccess) {
@@ -200,7 +203,7 @@ fun NotificationSettings(
                 Text("Allow notification access to mirror selected alerts.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    Text("Android may restrict Notification Access for apps installed outside a store. In App info, choose Allow restricted settings, then enable access.",
+                    Text(RESTRICTED_NOTIFICATION_ACCESS_HINT,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 notificationAction()

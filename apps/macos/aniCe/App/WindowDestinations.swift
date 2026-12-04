@@ -7,6 +7,7 @@ import UserNotifications
 
 protocol LaunchAtLoginServing {
   var status: SMAppService.Status { get }
+  var isInApplications: Bool { get }
   func register() throws
   func unregister() throws
   func openLoginItemsSettings()
@@ -14,6 +15,7 @@ protocol LaunchAtLoginServing {
 
 private struct SystemLaunchAtLoginService: LaunchAtLoginServing {
   var status: SMAppService.Status { SMAppService.mainApp.status }
+  var isInApplications: Bool { Bundle.main.bundleURL.path.hasPrefix("/Applications/") }
   func register() throws { try SMAppService.mainApp.register() }
   func unregister() throws { try SMAppService.mainApp.unregister() }
   func openLoginItemsSettings() { SMAppService.openSystemSettingsLoginItems() }
@@ -41,12 +43,17 @@ private struct SystemLaunchAtLoginService: LaunchAtLoginServing {
     do {
       if enabled { try service.register() }
       else { try service.unregister() }
+      status = service.status
     } catch {
-      errorMessage = enabled
-        ? "Move aniCe to Applications to open automatically at login."
-        : error.localizedDescription
+      status = service.status
+      if status == .requiresApproval {
+        errorMessage = nil
+      } else if enabled && !service.isInApplications {
+        errorMessage = "Move aniCe to Applications to open automatically at login."
+      } else {
+        errorMessage = error.localizedDescription
+      }
     }
-    status = service.status
   }
 
   func openLoginItemsSettings() {
@@ -709,6 +716,9 @@ extension MainWindowView {
                     NativeGlassPreferencesView()
                   }
                 }
+                preferenceSection("Startup", id: "startup") {
+                  LaunchAtLoginSection(fontScale: fontScale)
+                }
                 preferenceSection("Updates", id: "updates") {
                   VStack(alignment: .leading, spacing: 8) {
                     if let message = updates.recoveryMessage {
@@ -737,9 +747,6 @@ extension MainWindowView {
                     if !updates.status.isEmpty { Text(updates.status).font(.system(size: 12 * fontScale)) }
                     AutomaticUpdateCheckOptions(checked: $updates.automaticChecks)
                   }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-                }
-                preferenceSection("Startup", id: "startup") {
-                  LaunchAtLoginSection(fontScale: fontScale)
                 }
                 preferenceSection("Connection", id: "connection") {
                   Toggle("Use local network automatically", isOn: Binding(get: { lan.automatic }, set: { lan.setAutomatic($0) }))

@@ -458,7 +458,8 @@ enum EdgeDropFeedbackPhase: Equatable {
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
     panel.isOpaque = false
     panel.backgroundColor = .clear
-    panel.hasShadow = true
+    // A system window shadow follows the rectangular panel, not the rounded shelf.
+    panel.hasShadow = false
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
     let surface = EdgeDropSurface(controller: self, frame: NSRect(origin: .zero, size: target.size))
@@ -610,7 +611,6 @@ private struct EdgeDropShelfView: View {
     .overlay {
       RoundedRectangle(cornerRadius: 16).stroke(AniCePalette.separator(scheme), lineWidth: 1)
     }
-    .shadow(color: .black.opacity(scheme == .dark ? 0.24 : 0.12), radius: 16, y: 5)
     .accessibilityElement(children: .combine)
   }
 }

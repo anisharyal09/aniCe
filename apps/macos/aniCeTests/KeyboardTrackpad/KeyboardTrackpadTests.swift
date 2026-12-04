@@ -1726,16 +1726,16 @@ final class KeyboardTrackpadTests: XCTestCase {
   }
 
   @MainActor func testAdaptiveTrackpadHeightExpandsInCombinedModeAndReducesInSplitMode() {
-    let split = MacKeyboardTrackpadView.displayedTrackpadHeight(savedSplitHeight: 240, combinedInput: false)
-    let combined = MacKeyboardTrackpadView.displayedTrackpadHeight(savedSplitHeight: 240, combinedInput: true)
-    XCTAssertEqual(split, 240)
-    XCTAssertEqual(combined, 336)
+    let split = MacKeyboardTrackpadView.displayedTrackpadHeight(savedSplitHeight: 280, combinedInput: false)
+    let combined = MacKeyboardTrackpadView.displayedTrackpadHeight(savedSplitHeight: 280, combinedInput: true)
+    XCTAssertEqual(split, 280)
+    XCTAssertEqual(combined, 330)
     XCTAssertGreaterThan(combined, split)
 
     XCTAssertEqual(MacKeyboardTrackpadView.displayedTrackpadHeight(savedSplitHeight: 500, combinedInput: true), 520)
     XCTAssertEqual(MacKeyboardTrackpadView.displayedTrackpadHeight(savedSplitHeight: 100, combinedInput: false), 160)
-    XCTAssertEqual(MacKeyboardTrackpadView.savedSplitHeight(fromDisplayedHeight: 336, combinedInput: true), 240)
-    XCTAssertEqual(MacKeyboardTrackpadView.savedSplitHeight(fromDisplayedHeight: 240, combinedInput: false), 240)
+    XCTAssertEqual(MacKeyboardTrackpadView.savedSplitHeight(fromDisplayedHeight: 330, combinedInput: true), 280)
+    XCTAssertEqual(MacKeyboardTrackpadView.savedSplitHeight(fromDisplayedHeight: 280, combinedInput: false), 280)
     XCTAssertEqual(MacKeyboardTrackpadView.savedSplitHeight(fromDisplayedHeight: 180, combinedInput: true), 160)
   }
 }

@@ -323,7 +323,7 @@ fun PhoneInputView(
                 }
             }
         }
-        val visibleStatus = localStatus.ifEmpty { owner.status }
+        val visibleStatus = localStatus.ifEmpty { if (owner.active) "" else owner.status }
         if (visibleStatus.isNotBlank()) {
             Text(visibleStatus, style = MaterialTheme.typography.bodySmall,
                 color = if (localStatus.isNotEmpty() || visibleStatus.contains("unavailable", true) || visibleStatus.contains("stopped", true))
@@ -386,12 +386,6 @@ fun PhoneInputView(
                             PhoneInputEditor(viewContext).apply {
                                 configurePhoneEditor(this, "Type here on Mac")
                                 editor = this
-                                onFocusChangeListener = android.view.View.OnFocusChangeListener { view, focused ->
-                                    if (focused) view.post {
-                                        (context.getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
-                                            ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
-                                    }
-                                }
                             }
                         },
                         update = { field ->
@@ -455,12 +449,6 @@ fun PhoneInputView(
                                     editor?.let { setText(it.text) }
                                     configurePhoneEditor(this, "Type here on Mac")
                                     fullScreenEditor = this
-                                    onFocusChangeListener = android.view.View.OnFocusChangeListener { view, focused ->
-                                        if (focused) view.post {
-                                            (context.getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
-                                                ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
-                                        }
-                                    }
                                 }
                             },
                             update = { field ->
@@ -504,7 +492,16 @@ private fun PhoneInputTypingBar(
                 modifier = Modifier.weight(1f).fillMaxSize().semantics {
                     contentDescription = "Tap to type on the connected Mac"
                 },
-                factory = factory,
+                factory = { viewContext ->
+                    factory(viewContext).apply {
+                        onFocusChangeListener = android.view.View.OnFocusChangeListener { view, focused ->
+                            if (focused) view.post {
+                                (context.getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                                    ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+                            }
+                        }
+                    }
+                },
                 update = update,
             )
             if (active && hasEditorText) {
@@ -711,7 +708,7 @@ private fun PhoneInputTrackpad(
                 }
             }
             Text(
-                "One finger moves · tap to click · hold, then slide to drag · two fingers scroll",
+                "Hold & slide to drag · 2-finger scroll",
                 style = MaterialTheme.typography.bodySmall,
                 color = colorScheme.onSurfaceVariant,
             )
