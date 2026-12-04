@@ -79,22 +79,6 @@ struct AniCeApp: App {
     _edgeDrop = State(initialValue: edgeDrop)
     let navigation = ConnectionNavigation()
     _navigation = State(initialValue: navigation)
-    let transferNotifier = MacTransferNotifier(
-      model: transfer,
-      openMainWindow: { [weak navigation] in
-        navigation?.openFeature(.files)
-        for window in NSApp.windows where window.isAniCeMainWindow {
-          window.deminiaturize(nil)
-          window.makeKeyAndOrderFront(nil)
-        }
-        NSApp.activate()
-      }
-    )
-    _transferNotifier = State(initialValue: transferNotifier)
-    transfer.onEvent = { [weak transferNotifier, weak edgeDrop] event in
-      transferNotifier?.handle(event)
-      edgeDrop?.handle(event)
-    }
     let radio = CoreBluetoothPeripheralAdapter()
     let discovery = MacDiscoveryModel(adapter: radio)
     _identity = State(initialValue: identity)
@@ -167,16 +151,6 @@ struct AniCeApp: App {
     let floatingKeyboard = FloatingKeyboardController(model: keyboardTrackpad, preferences: .standard)
     _floatingKeyboard = State(initialValue: floatingKeyboard)
     sms.onLanRequired = { [weak lan] in _ = lan?.requestAutomaticConnection() }
-    smsNotifier.onOpenConversation = { [weak navigation, weak sms, weak pairing] target in
-      guard let sms, let pairing,
-        sms.openNotificationConversation(target, trustedPeers: pairing.peers.map(\.peer)) else { return }
-      navigation?.openFeature(.messages)
-      for window in NSApp.windows where window.isAniCeMainWindow {
-        window.deminiaturize(nil)
-        window.makeKeyAndOrderFront(nil)
-      }
-      NSApp.activate()
-    }
     smsNotifier.onReply = { [weak sms] request in Task { @MainActor in await sms?.reply(request) } }
     let session = MacSessionModel(
       identity: identity.service, adapter: radio, store: { try await pairing.sessionStore() },
@@ -289,7 +263,23 @@ struct AniCeApp: App {
     }
     _pairing = State(initialValue: pairing)
     _session = State(initialValue: session)
-    delegate.configureNotifications(findDevice: notifier, transfer: transferNotifier, sms: smsNotifier,
+    let appDelegate = delegate
+    let transferNotifier = MacTransferNotifier(model: transfer, openMainWindow: { [weak navigation, weak appDelegate] in
+      navigation?.openFeature(.files)
+      appDelegate?.openMainFromCompanion()
+    })
+    _transferNotifier = State(initialValue: transferNotifier)
+    transfer.onEvent = { [weak transferNotifier, weak edgeDrop] event in
+      transferNotifier?.handle(event)
+      edgeDrop?.handle(event)
+    }
+    smsNotifier.onOpenConversation = { [weak navigation, weak sms, weak pairing, weak appDelegate] target in
+      guard let sms, let pairing,
+        sms.openNotificationConversation(target, trustedPeers: pairing.peers.map(\.peer)) else { return }
+      navigation?.openFeature(.messages)
+      appDelegate?.openMainFromCompanion()
+    }
+    appDelegate.configureNotifications(findDevice: notifier, transfer: transferNotifier, sms: smsNotifier,
       notificationMirror: notificationMirrorNotifier)
     Logger(subsystem: Bundle.main.bundleIdentifier ?? "aniCe", category: "Startup")
       .info("event=app_assembly_complete duration_ms=\(Int((ProcessInfo.processInfo.systemUptime - assemblyStarted) * 1000))")

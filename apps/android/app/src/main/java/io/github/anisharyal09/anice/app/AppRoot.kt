@@ -97,7 +97,6 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
     }
 
     var automaticAfterPairing by rememberSaveable { mutableStateOf(true) }
-    var automaticLanAfterPairing by rememberSaveable { mutableStateOf(true) }
     val nearbyOwner = io.github.anisharyal09.anice.infrastructure.connections.CompanionProbe.get(LocalContext.current)
     LaunchedEffect(pairing.busy, discovery.state.busy) {
         if (pairing.busy || discovery.state.busy) nearbyOwner.suspend() else nearbyOwner.resumeAfterOperation()
@@ -106,25 +105,24 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
         val paired = completedPairingPeer(pairing.phase, pairing.peer,
             identity.state.snapshot?.identity?.fingerprint, pairing.peers)
         if (paired != null) {
-            val compared = pairing.completedWithComparison
-            val automaticComparison = pairing.automaticAfterPairing
+            val reconnect = if (pairing.completedWithComparison) pairing.automaticAfterPairing else automaticAfterPairing
             val pairedCandidate = pairing.takePairedCandidate()
-            session.lan.setAutomaticEnabled(automaticLanAfterPairing)
+            nearbyOwner.savePairingReconnectChoice(paired, reconnect, pairing.peers.map { it.peer })
+            session.lan.setAutomaticEnabled(reconnect)
             navigation.paired()
             pairing.cancel()
             if (!discovery.state.busy) nearbyOwner.resumeAfterOperation()
             session.requestAfterPairing(paired, pairedCandidate)
-            if ((if (compared) automaticComparison else automaticAfterPairing) && nearbyOwner.available)
-                companionSetup.start(paired)
+            if (reconnect && nearbyOwner.available) companionSetup.start(paired)
         }
     }
     val snackbars = remember { SnackbarHostState() }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(pairing.peers, pairing.busy, discovery.state.busy, lifecycle) {
+    LaunchedEffect(pairing.peers, pairing.trustedPeersLoaded, pairing.busy, discovery.state.busy, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             if (!pairing.busy && pairing.phase != "paired" && !discovery.state.busy && pairing.trustedPeersLoaded) {
-                val peer = pairing.peers.map { it.peer }.singleOrNull { it.platform == "macos" }
-                if (peer != null && automaticAfterPairing) session.findTrustedForeground(peer)
+                val peer = pairing.peers.singleOrNull { it.active && it.peer.platform == "macos" }?.peer
+                if (peer != null && nearbyOwner.allowsForegroundReconnect(peer)) session.findTrustedForeground(peer)
             }
         }
     }
@@ -187,7 +185,12 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
         pairing.declineComparison()
     }
     val pageState = rememberSaveableStateHolder()
-    fun back() { navigation.back() }
+    fun back() {
+        if (navigation.destination == AppDestination.Features && navigation.featurePanel == AppFeature.Sms &&
+            session.sms.selectedThreadId != null) {
+            session.sms.select(null)
+        } else navigation.back()
+    }
     BackHandler(!pairing.comparingNearby &&
         (navigation.destination != AppDestination.Home || navigation.mediaDetails)) { back() }
     Scaffold(containerColor = MaterialTheme.colorScheme.background,
@@ -331,7 +334,7 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
                 pageState.SaveableStateProvider(destination.name) {
                     when (destination) {
                         AppDestination.Home, AppDestination.Devices -> pageState.SaveableStateProvider("devices-" + navigation.route.name) {
-                            DevicesScreen(pairing, discovery, session, navigation, nearbyOwner, automaticAfterPairing, { automaticAfterPairing=it }, automaticLanAfterPairing, { automaticLanAfterPairing=it }, identity = identity,
+                            DevicesScreen(pairing, discovery, session, navigation, nearbyOwner, automaticAfterPairing, { automaticAfterPairing=it }, identity = identity,
                                 nearbySetup = {
                                     if (nearbyEligible && nearbyDiscovery != null)
                                         io.github.anisharyal09.anice.features.pairing.NearbySetupStatus(

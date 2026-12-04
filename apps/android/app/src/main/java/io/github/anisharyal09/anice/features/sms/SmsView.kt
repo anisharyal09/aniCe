@@ -9,7 +9,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -26,7 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +60,6 @@ fun SmsView(owner: SmsController, peers: List<PeerTrustRecord>, modifier: Modifi
     val state = owner.permissionsState
     LaunchedEffect(Unit) { owner.refreshPermissions() }
     LaunchedEffect(state.read) { if (state.read && owner.threads == null) owner.loadThreads() }
-    BackHandler(enabled = owner.selectedThreadId != null) { owner.select(null) }
     val peerCredentials = peers.map { it.peer.deviceId + ":" + it.peer.fingerprint }
     LaunchedEffect(peerCredentials) { owner.retainDrafts(peerCredentials.toSet()) }
     var showRelayInfo by rememberSaveable { mutableStateOf(false) }
@@ -192,7 +193,7 @@ fun SmsView(owner: SmsController, peers: List<PeerTrustRecord>, modifier: Modifi
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { owner.select(null) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
-                    Icon(painterResource(R.drawable.ic_back), contentDescription = "Back", modifier = Modifier.size(16.dp))
+                    Icon(painterResource(R.drawable.ic_back), contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Conversations", style = MaterialTheme.typography.labelMedium)
                 }
@@ -278,6 +279,10 @@ fun SmsView(owner: SmsController, peers: List<PeerTrustRecord>, modifier: Modifi
                 }
             }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                owner.draftSendError(draftKey)?.let { error ->
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
                 OutlinedTextField(value = draft, onValueChange = { owner.saveDraft(draftKey, it) },
                     label = { Text("SMS message") }, modifier = Modifier.fillMaxWidth(), enabled = !sending,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

@@ -7,6 +7,7 @@ import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.session.Cbor
 import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -167,11 +168,34 @@ class PhoneInputControllerTests {
         val request = channel.messages().last()
         owner.stop()
         assertEquals(PhoneInputState.IDLE, owner.state)
+        assertTrue(owner.canStart(peer))
+        assertTrue(owner.start(peer))
+        val newer = channel.messages().last()
 
         owner.handle(descriptor, PhoneInputMessage.of(3, Cbor.Text(request.text(0)), Cbor.Integer(0)).encode())
-        assertEquals(PhoneInputState.IDLE, owner.state)
+        assertEquals(PhoneInputState.STARTING, owner.state)
         assertFalse(owner.active)
-        assertEquals(listOf(9L, 10L), channel.messages().takeLast(2).map { it.kind })
+        val terminal = channel.messages().takeLast(2)
+        assertEquals(listOf(9L, 10L), terminal.map { it.kind })
+        assertTrue(terminal.all { it.text(0) == request.text(0) })
+        owner.handle(descriptor, PhoneInputMessage.of(3, Cbor.Text(newer.text(0)), Cbor.Integer(0)).encode())
+        assertTrue(owner.active)
+        owner.stop()
+    }
+
+    @Test fun timeoutAllowsRetryAndLateRejectionDoesNotReplaceItsStatus() = runBlocking {
+        val timeout = CompletableDeferred<Unit>()
+        val (owner, channel, descriptor, peer) = connectedController(
+            owner = PhoneInputController(Dispatchers.Unconfined) { timeout.await() },
+        )
+        assertTrue(owner.start(peer))
+        val request = channel.messages().last()
+        timeout.complete(Unit)
+        assertTrue(owner.canStart(peer))
+        val status = owner.status
+        owner.handle(descriptor, PhoneInputMessage.of(3, Cbor.Text(request.text(0)), Cbor.Integer(2)).encode())
+        assertEquals(status, owner.status)
+        assertFalse(owner.macInputSetupNeeded)
     }
 
     @Test fun rejectsCommitsAboveTheNegotiatedLimitAndReleasesTheSession() = runBlocking {
@@ -216,13 +240,16 @@ class PhoneInputControllerTests {
         assertFalse(owner.start(peer))
     }
 
-    private suspend fun connectedController(remoteEvents: Long = 7, remoteTextBytes: Long = 1024): TestSetup {
+    private suspend fun connectedController(
+        remoteEvents: Long = 7,
+        remoteTextBytes: Long = 1024,
+        owner: PhoneInputController = PhoneInputController(Dispatchers.Unconfined),
+    ): TestSetup {
         val peer = DeviceIdentity(
             "00000000-0000-4000-8000-000000000001", "Test Mac", "macos", "unused", "unused",
         )
         val descriptor = ChannelDescriptor("test-channel", "ble", peer)
         val channel = FakeChannel(descriptor)
-        val owner = PhoneInputController(Dispatchers.Unconfined)
         owner.available(channel)
         val capability = PhoneInputMessage.of(
             1, Cbor.Integer(remoteTextBytes), Cbor.Integer(remoteEvents),

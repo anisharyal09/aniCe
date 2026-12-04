@@ -54,8 +54,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Composable
 fun PairingScreen(model: PairingViewModel, automaticAvailable: Boolean = false,
-    automatic: Boolean = false, onAutomaticChanged: (Boolean) -> Unit = {},
-    automaticLan: Boolean = true, onAutomaticLanChanged: (Boolean) -> Unit = {},
+    automatic: Boolean = true, onAutomaticChanged: (Boolean) -> Unit = {},
     onDismiss: () -> Unit = {}) {
     if (model.comparingNearby) {
         ComparisonContent(model, manualPair = model::cancel)
@@ -107,12 +106,9 @@ fun PairingScreen(model: PairingViewModel, automaticAvailable: Boolean = false,
             }
         }
         AutomaticConnectionToggle(
-            checked = if (automaticAvailable) automatic && automaticLan else automaticLan,
+            checked = automatic,
             enabled = model.phase != "paired",
-            onCheckedChange = { enabled ->
-                if (automaticAvailable) onAutomaticChanged(enabled)
-                onAutomaticLanChanged(enabled)
-            },
+            onCheckedChange = onAutomaticChanged,
             label = "Reconnect automatically",
             description = CompanionSetupCopy.explanation)
         if (!automaticAvailable) Text("Background Bluetooth is unavailable on this phone.", style = MaterialTheme.typography.bodySmall)

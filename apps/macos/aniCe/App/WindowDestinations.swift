@@ -898,7 +898,7 @@ extension MainWindowView {
   }
 
   private var hasMissingPermissions: Bool {
-    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed ||
+    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed || !deskDeck.hasScreenRecordingAccess ||
       notificationPermissionStatus.map { !MacPermissionSummary.notificationsAllowed($0) } == true
   }
 

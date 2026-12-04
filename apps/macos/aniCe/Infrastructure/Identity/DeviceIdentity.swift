@@ -49,7 +49,7 @@ enum KeyProtection: String, Codable, Sendable {
         switch self {
         case .secureEnclave: "Secure Enclave"
         case .keychainSoftware: "Keychain protected"
-        case .developmentKeychain: "Development Keychain"
+        case .developmentKeychain: "Login Keychain"
         }
     }
 }

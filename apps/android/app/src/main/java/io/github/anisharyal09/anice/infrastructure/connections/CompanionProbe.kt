@@ -106,6 +106,24 @@ internal class CompanionProbe private constructor(
   val peerId get() = preferences.getString("peer", null)
   val fingerprint get() = preferences.getString("fingerprint", null)
   val automaticEnabled get() = preferences.getBoolean("automatic", false)
+
+  internal fun allowsForegroundReconnect(peer: DeviceIdentity): Boolean {
+    // A configured native setup owns foreground reconnect too, including Pause and Disable.
+    if (peerId == peer.deviceId && fingerprint == peer.fingerprint) return false
+    return reconnectKey(peer) !in preferences.getStringSet("foreground_reconnect_off", emptySet()).orEmpty()
+  }
+
+  internal fun savePairingReconnectChoice(peer: DeviceIdentity, enabled: Boolean, trusted: List<DeviceIdentity>) {
+    val trustedKeys = trusted.mapTo(mutableSetOf(), ::reconnectKey)
+    val disabled = preferences.getStringSet("foreground_reconnect_off", emptySet()).orEmpty()
+      .filterTo(mutableSetOf()) { it in trustedKeys }
+    if (enabled) disabled.remove(reconnectKey(peer)) else disabled.add(reconnectKey(peer))
+    preferences.edit().putStringSet("foreground_reconnect_off", disabled).apply()
+    if (!enabled && automaticEnabled && peerId == peer.deviceId && fingerprint == peer.fingerprint) disable()
+  }
+
+  private fun reconnectKey(peer: DeviceIdentity) = "${peer.deviceId}:${peer.fingerprint}"
+
   val pauseStatus: String? get() = if (!connectionPaused || !automaticEnabled) null else connectionPauseUntil?.let {
     "Paused until ${android.text.format.DateFormat.getTimeFormat(app).format(java.util.Date(it))}"
   } ?: "Paused"

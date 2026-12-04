@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.github.anisharyal09.anice.AniCeApplication
 import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.R
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.theme.AniCeTheme
 
 internal fun sharedFileUris(intent: Intent): List<Uri>? {
@@ -46,6 +47,7 @@ internal fun sharedFileUris(intent: Intent): List<Uri>? {
 
 private class FileShareState : ViewModel() {
     var initialized = false
+    var attempted = false
     var urls: List<Uri>? = null
     var started by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
@@ -65,9 +67,9 @@ private class FileShareState : ViewModel() {
         if (owner.isBusy) { message = "A transfer is already in progress. Try again when it finishes."; return }
         val peer = owner.activeChannel?.descriptor?.peer
         if (!owner.peerConnected || !owner.peerCompatible || peer?.platform != "macos") {
-            message = "Connect your Mac in aniCe, then tap Retry."; return
+            message = "Connect your Mac in aniCe. Use Back to return here, then tap Retry."; return
         }
-        peerName = peer.deviceName
+        peerName = peer.displayName
         epoch = owner.epoch
         started = true
         message = null
@@ -97,7 +99,12 @@ class ShareFilesActivity : ComponentActivity() {
         })
         setContent { AniCeTheme {
             val owner = app.transfer
-            LaunchedEffect(Unit) { share.send(owner) }
+            LaunchedEffect(Unit) {
+                if (!share.attempted) {
+                    share.attempted = true
+                    share.send(owner)
+                }
+            }
             val active = share.isActive(owner)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -121,7 +128,9 @@ class ShareFilesActivity : ComponentActivity() {
                     }
                     HorizontalDivider()
                     when {
-                        active -> ShareTransferProgress(owner)
+                        active -> ShareTransferProgress(owner) {
+                            if (share.isActive(owner)) owner.resumeOverBluetooth()
+                        }
                         !share.started -> {
                             Text(share.message ?: "Preparing share…", style = MaterialTheme.typography.bodyMedium)
                             if (share.urls != null) {
@@ -132,9 +141,9 @@ class ShareFilesActivity : ComponentActivity() {
                             TransferActionButton(
                                 onClick = {
                                     startActivity(Intent(this@ShareFilesActivity, MainActivity::class.java))
-                                    finish()
                                 },
                             ) { Text("Open aniCe") }
+                            TransferActionButton(onClick = { finish() }) { Text("Close") }
                         }
                         else -> ShareTransferResult(share, owner)
                     }
@@ -169,7 +178,7 @@ class ShareFilesActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ShareTransferProgress(controller: TransferController) {
+private fun ShareTransferProgress(controller: TransferController, resumeOverBluetooth: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     if (controller.usingBluetooth && controller.state !is TransferState.IncomingOffer) TransferRouteNotice(controller)
     when (val state = controller.state) {
@@ -199,6 +208,11 @@ private fun ShareTransferProgress(controller: TransferController) {
                 if (total > 0) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                 Text("${Formatter.formatFileSize(context, state.totalBytes)} of ${Formatter.formatFileSize(context, total)} · ${state.reason}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (state.canResumeOverBle) {
+                    TransferActionButton(onClick = resumeOverBluetooth, prominent = true) {
+                        Text("Continue over Bluetooth")
+                    }
+                }
             }
         }
         is TransferState.WaitingForPeerApproval -> {

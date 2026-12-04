@@ -41,6 +41,10 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Fixed
 
+- Honor the pairing reconnect choice for automatic LAN and later Bluetooth reconnection, including after app restart.
+- Preserve shared files while opening aniCe to connect, and offer **Continue over Bluetooth** for eligible paused shares.
+- Show failed or unconfirmed sends in the affected Messages conversation, and return to Conversations from either Back control.
+- Let Control Mac retry a cancelled or unanswered start on the same Bluetooth connection.
 - Show dates alongside times in Clipboard history and activity cards.
 - Request high BLE connection priority during active GATT bursts (relaxing to balanced when idle), reduce SMS live ACK/retry delays, deliver mirrored alerts before source-icon packets with cached app labels, batch SMS canonical-address and unread-count queries per page, add session-local seen tracking and day headers in Messages, and cache `DateFormat` instances.
 - Catch `IllegalStateException` (`ForegroundServiceStartNotAllowedException`) in `TransferService` and cancel stale clipboard-prune jobs on an app-owned `SupervisorJob` scope in `AniCeApplication.invalidateSessions()`.

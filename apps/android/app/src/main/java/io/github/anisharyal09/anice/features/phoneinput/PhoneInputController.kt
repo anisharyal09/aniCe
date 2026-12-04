@@ -4,6 +4,7 @@ package io.github.anisharyal09.anice.features.phoneinput
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
@@ -28,10 +29,12 @@ enum class PhoneInputState { IDLE, STARTING, ACTIVE }
 
 class PhoneInputController(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val waitForStart: suspend (Long) -> Unit = { delay(it) },
 ) : FeatureHandler {
     private class Link(val channel: SecuredChannel) {
         var remoteTextBytes by mutableStateOf(0L)
         var remoteEvents by mutableStateOf(0L)
+        val cancelledStarts = mutableStateMapOf<String, Unit>()
         val queue = ArrayDeque<ByteArray>()
         var pendingPointer: PendingPointer? = null
         var pointerFlushJob: Job? = null
@@ -48,7 +51,7 @@ class PhoneInputController(
         var vertical: Long = 0,
     )
 
-    private data class PendingStart(val id: String, val peer: DeviceIdentity, var cancelled: Boolean = false)
+    private data class PendingStart(val id: String, val peer: DeviceIdentity)
     private data class ActiveSession(val id: String, var sequence: Long = 0L)
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -79,7 +82,7 @@ class PhoneInputController(
         (liveLink(peer)?.remoteEvents?.and(POINTER_INPUT_EVENT) ?: 0L) != 0L
 
     fun canStart(peer: DeviceIdentity): Boolean = compatible(peer) &&
-        state == PhoneInputState.IDLE && pendingStart == null
+        state == PhoneInputState.IDLE && link?.cancelledStarts?.size != MAX_CANCELLED_STARTS
 
     fun start(peer: DeviceIdentity): Boolean {
         if (state != PhoneInputState.IDLE || pendingStart != null) return false
@@ -92,23 +95,24 @@ class PhoneInputController(
             status = "Update aniCe on your Mac to enable phone typing."
             return false
         }
+        if (current.cancelledStarts.size == MAX_CANCELLED_STARTS) return false
 
         val request = PendingStart(UUID.randomUUID().toString(), peer)
         pendingStart = request
         state = PhoneInputState.STARTING
         status = "Waiting for your Mac…"
-        if (!enqueue(current, PhoneInputMessage.of(2, Cbor.Text(request.id)))) {
+        if (current.queue.size + 1 + TERMINAL_MESSAGES > MAX_QUEUED_EVENTS ||
+            !enqueue(current, PhoneInputMessage.of(2, Cbor.Text(request.id)))) {
             pendingStart = null
             state = PhoneInputState.IDLE
             status = "The Bluetooth connection is busy. Try again."
             return false
         }
+        if (pendingStart !== request) return link === current
         startTimeout = scope.launch {
-            delay(START_TIMEOUT_MILLIS)
+            waitForStart(START_TIMEOUT_MILLIS)
             if (pendingStart === request) {
-                request.cancelled = true
-                state = PhoneInputState.IDLE
-                status = "Mac did not respond. Reconnect before trying again."
+                cancelStart(request, "Your Mac didn’t respond. Try starting control again.")
             }
         }
         return true
@@ -117,11 +121,7 @@ class PhoneInputController(
     /** Stops immediately in the UI and orders release-all before the session boundary on the wire. */
     fun stop() {
         pendingStart?.let { request ->
-            request.cancelled = true
-            startTimeout?.cancel()
-            startTimeout = null
-            state = PhoneInputState.IDLE
-            status = "Typing stopped."
+            cancelStart(request, "Typing stopped.")
             return
         }
         val session = activeSession ?: run {
@@ -132,6 +132,17 @@ class PhoneInputController(
         state = PhoneInputState.IDLE
         status = "Typing stopped."
         sendTerminal(session)
+    }
+
+    private fun cancelStart(request: PendingStart, message: String) {
+        val current = checkNotNull(link)
+        current.cancelledStarts[request.id] = Unit
+        pendingStart = null
+        startTimeout?.cancel()
+        startTimeout = null
+        status = if (current.cancelledStarts.size == MAX_CANCELLED_STARTS)
+            "Too many unanswered requests. Reconnect to your Mac and try again." else message
+        state = PhoneInputState.IDLE
     }
 
     fun sendText(plan: PhoneInputTextPlan): Boolean {
@@ -411,17 +422,19 @@ class PhoneInputController(
         }
 
     private fun receiveStartResult(current: Link, message: PhoneInputMessage): DataHandling {
-        val request = pendingStart?.takeIf { it.id == message.text(0) }
+        val id = message.text(0)
+        val result = message.number(1)
+        if (current.cancelledStarts.remove(id) != null) {
+            if (result == START_ACCEPTED) sendTerminal(ActiveSession(id), current)
+            return DataHandling.HANDLED
+        }
+        val request = pendingStart?.takeIf { it.id == id }
             ?: return DataHandling.DISCARDED
         startTimeout?.cancel()
         startTimeout = null
         pendingStart = null
-        when (message.number(1)) {
-            START_ACCEPTED -> if (request.cancelled) {
-                val session = ActiveSession(request.id)
-                status = "Typing stopped."
-                sendTerminal(session, current)
-            } else {
+        when (result) {
+            START_ACCEPTED -> {
                 activeSession = ActiveSession(request.id)
                 macInputSetupNeeded = false
                 state = PhoneInputState.ACTIVE
@@ -440,6 +453,7 @@ class PhoneInputController(
 
     private fun receiveEnd(message: PhoneInputMessage): DataHandling {
         val id = message.text(0)
+        if (link?.cancelledStarts?.remove(id) != null) return DataHandling.HANDLED
         val request = pendingStart?.takeIf { it.id == id }
         if (request != null) {
             clearEndedInput()
@@ -481,8 +495,10 @@ class PhoneInputController(
 
     private fun sendTerminal(session: ActiveSession, current: Link? = link) {
         val target = current ?: return
-        flushPendingPointer(target, session, reserveMessages = 0)
-        clearPendingPointer(target)
+        if (target.pendingPointer?.sessionId == session.id) {
+            flushPendingPointer(target, session, reserveMessages = 0)
+            clearPendingPointer(target)
+        }
         if (!live(target.channel.descriptor) || session.sequence + TERMINAL_MESSAGES > MAX_SEQUENCE) return
         val terminal = listOf(
             PhoneInputMessage.of(9, Cbor.Text(session.id), sequence(session)),
@@ -574,6 +590,7 @@ class PhoneInputController(
         private const val LEFT_ARROW_USAGE = 0x50
         private const val START_ACCEPTED = 0L
         private const val START_TIMEOUT_MILLIS = 15_000L
+        private const val MAX_CANCELLED_STARTS = 32
         private const val MAX_QUEUED_EVENTS = 768
         private const val TERMINAL_MESSAGES = 2L
         private const val MAX_SEQUENCE = 4_294_967_295L

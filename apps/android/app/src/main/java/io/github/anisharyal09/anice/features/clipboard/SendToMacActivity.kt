@@ -93,6 +93,8 @@ class SendToMacActivity : ComponentActivity() {
             val forwarded = Intent(intent).setClass(this,
                 io.github.anisharyal09.anice.features.transfer.ShareFilesActivity::class.java)
             forwarded.flags = intent.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            // Opening the single-task workspace must not clear the activity that holds these URI grants.
+            forwarded.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
             io.github.anisharyal09.anice.features.transfer.sharedFileUris(intent)?.let { files ->
                 // Carry every launch grant into the file activity, including EXTRA_STREAM-only shares.
                 forwarded.clipData = android.content.ClipData.newRawUri("Shared files", files.first()).apply {

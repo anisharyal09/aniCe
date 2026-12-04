@@ -62,7 +62,7 @@ struct IdentityView: View {
                                 Text(local.protection.label)
                                     .foregroundStyle(AniCePalette.secondaryText(colorScheme))
                                 if local.protection == .developmentKeychain {
-                                    Text("This development build uses the login Keychain. Its identity is not hardware protected.")
+                                    Text("This device’s signing key is stored in the login Keychain without hardware protection.")
                                         .font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
                                 }
                             }

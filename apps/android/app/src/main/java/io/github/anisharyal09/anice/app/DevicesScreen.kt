@@ -39,7 +39,7 @@ import io.github.anisharyal09.anice.infrastructure.connections.CompanionProbe
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewModel, session: SessionViewModel, navigation: AppNavigation, nearbyOwner: CompanionProbe, automaticAfterPairing: Boolean, onAutomatic: (Boolean)->Unit, automaticLanAfterPairing: Boolean, onAutomaticLan: (Boolean)->Unit, identity: DeviceIdentityViewModel,
+internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewModel, session: SessionViewModel, navigation: AppNavigation, nearbyOwner: CompanionProbe, automaticAfterPairing: Boolean, onAutomatic: (Boolean)->Unit, identity: DeviceIdentityViewModel,
     nearbySetup: @Composable () -> Unit = {}) {
     when (navigation.route) {
         DeviceRoute.Pairing -> {
@@ -57,8 +57,6 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                     nearbyOwner.available,
                     automaticAfterPairing,
                     onAutomatic,
-                    automaticLanAfterPairing,
-                    onAutomaticLan,
                     onDismiss = navigation::back,
                 )
             }

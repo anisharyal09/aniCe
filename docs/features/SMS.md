@@ -6,7 +6,7 @@ Messages relays incoming Android SMS to Mac notifications and lets the Mac brows
 
 Mac reply drafts and the selected phone/conversation remain in memory across panel navigation and temporary disconnection. Each phone's conversation and drafts are scoped to its full device credential. Switching phones restores only that phone's context. Trust removal, identity reset and Quit clear this presentation state; received messages must be loaded again after reconnection.
 
-Android keeps each local conversation's draft, SIM choice and pending send in the SMS owner across panel navigation. Returning to a pending send does not submit it again. Successful sends clear only their submitted draft; failed or unconfirmed sends retain it. Identity reset clears this presentation state and fences late send results.
+Android keeps each local conversation's draft, SIM choice and pending send in the SMS owner across panel navigation. Returning to a pending send does not submit it again. Successful sends clear only their submitted draft; failed or unconfirmed sends retain it and show the result above that conversation's composer. Identity reset clears this presentation state and fences late send results.
 
 Open **Features → Messages** on either platform. Viewing messages never writes to Android's system SMS provider (reserved for the default SMS app), and unread counts come from unread incoming SMS provider rows; in-memory session state tracks the latest viewed timestamp per conversation to clear aniCe's own unread indicators until a newer message arrives. No contacts permission or lookup is used.
 

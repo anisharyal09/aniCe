@@ -271,6 +271,7 @@ class PairingViewModel private constructor(
         if (!foreground) { candidate.discard(); return }
         cancel()
         method = PairingMethod.SAS
+        automaticAfterPairing = true
         comparisonAttempt = generation
         nearbyCandidate = candidate
         completedWithComparison = false

@@ -45,6 +45,8 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Reopen the main window when reviewing a file offer or opening a Messages notification.
+- Show missing Screen Recording access under Settings → All, and label the identity's current storage as **Login Keychain**.
 - Serialize incoming file offer decisions so a second click cannot start another receive or replace the staging file.
 - Include dates on older Messages timestamps (and years on prior-year items), show dates alongside times in Clipboard activity, Clipboard history, and the Quick Paste Tray, and align Clipboard activity origin labels and history metadata.
 - Update `PairingTests` after `Op 5` server-handle consumption and update the `FeaturesView` guide footer label check in `NavigationAppearanceTests`.

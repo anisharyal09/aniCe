@@ -18,7 +18,7 @@ An accepted drop briefly names its target and follows its own preparation, appro
 
 On Mac hardware that supports haptic feedback, the Edge Drop shelf and in-window target can give a light pulse when a drag enters or a drop is accepted. Edge Drop also gives feedback after verified completion. A pulse at drop time only means the target accepted the drop; check the transfer status for the result.
 
-On Android, **Share → Send to Mac** sends one or more selected files to the connected compatible Mac. The send is pinned to that Mac. Busy or disconnected states offer recovery instead of queuing or redirecting the batch. Text and link sharing keep their existing clipboard flow.
+On Android, **Share → Send to Mac** sends one or more selected files to the connected compatible Mac. The send is pinned to that Mac. If disconnected, choose **Open aniCe** to connect, use Back to return to the original selection, then tap **Retry**. **Close** discards an unsent share. Text and link sharing keep their existing clipboard flow.
 
 Mac sends prefer a ready LAN channel and request bounded setup when needed. If setup fails, the files remain pending with **Retry**, **Send over Bluetooth**, and **Cancel**; Bluetooth never starts silently. Android may use an already-capable BLE channel while LAN setup runs. A batch stays bound to its trusted peer.
 
