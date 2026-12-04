@@ -315,21 +315,8 @@ class DeskDeckControllerTests {
             ).encode())
             assertFalse(owner.interactiveScreenshotActive)
 
-            // Local Mac completion (v6 sample bit 256 -> 0) clears interactiveScreenshotActive.
-            assertEquals(DataHandling.HANDLED, owner.handle(channel.descriptor, sample(subscription, 2).copy(version = 6, actions = 72).encode()))
-            assertTrue(owner.captureScreenshot("selection", "default", 0L))
-            val selectionLocal = channel.messages().last { it.kind == 4L }
-            owner.handle(channel.descriptor, DeskDeckMessage(
-                kind = 5, version = 6, subscription = subscription, commandId = selectionLocal.commandId, result = 0,
-            ).encode())
-            assertTrue(owner.interactiveScreenshotActive)
-            owner.handle(channel.descriptor, sample(subscription, 3).copy(version = 6, actions = 72 or 256).encode())
-            assertTrue(owner.interactiveScreenshotActive)
-            owner.handle(channel.descriptor, sample(subscription, 4).copy(version = 6, actions = 72).encode())
-            assertFalse(owner.interactiveScreenshotActive)
-
             // Grant bit 7 (128) and verify 5s delay budgets 15_000ms (10s + 5s) and accepts a genuinely late valid response after 12s.
-            val withScreenRecording = sample(subscription, 5).copy(version = 6, actions = 200)
+            val withScreenRecording = sample(subscription, 2).copy(version = 6, actions = 200)
             assertEquals(DataHandling.HANDLED, owner.handle(channel.descriptor, withScreenRecording.encode()))
             assertTrue(owner.captureScreenshot("full", "default", 5L))
             val fullCmd = channel.messages().last { it.kind == 4L }
@@ -341,13 +328,61 @@ class DeskDeckControllerTests {
             assertTrue("Expected 15_000ms command deadline for 5s timer, saw $waited", waited.contains(15_000L))
             assertTrue("Expected 180_000ms interactive expiry timer, saw $waited", waited.contains(180_000L))
             advanceTime(6_000L)
-            assertEquals(DataHandling.HANDLED, owner.handle(channel.descriptor, sample(subscription, 6).copy(version = 6, actions = 200).encode()))
+            assertEquals(DataHandling.HANDLED, owner.handle(channel.descriptor, withScreenRecording.copy(sequence = 3).encode()))
             advanceTime(6_000L)
             assertTrue("Command must remain pending past 6s+delay until 15s deadline", owner.isBusy(11L))
             owner.handle(channel.descriptor, DeskDeckMessage(
                 kind = 5, version = 6, subscription = subscription, commandId = fullCmd.commandId, result = 0,
             ).encode())
             assertFalse(owner.isBusy(11L))
+        } finally { owner.stop() }
+    }
+
+    @Test fun versionSevenSamplesOwnSelectionAcrossEarlyAndLateCommandResults() = runBlocking {
+        val peer = DeviceIdentity("mac-id", "Mac", "macos", "key", "fingerprint")
+        val channel = FakeChannel(ChannelDescriptor("v7-live", "lan", peer))
+        val owner = DeskDeckController(dispatcher = Dispatchers.Unconfined, clock = { 1_000L }, wait = { awaitCancellation() })
+        owner.available(channel)
+        owner.start(peer)
+        try {
+            owner.handle(channel.descriptor, DeskDeckMessage(kind = 1, version = 7, actions = 72).encode())
+            owner.handle(channel.descriptor, DeskDeckMessage(kind = 1, version = 6, actions = 72).encode())
+            val subscription = channel.messages().last { it.kind == 2L }
+            assertEquals(7L, subscription.version)
+            var sequence = 0L
+            suspend fun report(active: Boolean) {
+                val actions = 72L or (if (active) DESK_DECK_SELECTION_ACTIVE else 0L)
+                val message = sample(subscription.subscription, ++sequence).copy(version = 7, actions = actions)
+                assertEquals(DataHandling.HANDLED, owner.handle(channel.descriptor, message.encode()))
+            }
+            suspend fun succeed(command: DeskDeckMessage) {
+                val reply = DeskDeckMessage(kind = 5, version = 7, subscription = command.subscription,
+                    commandId = command.commandId, result = 0)
+                assertEquals(DataHandling.HANDLED, owner.handle(channel.descriptor, reply.encode()))
+            }
+
+            report(false)
+            assertTrue(owner.captureScreenshot("selection"))
+            val first = channel.messages().last { it.kind == 4L }
+            report(true)
+            succeed(first)
+            assertTrue(owner.interactiveScreenshotActive)
+            report(false)
+            assertFalse(owner.interactiveScreenshotActive)
+
+            assertTrue(owner.captureScreenshot("selection"))
+            val second = channel.messages().last { it.kind == 4L }
+            report(true)
+            report(false)
+            succeed(second)
+            assertFalse("A late success must not rearm the trackpad", owner.interactiveScreenshotActive)
+
+            assertTrue(owner.captureScreenshot("selection"))
+            val third = channel.messages().last { it.kind == 4L }
+            succeed(third)
+            assertFalse("A success alone cannot arm the trackpad", owner.interactiveScreenshotActive)
+            report(true)
+            assertTrue(owner.interactiveScreenshotActive)
         } finally { owner.stop() }
     }
 

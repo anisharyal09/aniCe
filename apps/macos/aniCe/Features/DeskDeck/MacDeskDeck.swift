@@ -57,7 +57,12 @@ private struct DeskDeckAppCatalog: Codable {
 
   private var supportedActions: Int64
   private let screenshotRunner: MacDeskDeckScreenshotRunner
-  private var interactiveScreenshotOwner: (transport: String, instance: String, subscription: String)?
+  private struct SelectionOwner: Equatable {
+    let descriptor: ChannelDescriptor
+    let subscription: String
+    let commandID: Int64
+  }
+  private var interactiveScreenshotOwner: SelectionOwner?
   private(set) var hasScreenRecordingAccess: Bool
   private var approvedFocusShortcut: MacDeskDeckApprovedFocusShortcut?
   private var approvedFocusShortcutIsAvailable = false
@@ -150,12 +155,11 @@ private struct DeskDeckAppCatalog: Codable {
   private func handleInteractiveSelectionEnded() {
     guard let owner = interactiveScreenshotOwner else { return }
     interactiveScreenshotOwner = nil
-    guard let link = links[owner.transport],
-      link.channel.descriptor.instance == owner.instance,
-      link.subscription == owner.subscription else { return }
-    let descriptor = link.channel.descriptor
+    let descriptor = owner.descriptor
     Task { @MainActor [weak self] in
-      await self?.publish(owner.transport, descriptor: descriptor)
+      guard let self, self.isCurrent(descriptor, subscription: owner.subscription),
+        self.links[descriptor.transport]?.protocolVersion == 7 else { return }
+      await self.publish(descriptor.transport, descriptor: descriptor)
     }
   }
 
@@ -246,6 +250,7 @@ private struct DeskDeckAppCatalog: Codable {
     links[transport] = link
     let currentActions = supportedActions
     let legacyActions = currentActions & 15
+    let capabilityV7 = MacDeskDeckMessage(version: 7, kind: 1, fields: [.integer(currentActions & 255)])
     let capabilityV6 = MacDeskDeckMessage(version: 6, kind: 1, fields: [.integer(currentActions & 255)])
     let capabilityV5 = MacDeskDeckMessage(version: 5, kind: 1, fields: [.integer(currentActions & 63)])
     let capabilityV4 = MacDeskDeckMessage(version: 4, kind: 1, fields: [.integer(currentActions & 31)])
@@ -255,6 +260,7 @@ private struct DeskDeckAppCatalog: Codable {
     let descriptor = link.channel.descriptor
     Task { @MainActor [weak self] in
       var sent = true
+      do { try await link.channel.sendData(capabilityV7.encode()) } catch { sent = false }
       do { try await link.channel.sendData(capabilityV6.encode()) } catch { sent = false }
       do { try await link.channel.sendData(capabilityV5.encode()) } catch { sent = false }
       do { try await link.channel.sendData(capabilityV4.encode()) } catch { sent = false }
@@ -275,22 +281,17 @@ private struct DeskDeckAppCatalog: Codable {
     }
   }
 
-  private func cancelOwnedInteractiveScreenshot(
-    transport: String,
-    instance: String? = nil,
-    subscription: String? = nil
-  ) {
-    guard let owner = interactiveScreenshotOwner, owner.transport == transport else { return }
-    if let instance, owner.instance != instance { return }
-    if let subscription, owner.subscription != subscription { return }
-    screenshotRunner.cancelInteractiveSelection()
+  private func cancelOwnedInteractiveScreenshot(on descriptor: ChannelDescriptor, subscription: String) {
+    guard let owner = interactiveScreenshotOwner, owner.descriptor == descriptor,
+      owner.subscription == subscription else { return }
     interactiveScreenshotOwner = nil
+    screenshotRunner.cancelInteractiveSelection()
   }
 
   func retired(_ descriptor: ChannelDescriptor) {
-    guard links[descriptor.transport]?.channel.descriptor == descriptor else { return }
+    guard let link = links[descriptor.transport], link.channel.descriptor == descriptor else { return }
     cancelCommands(on: descriptor.transport, descriptor: descriptor)
-    cancelOwnedInteractiveScreenshot(transport: descriptor.transport, instance: descriptor.instance)
+    cancelOwnedInteractiveScreenshot(on: descriptor, subscription: link.subscription)
     links.removeValue(forKey: descriptor.transport)
     pendingSamples.removeValue(forKey: descriptor.transport)
     pendingCatalogUpdates.removeValue(forKey: descriptor.transport)
@@ -332,7 +333,7 @@ private struct DeskDeckAppCatalog: Codable {
       }
       guard !link.usedSubscriptions.contains(subscription) else { return .discarded }
       cancelCommands(on: descriptor.transport, descriptor: descriptor)
-      cancelOwnedInteractiveScreenshot(transport: descriptor.transport)
+      cancelOwnedInteractiveScreenshot(on: descriptor, subscription: link.subscription)
       // Keep a bounded replay window without limiting how long this channel can serve the deck.
       if link.usedSubscriptions.count == 128 { link.usedSubscriptions.removeFirst() }
       link.usedSubscriptions.append(subscription)
@@ -383,12 +384,8 @@ private struct DeskDeckAppCatalog: Codable {
       return .handled
     }
     if message.kind == 6 {
-      cancelCommands(on: descriptor.transport, subscription: message.string(0))
-      cancelOwnedInteractiveScreenshot(
-        transport: descriptor.transport,
-        instance: descriptor.instance,
-        subscription: message.string(0)
-      )
+      cancelCommands(on: descriptor.transport, subscription: link.subscription)
+      cancelOwnedInteractiveScreenshot(on: descriptor, subscription: link.subscription)
       link.subscription = ""
       links[descriptor.transport] = link
       pendingSamples.removeValue(forKey: descriptor.transport)
@@ -475,58 +472,28 @@ private struct DeskDeckAppCatalog: Codable {
       return DeskDeckOutputDevices.defaultUID() == route.uid ? 0 : 7
     case 11:
       guard link.protocolVersion >= 6 else { return 2 }
-      let caller = (
-        transport: link.channel.descriptor.transport,
-        instance: link.channel.descriptor.instance,
-        subscription: link.subscription
-      )
+      let descriptor = link.channel.descriptor
       if target == "cancel" {
         guard let owner = interactiveScreenshotOwner,
-          owner.transport == caller.transport,
-          owner.instance == caller.instance,
-          owner.subscription == caller.subscription else {
-          return 5
-        }
-        let result = await screenshotRunner.run(target: target, destination: revision, delay: value)
-        if result == 0 || result == 5 {
-          interactiveScreenshotOwner = nil
-        }
-        return result
+          owner.descriptor == descriptor, owner.subscription == link.subscription else { return 5 }
+        let cancelled = screenshotRunner.cancelInteractiveSelection()
+        handleInteractiveSelectionEnded()
+        return cancelled ? 0 : 5
       }
-      if target == "selection" {
-        guard interactiveScreenshotOwner == nil else { return 6 }
-        interactiveScreenshotOwner = caller
-        let result = await screenshotRunner.run(target: target, destination: revision, delay: value)
-        if result == 0 {
-          let currentLink = links[caller.transport]
-          if let owner = interactiveScreenshotOwner,
-            owner.transport == caller.transport,
-            owner.instance == caller.instance,
-            owner.subscription == caller.subscription,
-            currentLink?.channel.descriptor.instance == caller.instance,
-            currentLink?.subscription == caller.subscription,
-            let descriptor = currentLink?.channel.descriptor {
-            Task { @MainActor [weak self] in
-              await self?.publish(caller.transport, descriptor: descriptor)
-            }
-            return 0
-          }
-          screenshotRunner.cancelInteractiveSelection()
-          if interactiveScreenshotOwner?.transport == caller.transport,
-            interactiveScreenshotOwner?.instance == caller.instance,
-            interactiveScreenshotOwner?.subscription == caller.subscription {
-            interactiveScreenshotOwner = nil
-          }
-          return 1
-        }
-        if interactiveScreenshotOwner?.transport == caller.transport,
-          interactiveScreenshotOwner?.instance == caller.instance,
-          interactiveScreenshotOwner?.subscription == caller.subscription {
-          interactiveScreenshotOwner = nil
-        }
-        return result
+      guard target == "selection" else {
+        return await screenshotRunner.run(target: target, destination: revision, delay: value)
       }
-      return await screenshotRunner.run(target: target, destination: revision, delay: value)
+      guard interactiveScreenshotOwner == nil else { return 6 }
+      let owner = SelectionOwner(descriptor: descriptor, subscription: link.subscription, commandID: message.number(1))
+      interactiveScreenshotOwner = owner
+      let result = await screenshotRunner.run(target: target, destination: revision, delay: value)
+      // A cancelled or completed start must never change the next selection on this subscription.
+      guard interactiveScreenshotOwner == owner else { return result == 0 ? 1 : result }
+      if result != 0 || !screenshotRunner.hasActiveInteractiveSelection {
+        handleInteractiveSelectionEnded()
+        return result == 0 ? 1 : result
+      }
+      return 0
     default:
       return 2
     }
@@ -546,10 +513,9 @@ private struct DeskDeckAppCatalog: Codable {
     let baseActions = link.protocolVersion >= 6 ? supportedActions & 255 :
       link.protocolVersion >= 5 ? supportedActions & 63 :
       link.protocolVersion >= 4 ? supportedActions & 31 : supportedActions & 15
-    let interactiveActive = link.protocolVersion >= 6 &&
+    let interactiveActive = link.protocolVersion == 7 &&
       screenshotRunner.hasActiveInteractiveSelection &&
-      interactiveScreenshotOwner?.transport == transport &&
-      interactiveScreenshotOwner?.instance == descriptor.instance &&
+      interactiveScreenshotOwner?.descriptor == descriptor &&
       interactiveScreenshotOwner?.subscription == subscription
     let actionMask = interactiveActive ? (baseActions | 256) : baseActions
     let selectedOutputRoute = link.protocolVersion >= 5 ? DeskDeckOutputDevices.defaultUID().flatMap { uid in outputRoutes.first(where: { $0.uid == uid })?.id } ?? "" : ""
@@ -1032,11 +998,8 @@ private struct DeskDeckAppCatalog: Codable {
           for transport in Array(self.links.keys) {
             guard var link = self.links[transport], link.protocolVersion >= 2,
               !link.subscription.isEmpty, now - link.lastRenewal >= 15 else { continue }
-            self.cancelOwnedInteractiveScreenshot(
-              transport: transport,
-              instance: link.channel.descriptor.instance,
-              subscription: link.subscription
-            )
+            self.cancelCommands(on: transport, descriptor: link.channel.descriptor, subscription: link.subscription)
+            self.cancelOwnedInteractiveScreenshot(on: link.channel.descriptor, subscription: link.subscription)
             link.subscription = ""
             self.links[transport] = link
             self.pendingSamples.removeValue(forKey: transport)

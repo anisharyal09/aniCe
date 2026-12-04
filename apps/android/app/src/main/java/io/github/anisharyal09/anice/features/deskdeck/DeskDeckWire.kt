@@ -8,6 +8,9 @@ import java.util.UUID
 
 class DeskDeckWireException : Exception()
 
+internal const val DESK_DECK_CAPTURE_STATE_VERSION = 7L
+internal const val DESK_DECK_SELECTION_ACTIVE = 256L
+
 data class DeskDeckShortcut(val id: String, val name: String)
 data class DeskDeckOutputRoute(val id: String, val name: String)
 
@@ -106,15 +109,21 @@ data class DeskDeckMessage(
             if ((row.firstOrNull() as? Cbor.Text)?.value != TAG) return null
             if (row.size != 4) throw DeskDeckWireException()
             val version = (row[1] as? Cbor.Integer)?.value ?: throw DeskDeckWireException()
-            if (version !in 1L..6L || bytes.size > if (version == 1L) V1_MAX_BYTES else MAX_BYTES) throw DeskDeckWireException()
+            if (version !in 1L..DESK_DECK_CAPTURE_STATE_VERSION || bytes.size > if (version == 1L) V1_MAX_BYTES else MAX_BYTES) throw DeskDeckWireException()
             val kind = (row[2] as? Cbor.Integer)?.value ?: throw DeskDeckWireException()
             val f = (row[3] as? Cbor.Array)?.value ?: throw DeskDeckWireException()
             fun number(i: Int) = (f.getOrNull(i) as? Cbor.Integer)?.value ?: throw DeskDeckWireException()
             fun string(i: Int) = (f.getOrNull(i) as? Cbor.Text)?.value ?: throw DeskDeckWireException()
             fun bool(i: Int) = (f.getOrNull(i) as? Cbor.Bool)?.value ?: throw DeskDeckWireException()
             fun uuid(value: String) = try { UUID.fromString(value).toString() == value } catch (_: IllegalArgumentException) { false }
+            val capabilityMask = when {
+                version >= 6L -> 255L
+                version >= 5L -> 63L
+                version >= 4L -> 31L
+                else -> 15L
+            }
             if (kind == 1L) {
-                if (f.size != 1 || number(0) !in 0L..(if (version >= 6L) 255L else if (version >= 5L) 63L else if (version >= 4L) 31L else 15L)) throw DeskDeckWireException()
+                if (f.size != 1 || number(0) !in 0L..capabilityMask) throw DeskDeckWireException()
                 return DeskDeckMessage(kind, version = version, actions = number(0))
             }
             if (kind in setOf(2L, 6L, 7L)) {
@@ -189,8 +198,11 @@ data class DeskDeckMessage(
                     }
                     val outputOK = validControl(bool(9), string(10), string(11), number(12))
                     val microphoneOK = validIdentity(bool(13), string(14), string(15))
+                    val sampleMask = if (version == DESK_DECK_CAPTURE_STATE_VERSION) {
+                        capabilityMask or DESK_DECK_SELECTION_ACTIVE
+                    } else capabilityMask
                     if (active < 0 || wired < 0 || compressed < 0 || total < 0 || active > total || wired > total - active || compressed > total - active - wired ||
-                        number(7) !in 0L..3L || number(8) !in 0L..(if (version >= 6L) 511L else if (version >= 5L) 63L else if (version >= 4L) 31L else 15L) || !outputOK || !microphoneOK ||
+                        number(7) !in 0L..3L || number(8) !in 0L..sampleMask || !outputOK || !microphoneOK ||
                         number(17) !in 0L..5L || number(18) !in -1L..100L || number(19) !in 0L..3L ||
                         number(17) < 2L && number(18) != -1L) throw DeskDeckWireException()
                     DeskDeckMessage(

@@ -7,6 +7,7 @@ Shared contract changes and compatibility implications, grouped by application v
 ### Added
 
 - Define [Mac Desk Deck v6](desk-deck/README.md) with `action = 11` (`full`, `selection`, `cancel`) and `actionMask` bits `6` and `7` for direct capture and Screen Recording permission advertisement, keeping the v5 sample shape and v1–v5 compatibility.
+- Define Desk Deck v7 with live selection state in sample bit `8`, keeping the v6 command format and v1–v6 sample bounds.
 - Define [Audio Sharing v1](audio-sharing/README.md) for Mac-to-Android
   playback with stream-bound Start/Ready/Stop, playback health reports, and
   bounded PCM over authenticated LAN DATA.

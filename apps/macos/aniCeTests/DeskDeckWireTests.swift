@@ -48,8 +48,8 @@ final class DeskDeckWireTests: XCTestCase {
     let root = try SessionFixtures().root("desk-deck-vectors")
     let valid = try XCTUnwrap(root["valid"] as? [[String: Any]])
     let invalid = try XCTUnwrap(root["invalid"] as? [[String: Any]])
-    XCTAssertGreaterThanOrEqual(valid.count, 4)
-    XCTAssertGreaterThanOrEqual(invalid.count, 2)
+    XCTAssertGreaterThanOrEqual(valid.count, 24)
+    XCTAssertGreaterThanOrEqual(invalid.count, 19)
 
     var versions = Set<Int64>()
     for row in valid {
@@ -58,7 +58,7 @@ final class DeskDeckWireTests: XCTestCase {
       XCTAssertEqual(try message.encode(), bytes)
       versions.insert(message.version)
     }
-    XCTAssertEqual(versions, Set([1, 2, 3, 4, 5, 6]))
+    XCTAssertEqual(versions, Set([1, 2, 3, 4, 5, 6, 7]))
 
     for row in invalid {
       let bytes = try SessionFixtures().b(row, "bytes")
@@ -299,19 +299,23 @@ final class DeskDeckWireTests: XCTestCase {
 
     let secondSelection = FakeScreenshotHandle(initialRunning: true)
     backend.nextHandle = secondSelection
-    let replacedResult = await runner.run(target: "selection", destination: "default", delay: 0)
-    XCTAssertEqual(replacedResult, 0)
-    XCTAssertTrue(firstSelection.terminated)
-    XCTAssertFalse(secondSelection.terminated)
+    let busySelection = await runner.run(target: "selection", destination: "default", delay: 0)
+    XCTAssertEqual(busySelection, 6)
+    XCTAssertFalse(firstSelection.terminated)
+    XCTAssertEqual(backend.spawnedArguments.count, 1)
 
     let cancelled = await runner.run(target: "cancel", destination: "", delay: -1)
     XCTAssertEqual(cancelled, 0)
-    XCTAssertTrue(secondSelection.terminated)
+    XCTAssertTrue(firstSelection.terminated)
 
     let immediateCrash = FakeScreenshotHandle(initialRunning: false, status: 1)
     backend.nextHandle = immediateCrash
     let crashResult = await runner.run(target: "selection", destination: "default", delay: 0)
     XCTAssertEqual(crashResult, 7)
+
+    backend.nextHandle = FakeScreenshotHandle(initialRunning: false, status: 0)
+    let alreadyEnded = await runner.run(target: "selection", destination: "default", delay: 0)
+    XCTAssertEqual(alreadyEnded, 1)
 
     let fullSuccess = FakeScreenshotHandle(initialRunning: false, status: 0)
     backend.nextHandle = fullSuccess
@@ -335,12 +339,14 @@ final class DeskDeckWireTests: XCTestCase {
     defer { model.retired(channel.descriptor); model.shutdown() }
 
     model.available(channel)
-    for _ in 0..<50 where channel.sentData.count < 6 {
+    for _ in 0..<50 where channel.sentData.count < 7 {
       try await Task.sleep(for: .milliseconds(10))
     }
     let capabilities = try channel.sentData.compactMap(MacDeskDeckMessage.decode).filter { $0.kind == 1 }
+    let v7Cap = try XCTUnwrap(capabilities.first { $0.version == 7 })
     let v6Cap = try XCTUnwrap(capabilities.first { $0.version == 6 })
     let v5Cap = try XCTUnwrap(capabilities.first { $0.version == 5 })
+    XCTAssertEqual(v7Cap.number(0), v6Cap.number(0))
     XCTAssertEqual(v6Cap.number(0) & 64, 64)
     XCTAssertEqual(v6Cap.number(0) & 128, 0)
     XCTAssertLessThanOrEqual(v5Cap.number(0), 63)
@@ -374,10 +380,16 @@ final class DeskDeckWireTests: XCTestCase {
       ]).encode(),
       on: channel.descriptor
     )
-    for _ in 0..<50 where !firstSelection.isRunning && backend.spawnedArguments.isEmpty {
+    for _ in 0..<50 {
+      let messages = try channel.sentData.compactMap(MacDeskDeckMessage.decode).filter { $0.string(0) == sub }
+      if messages.contains(where: { $0.kind == 5 }), messages.filter({ $0.kind == 3 }).count >= 2 { break }
       try await Task.sleep(for: .milliseconds(10))
     }
-    try await Task.sleep(for: .milliseconds(30))
+    let legacy = try channel.sentData.compactMap(MacDeskDeckMessage.decode).filter { $0.string(0) == sub }
+    XCTAssertEqual(legacy.first(where: { $0.kind == 5 })?.number(2), 0)
+    let legacySamples = legacy.filter { $0.kind == 3 }
+    XCTAssertGreaterThanOrEqual(legacySamples.count, 2)
+    XCTAssertTrue(legacySamples.allSatisfy { $0.version == 6 && $0.number(8) <= 255 })
     XCTAssertFalse(firstSelection.terminated)
 
     // Stopping the owning subscription cancels the active interactive capture.
@@ -387,11 +399,11 @@ final class DeskDeckWireTests: XCTestCase {
     // Starting again on a new subscription publishes bit 256, rejects overlapping starts with Busy (6),
     // and clears bit 256 when the Mac selection exits locally.
     let sub2 = UUID().uuidString.lowercased()
-    _ = await model.handle(try MacDeskDeckMessage(version: 6, kind: 2, fields: [.text(sub2)]).encode(), on: channel.descriptor)
+    _ = await model.handle(try MacDeskDeckMessage(version: 7, kind: 2, fields: [.text(sub2)]).encode(), on: channel.descriptor)
     let secondSelection = FakeScreenshotHandle(initialRunning: true)
     backend.nextHandle = secondSelection
     _ = await model.handle(
-      try MacDeskDeckMessage(version: 6, kind: 4, fields: [
+      try MacDeskDeckMessage(version: 7, kind: 4, fields: [
         .text(sub2), .integer(1), .integer(11), .text("selection"), .text("clipboard"), .integer(0),
       ]).encode(),
       on: channel.descriptor
@@ -409,7 +421,7 @@ final class DeskDeckWireTests: XCTestCase {
     let thirdSelection = FakeScreenshotHandle(initialRunning: true)
     backend.nextHandle = thirdSelection
     _ = await model.handle(
-      try MacDeskDeckMessage(version: 6, kind: 4, fields: [
+      try MacDeskDeckMessage(version: 7, kind: 4, fields: [
         .text(sub2), .integer(2), .integer(11), .text("selection"), .text("default"), .integer(0),
       ]).encode(),
       on: channel.descriptor
@@ -441,7 +453,7 @@ final class DeskDeckWireTests: XCTestCase {
     let otherAck = try otherChannel.sentData.compactMap(MacDeskDeckMessage.decode).last { $0.kind == 5 }
     XCTAssertEqual(otherAck?.number(2), 5)
 
-    // Local Mac completion publishes a v6 sample with bit 256 cleared.
+    // Local Mac completion publishes a v7 sample with bit 256 cleared.
     let sampleCountBeforeExit = try channel.sentData.compactMap(MacDeskDeckMessage.decode).filter { $0.kind == 3 }.count
     secondSelection.isRunning = false
     secondSelection.terminationStatus = 0

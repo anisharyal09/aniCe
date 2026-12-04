@@ -246,6 +246,7 @@ extension MacTransferModel {
     guard let batch = currentBatch, let file = batch.files.first else { return }
     automaticReceiveTask?.cancel(); automaticReceiveTask = nil
     autoReceivePreparing = false
+    receiveDecisionInProgress = false
     releaseSleepAssertion()
     interruptedOffer = previous
     recoveryPeer = descriptor; pausedTransport = descriptor.transport

@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.anisharyal09.anice.infrastructure.connections.*
@@ -101,10 +102,9 @@ class DeskDeckController(
     private var freshnessJob: Job? = null
     private var renewalJob: Job? = null
     private var interactiveScreenshotExpiryJob: Job? = null
-    private var interactiveScreenshotObservedOnMac = false
     private val submissionJobs = mutableMapOf<Long, Job>()
     private val timeoutJobs = mutableMapOf<Long, Job>()
-    private val pendingCommands = mutableMapOf<Long, PendingCommand>()
+    private val pendingCommands = mutableStateMapOf<Long, PendingCommand>()
     private val latestSliderIntents = mutableMapOf<Long, Intent>()
     private val previewIntents = mutableMapOf<Long, Intent>()
     private var snapshotPeerFingerprint: String? = null
@@ -151,6 +151,8 @@ class DeskDeckController(
         else -> "Unavailable"
     }
     fun isBusy(action: Long): Boolean = pendingCommands.values.any { it.intent.action == action }
+    val screenshotCancellationPending: Boolean
+        get() = pendingCommands.values.any { it.intent.action == 11L && it.intent.target == "cancel" }
     fun actionFeedback(action: Long): String = actionFeedbackValues[action].orEmpty()
     fun shortcutFeedback(id: String): String = shortcutFeedbackValues[id].orEmpty()
     fun isShortcutBusy(id: String): Boolean = pendingCommands.values.any { it.intent.action == 8L && it.intent.target == id }
@@ -325,7 +327,10 @@ class DeskDeckController(
             (current.actions and actionBit(action)) == 0L) return false
 
         val intent = Intent(action, value, target, revision)
-        if (pendingCommands.values.any { it.intent.action == action }) {
+        if (pendingCommands.values.any {
+                it.intent.action == action &&
+                    !(allowStaleCancel && interactiveScreenshotActive && it.intent.target == "selection")
+            }) {
             when (action) {
                 6L -> {
                     latestSliderIntents[action] = intent
@@ -488,13 +493,12 @@ class DeskDeckController(
             feedback = ""
             openingJob?.cancel(); openingJob = null
             openingTimeoutJob?.cancel(); openingTimeoutJob = null
-            if (message.version >= 6L) {
-                if ((message.actions and 256L) != 0L) {
-                    interactiveScreenshotObservedOnMac = true
-                    if (!interactiveScreenshotActive) setInteractiveScreenshot(true)
-                } else if (interactiveScreenshotActive && interactiveScreenshotObservedOnMac) {
-                    setInteractiveScreenshot(false)
+            if (message.version == DESK_DECK_CAPTURE_STATE_VERSION) {
+                val selectionActive = (message.actions and DESK_DECK_SELECTION_ACTIVE) != 0L
+                if (interactiveScreenshotActive && !selectionActive) {
+                    setActionFeedback(11L, "Mac selection closed.")
                 }
+                setInteractiveScreenshot(selectionActive)
             }
             startFreshnessWatch(generation, descriptor, link.subscription)
             return DataHandling.HANDLED
@@ -565,6 +569,9 @@ class DeskDeckController(
             val pending = pendingCommands[message.commandId] ?: return DataHandling.DISCARDED
             if (!isCurrent(descriptor, message.subscription, pending.generation) || pending.descriptor != descriptor || pending.subscription != message.subscription) return DataHandling.DISCARDED
             val result = when {
+                message.result == 0L && message.version == DESK_DECK_CAPTURE_STATE_VERSION &&
+                    pending.intent.action == 11L && pending.intent.target == "selection" && !interactiveScreenshotActive ->
+                    "Mac accepted the selection request."
                 message.result == 0L -> successText(pending.intent)
                 message.result == 1L -> "Control target changed. Refresh the deck."
                 message.result == 2L -> "Control is unsupported on this Mac."
@@ -578,9 +585,9 @@ class DeskDeckController(
                 pending.intent.action == 9L -> "Do Not Disturb status is unconfirmed. Check Focus before trying again."
                 else -> "Mac action failed."
             }
-            if (pending.intent.action == 11L) {
+            // V7 samples own live selection state; an older command result cannot reopen it.
+            if (pending.intent.action == 11L && message.version < DESK_DECK_CAPTURE_STATE_VERSION) {
                 if (message.result == 0L) {
-                    interactiveScreenshotObservedOnMac = false
                     setInteractiveScreenshot(pending.intent.target == "selection")
                 } else if (pending.intent.target == "cancel" && message.result == 5L) {
                     setInteractiveScreenshot(false)
@@ -804,9 +811,9 @@ class DeskDeckController(
     }
 
     private fun setInteractiveScreenshot(active: Boolean) {
+        if (interactiveScreenshotActive == active) return
         interactiveScreenshotExpiryJob?.cancel()
         interactiveScreenshotExpiryJob = null
-        if (!active) interactiveScreenshotObservedOnMac = false
         interactiveScreenshotActive = active
         if (active) {
             val expectedGeneration = generation

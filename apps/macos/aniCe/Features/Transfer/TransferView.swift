@@ -597,22 +597,31 @@ struct TransferView: View {
         Text("Save to: \(model.receiveDestinationPreferences.summary)")
           .font(.caption).foregroundStyle(AniCePalette.secondaryText(colorScheme))
       }
-      if model.autoReceivePreparing {
-        Text("Checking the saved folder…")
+      if model.receiveOfferBusy {
+        Text("Working on this offer…")
           .font(.caption).foregroundStyle(AniCePalette.secondaryText(colorScheme))
       }
 
       actionGroup {
-        Button(model.autoReceivePreparing ? "Preparing…" : "Accept") {
-          Task { await model.acceptIncomingOffer() }
+        Button("Accept") {
+          let operation = model.epoch
+          Task {
+            guard model.epoch == operation, model.pendingOffer?.id == batch.id else { return }
+            await model.acceptIncomingOffer()
+          }
         }
         .buttonStyle(AniCeButtonStyle(prominent: true, compact: compact))
-        .disabled(model.autoReceivePreparing)
+        .disabled(model.receiveOfferBusy)
 
         Button("Decline", role: .cancel) {
-          Task { await model.rejectIncomingOffer(reason: 0) }
+          let operation = model.epoch
+          Task {
+            guard model.epoch == operation, model.pendingOffer?.id == batch.id else { return }
+            await model.rejectIncomingOffer(reason: 0)
+          }
         }
         .buttonStyle(AniCeButtonStyle(compact: compact))
+        .disabled(model.receiveDecisionInProgress)
       }
     }
   }

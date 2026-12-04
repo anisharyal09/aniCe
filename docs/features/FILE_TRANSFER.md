@@ -1,6 +1,6 @@
 # Local File Transfer
 
-Transfer batches of 1–128 files between trusted Mac and Android devices over their existing authenticated LAN or BLE sessions. Both peers must advertise file-transfer support. Ready LAN is preferred; BLE remains available under the rules below. The receiver approves each batch unless automatic receiving is enabled for that trusted sender.
+Transfer batches of 1–128 files between trusted Mac and Android devices over existing authenticated LAN or BLE sessions. Both peers must advertise file-transfer support. Ready LAN is preferred. A batch needs approval unless it qualifies for the recipient's automatic-receive setting.
 
 ## Sending
 
@@ -28,7 +28,7 @@ With automatic LAN enabled, opening a new file picker or sending a new batch req
 
 Receives default to `~/Downloads/aniCe` on Mac and `Downloads/aniCe` on Android. Each platform can remember a supported local folder and reset to its default. Android uses pending MediaStore entries for the default and a validated document-tree grant for a custom folder; cloud-only providers are unsupported.
 
-Both platforms offer **Automatically receive files** per trusted sender. New pairings enable it on both sides; existing peers keep their saved choice, and a peer with no saved choice remains off. The receiver can change this at any time. Consent and the destination are captured when a complete offer is admitted. With consent off, or when any offered filename matches the filename-extension check for direct executable, installer, script, or configuration files (`.apk`, `.dmg`, `.pkg`, `.app`, `.exe`, `.sh`, `.mobileconfig`, etc.), the receiver surfaces the full file list (prioritizing flagged files) and save folder for explicit review before approval; with consent on for normal files and archives, it validates the offer and destination before accepting. Success identifies the received files and save folder. The user can cancel an active transfer. Trust removal clears that sender’s consent. Mac background transfer notifications default on for incoming offers and verified receives.
+Both platforms offer **Automatically receive files** per trusted sender. New pairings enable it on both sides. Existing peers keep their saved choice; no saved choice means off. The receiver captures automatic consent and the destination when a complete offer arrives. Batches containing a flagged filename extension (such as `.apk`, `.dmg`, `.pkg`, `.exe`, `.sh`, or `.mobileconfig`) always require manual approval. The offer shows the save folder and an expandable file list with flagged files first. The check uses filenames and does not inspect file contents. After approval, the app verifies and saves the files. Removing trust clears the sender's consent.
 
 On Android Home, a pending manual offer appears below the connected device summary and before Quick access. The file list and destination stay visible above the equal-width **Accept** and **Decline** actions.
 

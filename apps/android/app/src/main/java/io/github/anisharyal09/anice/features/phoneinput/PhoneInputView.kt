@@ -572,18 +572,20 @@ internal fun PhoneInputScreenshotTrackpadDialog(
     connectedPeer: DeviceIdentity?,
     onDone: () -> Unit,
     onCancelScreenshot: () -> Unit,
+    canCancelScreenshot: Boolean,
     screenshotStatus: String? = null,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var startedOnce by remember { mutableStateOf(false) }
 
-    LaunchedEffect(connectedPeer?.deviceId) {
-        if (!startedOnce && connectedPeer != null && owner.compatible(connectedPeer) &&
-            owner.supportsPointer(connectedPeer) && owner.canStart(connectedPeer)
+    LaunchedEffect(owner) {
+        if (connectedPeer != null && owner.supportsPointer(connectedPeer) &&
+            owner.canStart(connectedPeer)
         ) {
-            startedOnce = true
             owner.start(connectedPeer)
         }
+    }
+    LaunchedEffect(connectedPeer) {
+        if (connectedPeer == null) owner.stop()
     }
 
     DisposableEffect(lifecycle, owner) {
@@ -613,8 +615,12 @@ internal fun PhoneInputScreenshotTrackpadDialog(
                 onStartControl = connectedPeer?.let { peer -> { owner.start(peer) } },
                 canStartControl = connectedPeer != null && compatible && owner.canStart(connectedPeer),
                 onStopControl = owner::stop,
-                statusMessage = screenshotStatus?.takeIf { it.isNotBlank() } ?: if (owner.active) null else owner.status,
+                statusMessage = listOfNotNull(
+                    screenshotStatus?.takeIf { it.isNotBlank() },
+                    owner.status.takeIf { connectedPeer != null && !owner.active },
+                ).joinToString("\n"),
                 onCancelScreenshot = onCancelScreenshot,
+                canCancelScreenshot = canCancelScreenshot,
             )
         }
     }
@@ -634,6 +640,7 @@ internal fun PhoneInputTrackpad(
     onStopControl: (() -> Unit)? = null,
     statusMessage: String? = null,
     onCancelScreenshot: (() -> Unit)? = null,
+    canCancelScreenshot: Boolean = true,
     typingField: (@Composable () -> Unit)? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -659,26 +666,28 @@ internal fun PhoneInputTrackpad(
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.align(Alignment.CenterVertically),
                 )
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (fullScreen && onCancelScreenshot != null) {
                         TextButton(
                             onClick = onCancelScreenshot,
+                            enabled = canCancelScreenshot,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Cancel capture") }
-                    } else if (fullScreen && sessionActive) {
+                    }
+                    if (fullScreen && onCancelScreenshot == null && sessionActive) {
                         TextButton(
                             onClick = { onStopControl?.invoke() ?: owner.stop() },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Stop control") }
-                    } else if (fullScreen && owner.state == PhoneInputState.STARTING) {
+                    } else if (fullScreen && onCancelScreenshot == null && owner.state == PhoneInputState.STARTING) {
                         TextButton(
                             onClick = { onStopControl?.invoke() ?: owner.stop() },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Cancel") }
-                    } else if (fullScreen && onStartControl != null) {
+                    } else if (fullScreen && !sessionActive && owner.state != PhoneInputState.STARTING && onStartControl != null) {
                         TextButton(
                             onClick = onStartControl,
                             enabled = canStartControl,
@@ -804,6 +813,7 @@ internal fun PhoneInputTrackpad(
                             isDraggingVisual -> "Dragging…"
                             enabled -> "Move to point · tap to click"
                             pointerUnavailable -> "Trackpad input needs a Mac update"
+                            onCancelScreenshot != null && !canStartControl -> "Trackpad paused"
                             else -> "Tap Start control to use the trackpad"
                         },
                         style = MaterialTheme.typography.bodyMedium,

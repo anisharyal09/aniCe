@@ -1,8 +1,8 @@
-# Mac Desk Deck v1–v6
+# Mac Desk Deck v1–v7
 
-Mac Desk Deck carries a foreground Android control panel's hardware snapshot and explicit Mac actions in existing authenticated DATA. It adds no pairing, transport, or background connection lease. V1 through v5 remain supported for older peers. V3 adds app, cached, free and swap bytes without changing older sample shapes. V2 adds richer memory and power readings, renewable foreground subscriptions, and a Mac-approved app catalog. V4 adds one Mac-approved Do Not Disturb Shortcut action. V5 adds a bounded picker for the Mac's default output device. V6 adds direct Mac screenshot capture (full screen, area selection, and active-selection cancel) and Screen Recording permission advertisement. Records stay within the session's 4,000-byte plaintext limit; v1 envelopes are at most 512 bytes and v2-v6 envelopes at most 3,800 bytes.
+Mac Desk Deck carries Mac telemetry and explicit controls in existing authenticated DATA while the Android panel is foreground. V2 adds renewable subscriptions, memory and power readings, and approved app shortcuts. V3 refines memory readings; v4 adds a Mac-local Do Not Disturb action; v5 adds the Mac output picker. V6 adds direct screenshots and Screen Recording permission status. V7 adds live area-selection state to the existing sample. Older versions retain their original fields and bounds. Envelopes are limited to 512 bytes in v1 and 3,800 bytes in v2–v7.
 
-The Mac advertises capability when a secured channel becomes available. Android opens the panel immediately, then subscribes with a fresh random UUID. The Mac sends an immediate snapshot; CPU is `-1` until a second Mach counter reading establishes a baseline. Samples are produced at most once per second. Android renews a v2 subscription every five seconds; the Mac stops sampling after fifteen seconds without renewal. Stop, backgrounding, channel retirement, or trust change ends the local subscription. Commands are never replayed after a channel or subscription change.
+The Mac advertises supported versions highest first when a secured channel becomes available. Android subscribes at the highest mutually supported version with a fresh random UUID. The Mac sends an initial snapshot; CPU is `-1` until a second Mach counter reading establishes a baseline. Periodic samples run once per second; local state changes can trigger an additional sample. Android renews v2 and newer subscriptions every five seconds; the Mac stops sampling after fifteen seconds without renewal. Stopping the panel, backgrounding, channel retirement, or trust change ends the subscription. Commands are never replayed after a channel or subscription change.
 
 ## Envelope and messages
 
@@ -10,26 +10,26 @@ The deterministic CBOR envelope is `["aniCe desk deck", version, kind, fields]`.
 
 | Kind | Direction | Version | Fields |
 | --- | --- | --- | --- |
-| 1 capability | Mac → Android | 1–6 | `[actionMask]` |
-| 2 subscribe | Android → Mac | 1–6 | `[subscription]` |
+| 1 capability | Mac → Android | 1–7 | `[actionMask]` |
+| 2 subscribe | Android → Mac | 1–7 | `[subscription]` |
 | 3 sample | Mac → Android | 1 | See `v1-sample` in CDDL |
 | 3 sample | Mac → Android | 2 | `[subscription, sequence, cpuPercent, activeBytes, wiredBytes, compressedBytes, physicalBytes, thermalState, actionMask, outputSupported, outputTarget, outputRevision, outputLevel, microphoneSupported, microphoneTarget, microphoneRevision, microphoneMuted, powerState, powerPercent, powerSource]` |
 | 3 sample | Mac → Android | 3 | V2 sample fields followed by `[appBytes, cachedBytes, freeBytes, swapBytes]` |
 | 3 sample | Mac → Android | 4 | V3 sample fields with the v4 action mask |
 | 3 sample | Mac → Android | 5 | V3 sample fields with v5 action mask and selected output ID |
-| 3 sample | Mac → Android | 6 | V5 sample fields with v6 action mask |
-| 4 command | Android → Mac | 1–6 | `[subscription, commandID, action, target, revision, value]` |
-| 5 result | Mac → Android | 1–6 | `[subscription, commandID, result]` |
-| 6 stop | Android → Mac | 1–6 | `[subscription]` |
-| 7 renew | Android → Mac | 2–6 | `[subscription]` |
-| 8 catalog request | Android → Mac | 2–6 | `[subscription, page]` |
-| 9 catalog page | Mac → Android | 2–6 | `[subscription, page, pageCount, catalogRevision, [[shortcutID, name]…]]` |
-| 10 catalog changed | Mac → Android | 2–6 | `[subscription, catalogRevision]` |
-| 11 output catalog request | Android → Mac | 5–6 | `[subscription, page]` |
-| 12 output catalog page | Mac → Android | 5–6 | `[subscription, page, pageCount, catalogRevision, [[outputID, name]…]]` |
-| 13 output catalog changed | Mac → Android | 5–6 | `[subscription, catalogRevision]` |
+| 3 sample | Mac → Android | 6–7 | V5 sample fields with the negotiated version's action mask |
+| 4 command | Android → Mac | 1–7 | `[subscription, commandID, action, target, revision, value]` |
+| 5 result | Mac → Android | 1–7 | `[subscription, commandID, result]` |
+| 6 stop | Android → Mac | 1–7 | `[subscription]` |
+| 7 renew | Android → Mac | 2–7 | `[subscription]` |
+| 8 catalog request | Android → Mac | 2–7 | `[subscription, page]` |
+| 9 catalog page | Mac → Android | 2–7 | `[subscription, page, pageCount, catalogRevision, [[shortcutID, name]…]]` |
+| 10 catalog changed | Mac → Android | 2–7 | `[subscription, catalogRevision]` |
+| 11 output catalog request | Android → Mac | 5–7 | `[subscription, page]` |
+| 12 output catalog page | Mac → Android | 5–7 | `[subscription, page, pageCount, catalogRevision, [[outputID, name]…]]` |
+| 13 output catalog changed | Mac → Android | 5–7 | `[subscription, catalogRevision]` |
 
-V3 uses the v2 sample fields followed by `[appBytes, cachedBytes, freeBytes, swapBytes]`. V4 keeps the v3 sample shape and adds one Do Not Disturb action-mask bit. V5 keeps the v3 sample fields and appends the selected default output's opaque ID (or an empty string when unavailable); bit 5 advertises output switching. V6 keeps the v5 sample layout and expands `actionMask` to `0..255`. The Mac advertises v6 down through v1 capabilities; the phone subscribes at the highest mutually supported version. Results, renewal and catalogs use that subscription version. A v3 receiver never interprets a v2 category sum as a v3 used-memory reading.
+V3 appends `[appBytes, cachedBytes, freeBytes, swapBytes]` to the v2 sample. V4 keeps the v3 layout and adds the Do Not Disturb action bit. V5 appends the selected output's opaque ID, or an empty string when unavailable. V6 and v7 keep the v5 sample layout. Both use a `0..255` capability mask; only v7 samples allow `0..511`. Commands, results, renewal, and catalogs use the subscription version.
 
 Each v2 catalog page has at most eight entries. A catalog has at most 32 apps and four pages. Names are nonempty, control-free UTF-8 text no longer than 80 UTF-16 code units. IDs and revisions are canonical lowercase UUIDs. After an approval changes, the Mac sends kind 10 with the new revision. Android discards partial pages and requests page zero for that revision; pages from a different revision are ignored. A command using a previous revision cannot launch a revoked entry.
 
@@ -45,12 +45,17 @@ Unsupported output controls use `supported=false`, empty target and revision str
 
 ## Commands and approval
 
-`actionMask` bit 0 is Lock Mac, bit 1 is the legacy Blender launch, bit 2 is the legacy Terminal launch, and bit 3 is the native Screenshot toolbar. V4 adds bit 4 for a locally approved Do Not Disturb Shortcut; v5 adds bit 5 for default-output selection; v6 adds bit 6 (`64`) for direct `/usr/sbin/screencapture` support (`action = 11`) and bit 7 (`128`) when macOS Screen Recording access is currently granted for direct full-screen capture. In v6 samples (`kind = 3`), bit 8 (`256`) indicates whether an interactive area selection (`target == "selection"`) is currently active for that owning subscription; Mac clears it and publishes an immediate sample when the selection exits, is cancelled, or expires. Output-volume and microphone support are reported in each sample because the active hardware can change.
+`actionMask` bit 0 is Lock Mac, bits 1–2 are legacy Blender and Terminal launches, and bit 3 is the native Screenshot toolbar. Bit 4 is the configured Do Not Disturb Shortcut; bit 5 is output switching. Bit 6 (`64`) advertises direct screenshot support; bit 7 (`128`) indicates Screen Recording access for full-screen capture. In v7 samples only, bit 8 (`256`) reports an active crosshair on the owning subscription. Output-volume and microphone support are reported separately in each sample.
 
-Action codes are lock `1`, set microphone mute `2`, launch Blender `3` (v1 compatibility only), launch Terminal `4` (v1 compatibility only), Screenshot toolbar `5`, set output volume `6`, brightness `7` (v1 compatibility only), and launch an approved app `8` (v2 only). V4 adds run the approved Do Not Disturb Shortcut `9`, with empty target/revision and value `-1`. V5 adds set the Mac's default output device `10`, with an output ID and current output-catalog revision in `target` and `revision`, and value `-1`. V6 adds direct screenshot capture `11`:
-- `target == "full"`: `revision` is `"default"` (Mac default save settings via `-p`) or `"clipboard"` (`-c`), and `value` is `0`, `3`, or `5` seconds. Waits for `/usr/sbin/screencapture -T <delay> (-p | -c)` completion and returns `0` (`applied`), `2` (`unsupported`), `3` (`permission-needed`), `6` (`busy`), or `7` (`failed`).
-- `target == "selection"`: `revision` is `"default"` or `"clipboard"`, and `value` is `0`. Spawns `/usr/sbin/screencapture -i -s (-p | -c)` (crosshair area selection only) and returns `0` once interactive capture starts cleanly (`2`, `6`, or `7` on error). Result `0` confirms the crosshair started, not that an image was saved. The owning Desk Deck subscription keeps capture ownership across any full-screen trackpad overlay on Android; stopping, expiring, or retiring the owning subscription/channel on Mac cancels the active selection, and Android clears its active state on cancel (`0` or `5`), v6 sample bit 8 (`256`) clearing after selection was observed, subscription stop, or bounded 180 s expiry.
-- `target == "cancel"`: `revision` is `""` and `value` is `-1`. Terminates only an active aniCe-spawned interactive capture process (`0` if cancelled, `5` if none active).
+Action codes are lock `1`, set microphone mute `2`, launch Blender `3` (v1 only), launch Terminal `4` (v1 only), Screenshot toolbar `5`, set output volume `6`, brightness `7` (v1 only), and launch an approved app `8` (v2+). V4 adds the approved Do Not Disturb Shortcut `9` (empty target/revision, value `-1`). V5 adds set default output `10` (output ID, catalog revision, value `-1`). V6 and v7 use the same direct screenshot action `11`:
+
+| Target | Revision | Value | Result and effect |
+| --- | --- | --- | --- |
+| `full` | `default` or `clipboard` | `0`, `3`, or `5` seconds | Runs `/usr/sbin/screencapture -T <delay>` with `-p` or `-c`; waits for exit, bounded to the delay plus eight seconds after launch. Returns `0`, `2`, `3`, `6`, or `7`. |
+| `selection` | `default` or `clipboard` | `0` | Runs `/usr/sbin/screencapture -i -s` with `-p` or `-c`. `0` acknowledges an active crosshair, without confirming an image was saved. A superseded or already ended start returns `1`; other failures use `2`, `6`, or `7`. |
+| `cancel` | `""` | `-1` | Requests termination of the owning subscription's crosshair. Returns `0` when termination was requested or `5` when that subscription owns no active selection. |
+
+One selection owns the Mac capture process at a time. The subscription remains active while Android shows its trackpad overlay. Stop, lease expiry, and channel retirement cancel the owned selection; the Mac also ends it after 180 seconds. For v7, the Mac publishes an updated sample promptly on local exit, accepted cancellation, or that timeout if the subscription is still live. The phone uses the latest ordered v7 sample as the authority for opening or closing the overlay, regardless of when the command reply arrives. V6 peers keep direct capture and cancel with the original sample mask; the phone uses the Mac's mouse or trackpad for v6 area selection.
 
 V2 app launch carries the opaque approved `shortcutID` in `target`, the current catalog revision in `revision`, and value `-1`; it never carries a filesystem path, shell command, script, or URL. The Mac resolves the current locally approved bundle and verifies its bundle identifier, path, and resource identity immediately before launch. The Shortcut action similarly uses only the locally selected Shortcut identifier; the phone cannot choose an arbitrary Shortcut or supply executable content.
 

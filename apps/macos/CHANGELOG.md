@@ -7,7 +7,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 ### Added
 
 - Add an **Open aniCe at login** toggle under **Settings → General → Startup** backed by `SMAppService.mainApp` (off by default, with approval recovery).
-- Add Desk Deck v6 direct screenshot capture (`full`, `selection`, `cancel`) via `/usr/sbin/screencapture` with bounded process ownership and a **Screen Recording** row in **Settings → Permissions**.
+- Add Desk Deck direct screenshot capture via `/usr/sbin/screencapture`, a **Screen Recording** permission row, and v7 selection status tied to its owning subscription.
 - Send Mac system audio to Android with inline LAN setup, explicit capture
   preparation and Start/Stop controls. **Also play through Mac speakers** is
   off by default.
@@ -45,6 +45,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Serialize incoming file offer decisions so a second click cannot start another receive or replace the staging file.
 - Include dates on older Messages timestamps (and years on prior-year items), show dates alongside times in Clipboard activity, Clipboard history, and the Quick Paste Tray, and align Clipboard activity origin labels and history metadata.
 - Update `PairingTests` after `Op 5` server-handle consumption and update the `FeaturesView` guide footer label check in `NavigationAppearanceTests`.
 - Isolate the Messages reply composer, auto-load conversations on LAN-only connect and after initial split-view history, queue rapid conversation switches, highlight the selected split-view thread, clear local unread badges once viewed, enrich live alerts quietly when LAN icons arrive, and request low BLE connection latency on central admission.

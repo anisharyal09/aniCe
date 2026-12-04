@@ -109,6 +109,7 @@ enum TransferEvent: Equatable {
   let notificationPreferences: TransferNotificationPreferences
   let autoReceivePreferences: TransferAutoReceivePreferences
   let receiveDestinationPreferences: TransferReceiveDestinationPreferences
+  @ObservationIgnored let checkReceiveCapacity: @Sendable (URL, Int64) async throws -> Void
   var state: TransferState = .idle {
     didSet {
       if case .transferring(_, _, _, let bytes, _, _, _) = state,
@@ -131,6 +132,8 @@ enum TransferEvent: Equatable {
   var routeNotice: String?
   var receiveDestinationError: String?
   var autoReceivePreparing = false
+  var receiveDecisionInProgress = false
+  var receiveOfferBusy: Bool { autoReceivePreparing || receiveDecisionInProgress }
   var automaticReceiveTask: Task<Void, Never>?
   var pendingAutomaticReceive: MacPendingAutomaticReceive?
   var dropReservation: UUID?
@@ -364,10 +367,12 @@ enum TransferEvent: Equatable {
        notificationPreferences: TransferNotificationPreferences = TransferNotificationPreferences(),
        autoReceivePreferences: TransferAutoReceivePreferences = TransferAutoReceivePreferences(),
        receiveDestinationPreferences: TransferReceiveDestinationPreferences = TransferReceiveDestinationPreferences(),
+       checkReceiveCapacity: @escaping @Sendable (URL, Int64) async throws -> Void = TransferReceiveStorage.checkCapacity,
        closeSource: @escaping @Sendable (FileHandle) throws -> Void = { try $0.close() }) {
     self.notificationPreferences = notificationPreferences
     self.autoReceivePreferences = autoReceivePreferences
     self.receiveDestinationPreferences = receiveDestinationPreferences
+    self.checkReceiveCapacity = checkReceiveCapacity
     precondition(recoveryURL == nil || identity != nil)
     self.pauseTimeout = pauseTimeout
     self.resumeTimeout = resumeTimeout
@@ -887,6 +892,7 @@ extension MacTransferModel {
     routeNotice = nil
     automaticReceiveTask?.cancel(); automaticReceiveTask = nil
     autoReceivePreparing = false
+    receiveDecisionInProgress = false
     pendingAutomaticReceive = nil
     rendezvousWait?()
     retainedBatch = nil; offerReplayed = false; restoredSender = false

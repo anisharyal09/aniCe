@@ -10,7 +10,7 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Added
 
-- Add direct Mac Desk Deck v6 screenshot controls (**Full screen** with `Now` / `3s` / `5s` timer and **Selected area**, saving to Mac default or Mac clipboard) with Mac Screen Recording permission status and an opt-in (default-off) **Control Mac** full-screen trackpad redirect.
+- Add direct Mac Desk Deck screenshots with **Full screen**, **Selected area**, and local saving to Mac default or Mac clipboard. With v7, the optional phone trackpad closes when the Mac selection ends.
 - Add [**Experimental** Audio Sharing](docs/features/AUDIO_SHARING.md) between
   trusted Macs and Android phones over encrypted LAN, one direction at a time,
   with live Home and Mac menu-bar companion status and Stop controls for both directions.
@@ -30,7 +30,6 @@ Shared product changes, repository structure, documentation and development conv
 - Bound release-note Markdown parsing and native inline styling across Mac and Android, and prevent stale update reviews from resurrecting or duplicating.
 - Refine native notification attribution, quiet updates, and operation-bound actions for mirrored alerts, Messages, and file transfers.
 - Require explicit review for incoming file batches with executable, installer, script, or configuration filename extensions (including review-only Mac notifications and full viewable file lists), and enable Mac background transfer notifications by default.
-- Keep Desk Deck screenshot capture single-owned across the full-screen trackpad overlay, align Android full-screen screenshot deadlines with macOS, and clean up active Mac captures on subscription stop or disconnect.
 - Raise the macOS deployment target to 14.2 for system audio capture.
 - Select native CI, dependency review and CodeQL work by changed inputs while preserving an always-reported merge gate and exact-commit release evidence. Share Cargo downloads across compatible jobs.
 - Skip redundant nightly Android emulator runs after successful verification, retain full weekly checks, and run the physical device lab on demand.
@@ -40,6 +39,7 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Fixed
 
+- Prevent duplicate approval or rejection of a Mac file offer while preparing its destination.
 - Remove completed PAKE server handles immediately after `Op 5` and recover cleanly from `STATES` mutex poisoning in `core/rust/pairing`.
 - Use `WIFI_MODE_FULL_LOW_LATENCY` for Audio Sharing Wi-Fi locks on all supported Android versions.
 - Keep more phone audio queued during short background stalls and resume Mac

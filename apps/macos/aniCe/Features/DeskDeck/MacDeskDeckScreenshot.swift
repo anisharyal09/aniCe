@@ -11,10 +11,6 @@ protocol DeskDeckScreenshotProcessHandle: AnyObject, Sendable {
   func forceKill()
 }
 
-extension DeskDeckScreenshotProcessHandle {
-  func forceKill() {}
-}
-
 protocol DeskDeckScreenshotBackend {
   var isAvailable: Bool { get }
   var hasScreenRecordingAccess: Bool { get }
@@ -107,7 +103,7 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
   }
 
   var onInteractiveEnded: (@MainActor () -> Void)?
-  var hasActiveInteractiveSelection: Bool { activeInteractive != nil }
+  var hasActiveInteractiveSelection: Bool { activeInteractive?.handle.isRunning == true }
   var isAvailable: Bool { backend.isAvailable }
   var hasScreenRecordingAccess: Bool { backend.hasScreenRecordingAccess }
 
@@ -141,6 +137,8 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
     }
     guard isAvailable else { return 2 }
     guard let args = Self.arguments(target: target, destination: destination, delay: delay) else { return 2 }
+    terminatingHandles.removeAll { !$0.isRunning }
+    guard terminatingHandles.isEmpty else { return 6 }
 
     if target == "full" {
       guard hasScreenRecordingAccess else { return 3 }
@@ -149,7 +147,7 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
     }
 
     if target == "selection" {
-      guard !isCapturingFull else { return 6 }
+      guard !isCapturingFull, activeInteractive == nil else { return 6 }
       return await startInteractiveSelection(arguments: args)
     }
 
@@ -172,8 +170,8 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
     for handle in pendingTermination where !handles.contains(where: { $0 === handle }) {
       handles.append(handle)
     }
-    let deadline = Date().addingTimeInterval(max(0, terminationGracePeriod))
-    while handles.contains(where: { $0.isRunning }), Date() < deadline {
+    let deadline = ProcessInfo.processInfo.systemUptime + max(0, terminationGracePeriod)
+    while handles.contains(where: { $0.isRunning }), ProcessInfo.processInfo.systemUptime < deadline {
       Thread.sleep(forTimeInterval: 0.01)
     }
     for handle in handles where handle.isRunning {
@@ -198,6 +196,7 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
     guard let current = activeInteractive else { return false }
     activeInteractive = nil
     current.handle.onTermination = nil
+    guard current.handle.isRunning else { return false }
     current.handle.terminate()
     trackTerminating(current.handle)
     return true
@@ -260,7 +259,6 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
   }
 
   private func startInteractiveSelection(arguments: [String]) async -> Int64 {
-    _ = cancelInteractive()
     interactiveGeneration &+= 1
     let generation = interactiveGeneration
     let handle: any DeskDeckScreenshotProcessHandle
@@ -269,7 +267,7 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
 
     lastInteractiveExit = nil
     if !handle.isRunning {
-      return handle.terminationStatus == 0 ? 0 : 7
+      return handle.terminationStatus == 0 ? 1 : 7
     }
     activeInteractive = (generation, handle)
     handle.onTermination = { [weak self] code in
@@ -285,9 +283,8 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
     interactiveWatchdog = Task { @MainActor [weak self] in
       try? await Task.sleep(for: self?.interactiveMaxLifetime ?? .seconds(180))
       guard !Task.isCancelled, let self, self.activeInteractive?.id == generation else { return }
-      if self.cancelInteractive() {
-        self.onInteractiveEnded?()
-      }
+      _ = self.cancelInteractive()
+      self.onInteractiveEnded?()
     }
 
     try? await Task.sleep(for: startupCheckDelay)
@@ -296,11 +293,11 @@ struct SystemDeskDeckScreenshotBackend: DeskDeckScreenshotBackend {
       return 6
     }
     if let exit = lastInteractiveExit, exit.id == generation {
-      return exit.code == 0 ? 0 : 7
+      return exit.code == 0 ? 1 : 7
     }
-    if activeInteractive?.id == generation {
-      return handle.isRunning || handle.terminationStatus == 0 ? 0 : 7
-    }
-    return 0
+    guard activeInteractive?.id == generation else { return 1 }
+    if handle.isRunning { return 0 }
+    _ = cancelInteractive()
+    return handle.terminationStatus == 0 ? 1 : 7
   }
 }

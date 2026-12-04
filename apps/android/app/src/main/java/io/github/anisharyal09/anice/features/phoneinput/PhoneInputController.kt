@@ -30,8 +30,8 @@ class PhoneInputController(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : FeatureHandler {
     private class Link(val channel: SecuredChannel) {
-        var remoteTextBytes = 0L
-        var remoteEvents = 0L
+        var remoteTextBytes by mutableStateOf(0L)
+        var remoteEvents by mutableStateOf(0L)
         val queue = ArrayDeque<ByteArray>()
         var pendingPointer: PendingPointer? = null
         var pointerFlushJob: Job? = null
@@ -52,7 +52,7 @@ class PhoneInputController(
     private data class ActiveSession(val id: String, var sequence: Long = 0L)
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private var link: Link? = null
+    private var link by mutableStateOf<Link?>(null)
     private var pendingStart: PendingStart? = null
     private var startTimeout: Job? = null
     private var activeSession: ActiveSession? = null

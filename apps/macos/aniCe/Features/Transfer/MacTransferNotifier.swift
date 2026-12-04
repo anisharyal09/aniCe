@@ -350,7 +350,7 @@ struct TransferNotificationContent {
   private func isCurrent(_ delivery: Delivery) -> Bool {
     guard let model, model.epoch == delivery.operation else { return false }
     if Category.isOffer(delivery.content.categoryIdentifier) {
-      return model.pendingOffer?.id == delivery.batchId && !model.autoReceivePreparing
+      return model.pendingOffer?.id == delivery.batchId && !model.receiveOfferBusy
     }
     guard case .completed(let batchId, _, _) = model.state else { return false }
     return model.receiving && batchId == delivery.batchId

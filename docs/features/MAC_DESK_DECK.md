@@ -23,7 +23,8 @@ Meters refresh about once per second while subscribed. History clears when the s
 
 - **Mute input** controls only the Mac's current default input, and only when Core Audio exposes a writable mute property. If unavailable, choose an input in Mac System Settings → Sound → Input; some devices have no software mute control. It is not a hardware kill switch and does not affect apps using another input.
 - **Lock Mac** requests the public Control–Command–Q session-lock shortcut when Mac Event Posting permission is available. If it is missing, tap the tile for setup guidance; access is granted on the Mac.
-- **Screenshot** opens direct Mac screenshot controls on Desk Deck v6 Macs: choose **Full screen** (with optional `Now` / `3s` / `5s` timer and Mac Screen Recording permission) or **Selected area** (starts macOS's crosshair directly, with an opt-in, default-off **Control Mac** full-screen trackpad redirect when Bluetooth and Event Posting access are ready), and choose **Save to** (`Mac default` or `Mac clipboard`). Captured images stay on the Mac and are not sent to the phone. Older v1–v5 Macs retain the one-tap native Mac Screenshot toolbar launcher.
+- **Screenshot** opens direct Mac screenshot controls on v6 or newer Macs. Choose **Full screen** (`Now`, `3s`, or `5s`; requires Mac Screen Recording) or **Selected area**, and set **Save to** to **Mac default** or **Mac clipboard**. Images stay on the Mac. V1–v5 open the native Mac Screenshot toolbar.
+- **Selected area** opens a crosshair on the Mac. Use the Mac's mouse or trackpad, or use **Open trackpad** from the phone with v7, an authenticated Bluetooth connection to the same Mac, and Mac Event Posting access. The **Open Mac trackpad for selection** preference is off by default. The phone returns to Desk Deck when the Mac reports the crosshair closed. **Done** and Back also stop phone input and request cancellation if the selection is still open. If cancellation is unconfirmed, reopen **Screenshot** to retry while the selection is shown, even if the readings are stale.
 - **DND mode** runs the separate Mac-local toggle Shortcut selected in Mac Settings → Do Not Disturb → Desk Deck button. It does not sync the change to the phone. aniCe confirms only that the Shortcut ran; check Focus on the Mac to confirm the result.
 - **Mac output volume** sets the current default output's absolute volume when macOS exposes a writable system control. A target change rejects stale writes; slider movement keeps only the latest queued value.
 - **Output device** lists connected Mac audio outputs and shows the current default. Choosing one changes macOS's default output alongside the volume slider; apps with their own output selection may keep using it. Device changes refresh the list while the deck is open; a removed device or stale list is rejected and can be refreshed from the phone.
@@ -31,7 +32,7 @@ Meters refresh about once per second while subscribed. History clears when the s
 - App approvals are tied to both the selected bundle and its executable file identity. Moving, replacing, or revoking the app invalidates the shortcut; reapprove a replacement in Settings → Desk Deck. Removing a phone's trust removes that phone's saved approvals.
 - Brightness remains unsupported because macOS has no documented general display-brightness setter for this app; aniCe does not use private APIs or helper tools.
 
-Every control has independent feedback. Telemetry controls require a fresh sample and are scoped to the current subscription. A request without a response is shown as unconfirmed and is never replayed automatically.
+Controls use the current subscription. New screenshot requests and telemetry-dependent controls require fresh readings; **Cancel capture** can still use the owning connection with stale readings. An unconfirmed request is never replayed automatically.
 
 ## Find Mac
 
@@ -51,6 +52,6 @@ Desk Deck stays within the regular Android app shell. The app bar Back button an
 
 ## Implementation and protocol
 
-V1 through v5 remain available for older Macs. V3 adds app, cache, free and swap readings with explicit unavailable values. V4 adds the selected Do Not Disturb Shortcut while retaining the v3 sample shape. V5 adds the Mac output picker using a bounded, revisioned catalog and opaque route IDs. V6 adds direct Mac screenshot actions (`full`, `selection`, `cancel`) and Screen Recording permission advertisement while keeping the v5 sample layout. V2 supplies power samples, renewable subscriptions, and paged approved-app catalogs. Device Power is a separate event-driven capability: each device can show its trusted peer's battery and charging status without opening Desk Deck. Neither capability opens a connection or extends another feature's lease.
+V2 adds renewable subscriptions, power readings and a paged approved-app catalog. V3 refines memory readings, v4 adds the local Do Not Disturb Shortcut, and v5 adds a revisioned output picker. V6 adds direct screenshots, and v7 reports when an area selection ends. Device Power reports battery and charging state without keeping Desk Deck or a connection open.
 
-See the [Desk Deck v1–v6 contract](../../protocol/desk-deck/README.md) and [Device Power v1 contract](../../protocol/device-power/README.md).
+See the [Desk Deck contract](../../protocol/desk-deck/README.md) and [Device Power contract](../../protocol/device-power/README.md).

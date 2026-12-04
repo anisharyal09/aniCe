@@ -184,7 +184,7 @@ extension MacTransferModel {
   }
 
   func acceptIncomingOffer() async {
-    guard !autoReceivePreparing else { return }
+    guard pendingOffer != nil, !receiveOfferBusy else { return }
     do {
       let destination = try receiveDestinationPreferences.folderForReceive()
       await acceptIncomingOffer(destination: destination)
@@ -194,7 +194,7 @@ extension MacTransferModel {
   }
 
   func acceptIncomingOffer(destination: URL, automatic: Bool = false) async {
-    guard automatic || !autoReceivePreparing else { return }
+    guard !receiveDecisionInProgress, automatic || !autoReceivePreparing else { return }
     guard case .incomingOffer(let batch) = state, let channel = activeChannel else { return }
     guard channel.descriptor.peer.deviceId == transferPeerDeviceId,
       channel.descriptor.peer.fingerprint == transferPeerFingerprint else {
@@ -204,13 +204,15 @@ extension MacTransferModel {
     receiveDestinationError = nil
     acquireSleepAssertion()
     let operation = epoch
+    receiveDecisionInProgress = true
+    defer { if operation == epoch { receiveDecisionInProgress = false } }
     do {
       if let identity = recoveryIdentity, recoveryStore != nil {
         let local = try await identity.publicIdentity().fingerprint
         guard operation == epoch else { return }
         recoveryLocal = local
       }
-      try await TransferReceiveStorage.checkCapacity(destination, bytes: batch.totalBytes)
+      try await checkReceiveCapacity(destination, batch.totalBytes)
       guard operation == epoch else { return }
     } catch {
       if operation == epoch {
@@ -234,14 +236,13 @@ extension MacTransferModel {
 
     do { try await prepareReceiverForFile(at: 0, in: batch) }
     catch {
+      guard operation == epoch else { return }
       receiverStorage = nil
       receiverPartFileURL = nil
       destinationFolder = nil
       receiving = false
-      if operation == epoch {
-        releaseSleepAssertion()
-        receiveDestinationError = "Cannot create destination: \(error.localizedDescription)"
-      }
+      releaseSleepAssertion()
+      receiveDestinationError = "Cannot create destination: \(error.localizedDescription)"
       return
     }
     guard operation == epoch, activeChannel?.descriptor == channel.descriptor else {
@@ -269,7 +270,8 @@ extension MacTransferModel {
   }
 
   func rejectIncomingOffer(reason: Int64 = 0) async {
-    guard case .incomingOffer(let batch) = state, let channel = activeChannel else { return }
+    guard !receiveDecisionInProgress, case .incomingOffer(let batch) = state, let channel = activeChannel else { return }
+    receiveDecisionInProgress = true
     automaticReceiveTask?.cancel()
     automaticReceiveTask = nil
     autoReceivePreparing = false
@@ -285,7 +287,7 @@ extension MacTransferModel {
   }
 
   func startAutomaticReceiveIfEligible() {
-    guard automaticReceiveTask == nil, let pending = pendingAutomaticReceive,
+    guard !receiveDecisionInProgress, automaticReceiveTask == nil, let pending = pendingAutomaticReceive,
       case .incomingOffer(let batch) = state, batch.id == pending.batchId,
       let activePeer = activeChannel?.descriptor.peer,
       activePeer.deviceId == pending.peerId, activePeer.fingerprint == pending.peerFingerprint else { return }
@@ -307,19 +309,17 @@ extension MacTransferModel {
         automaticReceiveTask = nil
       }
     }
+    guard !Task.isCancelled, operation == epoch else { return }
     do {
       let destination = try receiveDestinationPreferences.folderForReceive(pending.destination)
-      guard !Task.isCancelled, operation == epoch,
-        case .incomingOffer(let current) = state, current.id == batch.id else {
-        if operation == epoch { releaseSleepAssertion() }
-        return
-      }
+      guard !Task.isCancelled, operation == epoch else { return }
       guard activeChannel?.descriptor.peer.deviceId == pending.peerId,
         activeChannel?.descriptor.peer.fingerprint == pending.peerFingerprint else {
         releaseSleepAssertion()
         return
       }
       await acceptIncomingOffer(destination: destination, automatic: true)
+      guard !Task.isCancelled, operation == epoch else { return }
       if case .incomingOffer(let current) = state, current.id == batch.id {
         pendingAutomaticReceive = nil
         releaseSleepAssertion()

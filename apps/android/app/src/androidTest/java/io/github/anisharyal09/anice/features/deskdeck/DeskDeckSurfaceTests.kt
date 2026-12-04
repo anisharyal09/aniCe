@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.view.PixelCopy
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
@@ -23,14 +24,18 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.features.finddevice.*
+import io.github.anisharyal09.anice.features.phoneinput.PhoneInputController
+import io.github.anisharyal09.anice.features.phoneinput.PhoneInputMessage
 import io.github.anisharyal09.anice.infrastructure.connections.*
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.pairing.PairingMethod
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
+import io.github.anisharyal09.anice.infrastructure.session.Cbor
 import io.github.anisharyal09.anice.ui.EmulatorPresentationRule
 import io.github.anisharyal09.anice.ui.theme.AniCeTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -127,6 +132,124 @@ class DeskDeckSurfaceTests {
             assertEquals(0, h.posts)
         } finally {
             onMain { h.close(); activity.finish() }
+            restore()
+        }
+    }
+
+    @Test fun screenshotTrackpadEndsAndDoesNotReplayAcrossDoneBackOrRecreation() {
+        requirePreview()
+        val restore = overridePreferences("desk_deck", mapOf(
+            "selected_peer" to "mac-a",
+            "screenshot_open_trackpad" to true,
+        ))
+        val harness = Harness(context)
+        val input = PhoneInputController()
+        val bluetooth = Harness.Channel(harness.peer, "ble")
+        val version = DESK_DECK_CAPTURE_STATE_VERSION
+        val screenshotActions = 72L
+        var sequence = 0L
+        fun deckCommands() = harness.channel.sent.mapNotNull(DeskDeckMessage::decode).filter { it.kind == 4L }
+        fun inputMessages() = bluetooth.sent.mapNotNull(PhoneInputMessage::decode)
+        fun report(active: Boolean) = onMain {
+            val actions = screenshotActions or (if (active) DESK_DECK_SELECTION_ACTIVE else 0L)
+            harness.sample(version = version, actions = actions, sequence = ++sequence)
+        }
+        fun reply(command: DeskDeckMessage, result: Long = 0) = onMain {
+            val response = DeskDeckMessage(kind = 5, version = version, subscription = command.subscription,
+                commandId = command.commandId, result = result)
+            assertEquals(DataHandling.HANDLED, harness.deck.handle(harness.channel.descriptor, response.encode()))
+        }
+        fun beginTrackpad() {
+            reveal("Screenshot")
+            click("Screenshot")
+            click("Selected area")
+            val command = deckCommands().last()
+            assertEquals("selection", command.target)
+            report(active = true)
+            reply(command)
+            awaitControl("Mac trackpad")
+            onMain {
+                val start = inputMessages().last { it.kind == 2L }
+                val accepted = PhoneInputMessage.of(3, Cbor.Text(start.text(0)), Cbor.Integer(0))
+                assertEquals(DataHandling.HANDLED, input.handle(bluetooth.descriptor, accepted.encode()))
+            }
+            awaitControl("Move to point")
+        }
+
+        try {
+            onMain {
+                harness.connect(version = version, actions = screenshotActions)
+                input.available(bluetooth)
+                val capability = PhoneInputMessage.of(1, Cbor.Integer(1024), Cbor.Integer(7))
+                input.handle(bluetooth.descriptor, capability.encode())
+            }
+            val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                fun attachDeck() {
+                    lateinit var activity: MainActivity
+                    scenario.onActivity { activity = it }
+                    show(activity) {
+                        AniCeTheme {
+                            DeskDeckView(harness.deck, harness.power, harness.find, listOf(record(harness.peer)), true,
+                                onConnect = {}, onPairMac = {}, canControlMac = true,
+                                phoneInput = input, controlMacPeer = harness.peer)
+                        }
+                    }
+                    report(active = false)
+                }
+                attachDeck()
+
+                beginTrackpad()
+                report(active = false)
+                awaitAbsent("Mac trackpad")
+                assertFalse(input.active)
+                assertEquals(1, inputMessages().count { it.kind == 10L })
+                assertTrue(deckCommands().none { it.target == "cancel" })
+
+                beginTrackpad()
+                click("Done")
+                awaitAbsent("Mac trackpad")
+                assertFalse(input.active)
+                assertEquals("cancel", deckCommands().last().target)
+                onMain { harness.advance(6_001) }
+                assertTrue(harness.deck.interactiveScreenshotActive)
+                assertFalse(harness.deck.readingsAreFresh)
+                assertFalse(harness.deck.screenshotCancellationPending)
+                reveal("Screenshot")
+                click("Screenshot")
+                awaitControl("Full-screen timer")
+                reveal("Cancel capture")
+                click("Cancel capture")
+                assertEquals(2, deckCommands().count { it.target == "cancel" })
+                reply(deckCommands().last())
+                report(active = false)
+                click("Done")
+
+                beginTrackpad()
+                ParcelFileDescriptor.AutoCloseInputStream(runner.uiAutomation.executeShellCommand("input keyevent KEYCODE_BACK"))
+                    .use { it.readBytes() }
+                idle()
+                awaitAbsent("Mac trackpad")
+                assertFalse(input.active)
+                assertEquals(3, deckCommands().count { it.target == "cancel" })
+                reply(deckCommands().last())
+                report(active = false)
+
+                beginTrackpad()
+                val previous = deckCommands().last().subscription
+                val started = inputMessages().count { it.kind == 2L }
+                val commands = deckCommands().size
+                scenario.recreate()
+                attachDeck()
+                awaitAbsent("Mac trackpad")
+                assertFalse(input.active)
+                assertEquals(started, inputMessages().count { it.kind == 2L })
+                assertEquals(commands, deckCommands().size)
+                assertTrue(harness.channel.sent.mapNotNull(DeskDeckMessage::decode)
+                    .any { it.kind == 6L && it.subscription == previous })
+            }
+        } finally {
+            onMain { input.retired(bluetooth.descriptor); harness.close() }
             restore()
         }
     }
@@ -428,8 +551,8 @@ class DeskDeckSurfaceTests {
         val power = DevicePowerController(context)
         val channels = mutableListOf<Channel>()
         lateinit var channel: Channel
-        class Channel(peer: DeviceIdentity) : SecuredChannel {
-            override val descriptor = ChannelDescriptor(UUID.randomUUID().toString(), "lan", peer)
+        class Channel(peer: DeviceIdentity, transport: String = "lan") : SecuredChannel {
+            override val descriptor = ChannelDescriptor(UUID.randomUUID().toString(), transport, peer)
             val sent = mutableListOf<ByteArray>()
             override suspend fun sendData(bytes: ByteArray) { sent.add(bytes) }
         }
@@ -440,11 +563,11 @@ class DeskDeckSurfaceTests {
             deck.handle(channel.descriptor, DeskDeckMessage(kind = 1, version = version, actions = actions).encode())
             if (findCapable) find.handle(channel.descriptor, FindDeviceMessage(1).encode())
         }
-        suspend fun sample(version: Long = 3, actions: Long = 9, outputRouteID: String = "") {
+        suspend fun sample(version: Long = 3, actions: Long = 9, outputRouteID: String = "", sequence: Long = 1) {
             val subscription = channel.sent.mapNotNull(DeskDeckMessage::decode).last { it.kind == 2L }.subscription
             val gib = 1_073_741_824L
             deck.handle(channel.descriptor, DeskDeckMessage(
-                kind = 3, version = version, subscription = subscription, sequence = 1,
+                kind = 3, version = version, subscription = subscription, sequence = sequence,
                 cpuPercent = 12, memoryUsed = 8 * gib, memoryTotal = 16 * gib, thermalState = 0, actions = actions,
                 memoryActive = 4 * gib, memoryWired = 2 * gib, memoryCompressed = gib,
                 memoryApp = 3 * gib, memoryCached = 5 * gib, memoryFree = 3 * gib, memorySwap = 0,
@@ -574,7 +697,7 @@ class DeskDeckSurfaceTests {
         repeat(8) {
             val tree = root()
             if (find(tree, label)?.let { it.isVisibleToUser && bounds(tree).contains(bounds(it)) } == true) return
-            val scroll = requireNotNull(scrollable(tree)) { "Missing scroll container for $label" }
+            val scroll = requireNotNull(scrollable(tree)) { "Missing scroll container for $label\n${describe(tree)}" }
             if (!scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
                 error("Cannot reveal $label\n${describe(tree)}")
             }

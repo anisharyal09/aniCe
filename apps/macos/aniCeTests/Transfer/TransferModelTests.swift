@@ -300,6 +300,41 @@ final class TransferModelTests: XCTestCase {
     owner.cancelTransfer()
   }
 
+  func testAnIncomingOfferCannotBeAcceptedOrDeclinedTwiceWhilePreparing() async throws {
+    let entered = expectation(description: "Receive capacity check entered")
+    let (permission, release) = AsyncStream<Void>.makeStream()
+    let capacityChecks = OSAllocatedUnfairLock(initialState: 0)
+    let owner = MacTransferModel(checkReceiveCapacity: { _, _ in
+      let count = capacityChecks.withLock { $0 += 1; return $0 }
+      guard count == 1 else { return }
+      entered.fulfill()
+      var iterator = permission.makeAsyncIterator()
+      _ = await iterator.next()
+    })
+    defer { release.finish(); owner.dismiss() }
+    let channel = MockSecuredChannel()
+    owner.available(channel)
+    try await offer(owner, channel, size: 1)
+    let batch = try XCTUnwrap(owner.pendingOffer)
+    let first = Task { await owner.acceptIncomingOffer(destination: tempDir) }
+    await fulfillment(of: [entered], timeout: 2)
+    XCTAssertTrue(owner.receiveOfferBusy)
+
+    await owner.acceptIncomingOffer(destination: tempDir)
+    await owner.rejectIncomingOffer()
+    XCTAssertEqual(owner.pendingOffer?.id, batch.id)
+    XCTAssertEqual(capacityChecks.withLock { $0 }, 1)
+    release.finish()
+    await first.value
+
+    let sent = try channel.sentData.compactMap { try TransferMessage.decode($0) }
+    XCTAssertEqual(sent.filter { $0.kind == 3 }.count, 1)
+    XCTAssertFalse(sent.contains { $0.kind == 4 })
+    let partials = try FileManager.default.contentsOfDirectory(atPath: tempDir.path).filter { $0.hasSuffix(".part") }
+    XCTAssertEqual(partials.count, 1)
+    XCTAssertFalse(owner.receiveOfferBusy)
+  }
+
   func testOlderCheckpointWithoutDestinationBackendStillDecodes() async throws {
     let (saved, _, _, _) = try await checkpointFixture()
     let encoded = try JSONEncoder().encode(saved)
