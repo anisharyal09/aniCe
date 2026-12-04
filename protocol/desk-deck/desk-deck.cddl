@@ -13,12 +13,17 @@ desk-deck-v5 = ["aniCe desk deck", 5, kind: 1..13, fields: v5-fields]
 v5-fields = capability-v5 / subscribe / v5-sample / v5-command / result / stop / renew / catalog-request / catalog-page / catalog-changed /
   output-catalog-request / output-catalog-page / output-catalog-changed
 
+desk-deck-v6 = ["aniCe desk deck", 6, kind: 1..13, fields: v6-fields]
+v6-fields = capability-v6 / subscribe / v6-sample / v6-command / result / stop / renew / catalog-request / catalog-page / catalog-changed /
+  output-catalog-request / output-catalog-page / output-catalog-changed
+
 v1-fields = capability / subscribe / v1-sample / v1-command / result / stop
 v2-fields = capability / subscribe / v2-sample / v2-command / result / stop / renew / catalog-request / catalog-page / catalog-changed
 
 capability = [action-mask: 0..15]
 capability-v4 = [action-mask: 0..31]
 capability-v5 = [action-mask: 0..63]
+capability-v6 = [action-mask: 0..255]
 subscribe = [subscription: uuid]
 stop = [subscription: uuid]
 renew = [subscription: uuid]
@@ -91,4 +96,18 @@ v5-sample = [subscription: uuid, sequence: 1..4294967295, cpu-percent: -1..100,
   selected-output-id: selected-output-id]
 
 v5-command = [subscription: uuid, command-id: 1..4294967295, action: 1 / 2 / 5 / 6 / 8 / 9 / 10,
+  target: tstr, revision: tstr, value: -1..100]
+
+; V6 retains the v5 sample fields and expands the action mask for direct screenshot capture and permission state.
+v6-sample = [subscription: uuid, sequence: 1..4294967295, cpu-percent: -1..100,
+  active-bytes: 0..9223372036854775807, wired-bytes: 0..9223372036854775807, compressed-bytes: 0..9223372036854775807, physical-bytes: 0..9223372036854775807,
+  thermal-state: 0..3, action-mask: 0..255,
+  output-supported: bool, output-target: tstr, output-revision: tstr, output-level: -1..100,
+  microphone-supported: bool, microphone-target: tstr, microphone-revision: tstr, microphone-muted: bool,
+  power-state: 0..5, power-percent: -1..100, power-source: 0..3,
+  app-bytes: -1..9223372036854775807, cached-bytes: -1..9223372036854775807,
+  free-bytes: -1..9223372036854775807, swap-bytes: -1..9223372036854775807,
+  selected-output-id: selected-output-id]
+
+v6-command = [subscription: uuid, command-id: 1..4294967295, action: 1 / 2 / 5 / 6 / 8 / 9 / 10 / 11,
   target: tstr, revision: tstr, value: -1..100]

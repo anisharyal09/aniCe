@@ -6,6 +6,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Added
 
+- Add a Mac Desk Deck v6 **Screenshot** bottom sheet with **Full screen** (`Now` / `3s` / `5s` timer) and **Selected area** actions, **Save to** (`Mac default` / `Mac clipboard`) selector, active-selection **Cancel capture**, and an opt-in (default-off) **Control Mac** full-screen trackpad redirect with return to Desk Deck.
 - Play Mac audio with local media volume, verified headphone or speaker
   output, and adaptive Balanced and Lower delay modes. Receiving and speaker
   fallback default on for trusted Macs without saved choices.

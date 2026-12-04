@@ -27,7 +27,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Permissions & access",
         summary: "Capabilities stay inactive until their matching Mac or phone permission is granted.",
         symbol: "checkmark.shield",
-        body: "Open Settings → Permissions in aniCe on the device that needs access. On Mac, Event Posting is used by Control Mac and Lock Mac. System Audio Recording is used by Audio Sharing. Notifications and automatic pasteboard reading are separate.\n\nMac builds store this Mac’s device identity signing key in the login Keychain to sign pairing and authenticate encrypted sessions. macOS may prompt for Keychain access when opening aniCe or connecting—choose Always Allow for the verified app copy so it doesn’t prompt repeatedly; updates with a different signature can prompt again, and denying blocks encrypted connections.\n\nOn the phone, Permissions covers SMS, SIM selection, Find Phone notifications, Notification Access, SIM-call controls, optional caller ID and Do Not Disturb. Bluetooth, camera and Phone Audio screen-capture consent (audio only, no video) are requested when needed. Return to aniCe after changing access so the status can refresh."
+        body: "Open Settings → Permissions in aniCe on the device that needs access. On Mac, Event Posting is used by Control Mac and Lock Mac. Screen Recording is used by Desk Deck full-screen screenshots. System Audio Recording is used by Audio Sharing. Notifications and automatic pasteboard reading are separate.\n\nMac builds store this Mac’s device identity signing key in the login Keychain to sign pairing and authenticate encrypted sessions. macOS may prompt for Keychain access when opening aniCe or connecting—choose Always Allow for the verified app copy so it doesn’t prompt repeatedly; updates with a different signature can prompt again, and denying blocks encrypted connections.\n\nOn the phone, Permissions covers SMS, SIM selection, Find Phone notifications, Notification Access, SIM-call controls, optional caller ID and Do Not Disturb. Bluetooth, camera and Phone Audio screen-capture consent (audio only, no video) are requested when needed. Return to aniCe after changing access so the status can refresh."
       ),
       GuideTopicEntry(
         topic: .openLinkInMac,
@@ -41,7 +41,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Send files & Edge Drop",
         summary: "Encrypted batches up to 128 files, phone Share sheet, and Mac Edge Drop.",
         symbol: "arrow.up.doc",
-        body: "Open Features → Send files to send a batch of 1–128 files. On your phone, you can also use Share → Send to Mac. On Mac, drag local Finder files to the Edge Drop edge chosen in Settings → File transfer. Edge Drop accepts files, not folders.\n\nChoose Automatically receive files per sender and set the save folder in Mac Settings → File transfer or in the phone’s Send files panel. Without auto-receive, the receiver reviews the offer.\n\nLocal network is faster than Bluetooth. Interrupted transfers keep resume checkpoints for up to 15 minutes. Reconnect to the same peer; after local-network loss, continuing over Bluetooth needs your approval."
+        body: "Open Features → Send files to send a batch of 1–128 files. On your phone, you can also use Share → Send to Mac. On Mac, drag local Finder files to the Edge Drop edge chosen in Settings → File transfer. Edge Drop accepts files, not folders.\n\nChoose Automatically receive files per sender and set the save folder in Mac Settings → File transfer or in the phone’s Send files panel. Without auto-receive, the receiver reviews the offer. Executable and installer files still ask before saving.\n\nLocal network is faster than Bluetooth. Interrupted transfers keep resume checkpoints for up to 15 minutes. Reconnect to the same peer; after local-network loss, continuing over Bluetooth needs your approval."
       ),
       GuideTopicEntry(
         topic: .clipboardAndQuickSend,
@@ -76,7 +76,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Mac Desk Deck (from phone)",
         summary: "Live Mac CPU/memory/thermal meters, quick actions, audio output, and approved apps.",
         symbol: "slider.horizontal.3",
-        body: "Open phone Features → Mac Desk Deck for CPU, memory, thermal pressure and battery. If readings are stale, open Details and tap Refresh readings. Ping Mac can work independently of the readings.\n\nInput mute, Lock Mac and audio controls depend on hardware and permissions. Screenshot opens capture controls on Mac; the image stays there. Allow app shortcuts in Mac Settings → Desk Deck. Choose the DND mode Shortcut in Mac Settings → Do Not Disturb.\n\nDetails → Keep awake while charging applies only while Desk Deck is visible and the phone has external power."
+        body: "Open phone Features → Mac Desk Deck for CPU, memory, thermal pressure and battery. If readings are stale, open Details and tap Refresh readings. Ping Mac can work independently of the readings.\n\nInput mute, Lock Mac, Screenshot and audio controls depend on hardware and permissions. Screenshot lets you capture Full screen (with optional 3s or 5s timer, needing Mac Screen Recording permission) or Selected area (with an opt-in, default-off Control Mac full-screen trackpad redirect) to Mac default save or Mac clipboard; the image stays on the Mac. Allow app shortcuts in Mac Settings → Desk Deck. Choose the DND mode Shortcut in Mac Settings → Do Not Disturb.\n\nDetails → Keep awake while charging applies only while Desk Deck is visible and the phone has external power."
       ),
       GuideTopicEntry(
         topic: .nowPlayingAndAudio,
@@ -125,7 +125,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Menu bar, Favourites & Settings",
         summary: "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, Glass, and updates.",
         symbol: "star",
-        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme and text size. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
+        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme and text size. Use Settings → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
       ),
     ]
   }

@@ -66,6 +66,8 @@ struct MacPermissionSummary: View {
   let notifications: UNAuthorizationStatus?
   let showGranted: Bool
   var audioCapturePrepared: Bool = false
+  var screenRecordingAllowed: Bool = true
+  var onRequestScreenRecording: (() -> Void)? = nil
   var onPermissionsChanged: () -> Void = {}
   @State private var requestingNotifications = false
   @State private var notificationError: String?
@@ -124,6 +126,30 @@ struct MacPermissionSummary: View {
           Button("Pasteboard settings") {
             openSettings("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")
           }.buttonStyle(AniCeButtonStyle())
+        }
+      }
+      if showGranted || !screenRecordingAllowed {
+        permission("Screen Recording",
+          status: screenRecordingAllowed ? "Allowed" : "Not allowed",
+          purpose: "Capture Mac full-screen screenshots from Desk Deck.")
+        if !screenRecordingAllowed {
+          let actions = Group {
+            if let onRequestScreenRecording {
+              Button("Request Screen Recording") { onRequestScreenRecording() }
+                .buttonStyle(AniCeButtonStyle())
+            }
+            Button("Screen Recording settings") {
+              openSettings("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+            }.buttonStyle(AniCeButtonStyle())
+          }
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { actions }
+            VStack(alignment: .leading, spacing: 8) { actions }
+          }
+          Text("If already allowed in System Settings, restart aniCe once.")
+            .font(.system(size: 12 * fontScale))
+            .foregroundStyle(AniCePalette.secondaryText(scheme))
+            .fixedSize(horizontal: false, vertical: true)
         }
       }
       if showGranted {
@@ -787,11 +813,16 @@ extension MainWindowView {
                       if settingsCategory == .permissions || phoneInput.needsPostEventAccess {
                         MacPhoneInputView(model: phoneInput, showGranted: settingsCategory == .permissions)
                       }
-                      if settingsCategory == .permissions || !clipboard.automaticAccessAllowed ||
+                      if settingsCategory == .permissions || !clipboard.automaticAccessAllowed || !deskDeck.hasScreenRecordingAccess ||
                         notificationPermissionStatus.map({ !MacPermissionSummary.notificationsAllowed($0) }) == true {
                         MacPermissionSummary(clipboard: clipboard, notifications: notificationPermissionStatus,
                           showGranted: settingsCategory == .permissions,
                           audioCapturePrepared: audioSharing.capturePrepared,
+                          screenRecordingAllowed: deskDeck.hasScreenRecordingAccess,
+                          onRequestScreenRecording: {
+                            deskDeck.requestScreenRecordingAccess()
+                            Task { await refreshPermissionStatus() }
+                          },
                           onPermissionsChanged: { Task { await refreshPermissionStatus() } })
                       }
                     }.padding(.vertical, 14)
@@ -866,7 +897,7 @@ extension MainWindowView {
   }
 
   private var hasMissingPermissions: Bool {
-    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed ||
+    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed || !deskDeck.hasScreenRecordingAccess ||
       notificationPermissionStatus.map { !MacPermissionSummary.notificationsAllowed($0) } == true
   }
 
@@ -874,6 +905,7 @@ extension MainWindowView {
     notificationPermissionStatus = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     phoneInput.refreshAccessState()
     clipboard.refreshAccess()
+    deskDeck.refreshCapabilities()
   }
 
   @ViewBuilder private func preferenceSection<Content: View>(

@@ -56,6 +56,8 @@ private struct DeskDeckAppCatalog: Codable {
   }
 
   private var supportedActions: Int64
+  private let screenshotRunner: MacDeskDeckScreenshotRunner
+  private(set) var hasScreenRecordingAccess: Bool
   private var approvedFocusShortcut: MacDeskDeckApprovedFocusShortcut?
   private var approvedFocusShortcutIsAvailable = false
   private(set) var availableFocusShortcuts: [MacDeskDeckSystemShortcut] = []
@@ -120,7 +122,10 @@ private struct DeskDeckAppCatalog: Codable {
   private var inputMuted: Bool?
   private(set) var catalogGeneration = 0
 
-  init() {
+  init(screenshotRunner: MacDeskDeckScreenshotRunner = MacDeskDeckScreenshotRunner()) {
+    self.screenshotRunner = screenshotRunner
+    let screenRecording = screenshotRunner.hasScreenRecordingAccess
+    self.hasScreenRecordingAccess = screenRecording
     if let data = UserDefaults.standard.data(forKey: Self.focusShortcutDefaultsKey) {
       if let saved = try? JSONDecoder().decode(MacDeskDeckApprovedFocusShortcut.self, from: data),
         UUID(uuidString: saved.identifier) != nil, !saved.name.isEmpty, saved.name.utf16.count <= 80 {
@@ -129,9 +134,18 @@ private struct DeskDeckAppCatalog: Codable {
         UserDefaults.standard.removeObject(forKey: Self.focusShortcutDefaultsKey)
       }
     }
-    supportedActions = Self.actionMask(focusShortcutConfigured: false)
+    supportedActions = Self.actionMask(
+      focusShortcutConfigured: false,
+      screenshotAvailable: screenshotRunner.isAvailable,
+      screenRecordingAccess: screenRecording
+    )
     activationObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
       object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.refreshCapabilities() } }
+  }
+
+  func requestScreenRecordingAccess() {
+    _ = screenshotRunner.requestScreenRecordingAccess()
+    refreshCapabilities()
   }
 
   var approvedFocusShortcutName: String? { approvedFocusShortcut?.name }
@@ -197,6 +211,7 @@ private struct DeskDeckAppCatalog: Codable {
     pendingOutputCatalogUpdates.removeAll()
     sendingOutputCatalogUpdates.removeAll()
     outputVolume.stop()
+    screenshotRunner.shutdown()
     previousCPUTicks = nil
   }
 
@@ -214,7 +229,8 @@ private struct DeskDeckAppCatalog: Codable {
     links[transport] = link
     let currentActions = supportedActions
     let legacyActions = currentActions & 15
-    let capabilityV5 = MacDeskDeckMessage(version: 5, kind: 1, fields: [.integer(currentActions)])
+    let capabilityV6 = MacDeskDeckMessage(version: 6, kind: 1, fields: [.integer(currentActions & 255)])
+    let capabilityV5 = MacDeskDeckMessage(version: 5, kind: 1, fields: [.integer(currentActions & 63)])
     let capabilityV4 = MacDeskDeckMessage(version: 4, kind: 1, fields: [.integer(currentActions & 31)])
     let capabilityV3 = MacDeskDeckMessage(version: 3, kind: 1, fields: [.integer(legacyActions)])
     let capabilityV2 = MacDeskDeckMessage(version: 2, kind: 1, fields: [.integer(legacyActions)])
@@ -222,6 +238,7 @@ private struct DeskDeckAppCatalog: Codable {
     let descriptor = link.channel.descriptor
     Task { @MainActor [weak self] in
       var sent = true
+      do { try await link.channel.sendData(capabilityV6.encode()) } catch { sent = false }
       do { try await link.channel.sendData(capabilityV5.encode()) } catch { sent = false }
       do { try await link.channel.sendData(capabilityV4.encode()) } catch { sent = false }
       do { try await link.channel.sendData(capabilityV3.encode()) } catch { sent = false }
@@ -420,6 +437,9 @@ private struct DeskDeckAppCatalog: Codable {
         try? await Task.sleep(for: .milliseconds(100))
       }
       return DeskDeckOutputDevices.defaultUID() == route.uid ? 0 : 7
+    case 11:
+      guard link.protocolVersion >= 6 else { return 2 }
+      return await screenshotRunner.run(target: target, destination: revision, delay: value)
     default:
       return 2
     }
@@ -436,7 +456,9 @@ private struct DeskDeckAppCatalog: Codable {
     let memory = DeskDeckMemory.read()
     let power = DeskDeckPower.read()
     let thermal = Int64(ProcessInfo.processInfo.thermalState.rawValue)
-    let actionMask = link.protocolVersion >= 5 ? supportedActions : link.protocolVersion >= 4 ? supportedActions & 31 : supportedActions & 15
+    let actionMask = link.protocolVersion >= 6 ? supportedActions & 255 :
+      link.protocolVersion >= 5 ? supportedActions & 63 :
+      link.protocolVersion >= 4 ? supportedActions & 31 : supportedActions & 15
     let selectedOutputRoute = link.protocolVersion >= 5 ? DeskDeckOutputDevices.defaultUID().flatMap { uid in outputRoutes.first(where: { $0.uid == uid })?.id } ?? "" : ""
     let outputSupported = outputVolume.level != nil && !outputVolume.target.isEmpty && !outputVolume.revision.isEmpty
     var fields: [SessionCBOR]
@@ -848,8 +870,13 @@ private struct DeskDeckAppCatalog: Codable {
     }
   }
 
-  private func refreshCapabilities() {
-    let updated = Self.actionMask(focusShortcutConfigured: approvedFocusShortcutIsAvailable)
+  func refreshCapabilities() {
+    hasScreenRecordingAccess = screenshotRunner.hasScreenRecordingAccess
+    let updated = Self.actionMask(
+      focusShortcutConfigured: approvedFocusShortcutIsAvailable,
+      screenshotAvailable: screenshotRunner.isAvailable,
+      screenRecordingAccess: hasScreenRecordingAccess
+    )
     guard updated != supportedActions else { return }
     supportedActions = updated
     for transport in Array(links.keys) {
@@ -946,7 +973,11 @@ private struct DeskDeckAppCatalog: Codable {
     }
   }
 
-  private static func actionMask(focusShortcutConfigured: Bool) -> Int64 {
+  private static func actionMask(
+    focusShortcutConfigured: Bool,
+    screenshotAvailable: Bool,
+    screenRecordingAccess: Bool
+  ) -> Int64 {
     var mask: Int64 = 0
     if MacDeskDeckLock.hasEventPostingAccess { mask |= 1 }
     if NSWorkspace.shared.urlForApplication(withBundleIdentifier: "org.blenderfoundation.blender") != nil { mask |= 2 }
@@ -954,6 +985,10 @@ private struct DeskDeckAppCatalog: Codable {
     if NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.screenshot.launcher") != nil { mask |= 8 }
     if focusShortcutConfigured { mask |= 16 }
     if DeskDeckOutputDevices.canSelectDefault { mask |= 32 }
+    if screenshotAvailable {
+      mask |= 64
+      if screenRecordingAccess { mask |= 128 }
+    }
     return mask
   }
 

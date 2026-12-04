@@ -27,7 +27,7 @@ Corrections assume the Mac caret remains at the insertion position established b
 
 ## Trackpad behavior
 
-After the Mac accepts the session, the phone trackpad sends pointer movement, clicks, drag selection and two-finger scroll over the same BLE session. Expand the trackpad to full screen for more space. The full-screen view keeps a compact text field above the pad; tapping it starts control if needed and opens the phone keyboard. Motion and scroll deltas are coalesced while the BLE channel is busy. Leaving the feature stops input but keeps the shared Bluetooth connection available. Older Mac builds can still receive typing but must advertise pointer support for the trackpad.
+After the Mac accepts the session, the phone trackpad sends pointer movement, clicks, drag selection and two-finger scroll over the same BLE session. Long-pressing until drag-lock engages shows `Dragging…` on the pad and triggers haptic feedback when system touch haptics are enabled. Expand the trackpad to full screen for more space; the full-screen header exposes **Start control** when idle, and both main and full-screen views share the same tap-to-start **Type on Mac** bar that opens the phone keyboard. Motion and scroll deltas are coalesced while the BLE channel is busy. Leaving the feature stops input but keeps the shared Bluetooth connection available. Older Mac builds can still receive typing but must advertise pointer support for the trackpad.
 
 ## Session and interruption behavior
 

@@ -7,6 +7,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 ### Added
 
 - Add an **Open aniCe at login** toggle under **Settings → General → Startup** backed by `SMAppService.mainApp` (off by default, with approval recovery).
+- Add Desk Deck v6 direct screenshot capture (`full`, `selection`, `cancel`) via `/usr/sbin/screencapture` with bounded process ownership and a **Screen Recording** row in **Settings → Permissions**.
 - Send Mac system audio to Android with inline LAN setup, explicit capture
   preparation and Start/Stop controls. **Also play through Mac speakers** is
   off by default.

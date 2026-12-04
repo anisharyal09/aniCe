@@ -163,6 +163,12 @@ extension SessionTests {
     prepared.frame.size = prepared.fittingSize
     prepared.layoutSubtreeIfNeeded()
     XCTAssertGreaterThan(prepared.bounds.height, 90, "The prepared system-audio row must occupy space")
+    let missingScreenRecording = NSHostingView(rootView: MacPermissionSummary(
+      clipboard: clipboard, notifications: .authorized, showGranted: false, screenRecordingAllowed: false)
+      .frame(width: 300))
+    missingScreenRecording.frame.size = missingScreenRecording.fittingSize
+    missingScreenRecording.layoutSubtreeIfNeeded()
+    XCTAssertGreaterThan(missingScreenRecording.bounds.height, 40, "Missing Screen Recording must show in All")
     XCTAssertFalse(MacPermissionSummary.notificationsAllowed(.denied))
     XCTAssertFalse(MacPermissionSummary.notificationsAllowed(.notDetermined))
     XCTAssertFalse(MacPermissionSummary.notificationsAllowed(nil))
@@ -182,7 +188,7 @@ extension SessionTests {
             host.frame.size = host.fittingSize
             host.layoutSubtreeIfNeeded()
             XCTAssertEqual(host.bounds.width, width, accuracy: 1)
-            XCTAssertLessThan(host.bounds.height, 640)
+            XCTAssertLessThan(host.bounds.height, 760)
             if showGranted { XCTAssertGreaterThan(host.bounds.height, 90) }
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
