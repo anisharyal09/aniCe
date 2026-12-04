@@ -15,7 +15,7 @@ struct ClipboardActivity: Identifiable {
   var textPreview: String? { sample.map { String($0.text.prefix(240)) } }
 }
 
-/// Supported timeout intervals for temporarily suspending clipboard observation and automatic sharing.
+/// Supported timeout intervals for pausing automatic sending or local history collection.
 /// Non-standard increments (11m, 21m, 45m, 3h, 9h) offer ergonomic short-term and extended breaks
 /// without polling or running idle background timers.
 enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
@@ -28,7 +28,7 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
 
   var id: String { rawValue }
 
-  /// Interval in seconds before observation resumes automatically.
+  /// Interval in seconds before the paused action resumes automatically.
   /// Returns `nil` when paused indefinitely until manual user resumption.
   var seconds: TimeInterval? {
     switch self {
@@ -129,7 +129,8 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
   private(set) var status = "Ready to share text"
   private(set) var preview: ClipboardSample?
   private(set) var recent: ClipboardActivity?
-  // Pause state: suspends both pasteboard observation and automatic broadcast without clearing history or unpairing.
+  private(set) var historySendFeedback: (entryID: String, result: String?)?
+  // Only outgoing automatic sends pause; local history and incoming writes remain independent.
   private(set) var isPaused = false
   /// The absolute timestamp when pause mode will expire automatically, or nil if paused indefinitely.
   private(set) var pauseDeadline: Date?
@@ -154,7 +155,7 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     return "Paused until turned on"
   }
 
-  /// Stops observation and future automatic submissions without cancelling explicit manual sends.
+  /// Stops future automatic submissions without cancelling explicit manual sends.
   func pause(for duration: ClipboardPauseDuration) {
     pauseTimer?.cancel()
     pauseTimer = nil
@@ -176,7 +177,7 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     updateObservation()
   }
 
-  /// Restores clipboard observation and clears any pending timer.
+  /// Restores automatic sending from the current clipboard baseline.
   func resume() {
     pauseTimer?.cancel()
     pauseTimer = nil
@@ -232,15 +233,17 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
   }
   func refreshAccess() { updateObservation() }
   private func updateObservation() {
-    native.observe(!sleeping && !isPaused && (history.collecting || automatic && selected.map(supports) == true) && native.automaticAccessAllowed) { [weak self] in
-      guard let self, !self.applying, !self.isPaused else { return }; self.sampleAutomatic()
+    let canSend = !isPaused && automatic && selected.map(supports) == true
+    native.observe(!sleeping && (history.collecting || canSend) && native.automaticAccessAllowed) { [weak self] in
+      guard let self, !self.applying else { return }; self.sampleAutomatic()
     }
-    if !isPaused && (automatic || history.enabled) && !native.automaticAccessAllowed { status = "Allow pasteboard access in System Settings, or paste text below" }
+    if (canSend || history.collecting) && !native.automaticAccessAllowed { status = "Allow pasteboard access in System Settings, or paste text below" }
   }
   private func sampleAutomatic() {
-    guard !sleeping, !isPaused, native.automaticAccessAllowed, let sample = native.read() else { return }
+    guard !sleeping, native.automaticAccessAllowed, !isPaused || history.collecting,
+      let sample = native.read() else { return }
     captureLocal(sample)
-    guard automatic, let peer = selected, candidates(peer).contains(where: { $0.remoteAutomatic }) else { return }
+    guard !isPaused, automatic, let peer = selected, candidates(peer).contains(where: { $0.remoteAutomatic }) else { return }
     guard sample.token != observedToken else { return }; observedToken = sample.token
     pending = nil
     if preparingAutomatic { sampling += 1; busy = false; preparingAutomatic = false }
@@ -265,7 +268,17 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     copyText(entry.text)
   }
   // Initiates an explicit manual submission to the selected peer over the secured channel.
-  func sendHistory(_ entry: ClipboardHistoryEntry) { submit(ClipboardSample(text: entry.text), auto: false) }
+  func sendHistory(_ entry: ClipboardHistoryEntry) {
+    guard !busy else { return }
+    historySendFeedback = (entry.id, nil)
+    guard selected != nil else { finishHistorySend("Connect first"); return }
+    submit(ClipboardSample(text: entry.text), auto: false)
+    if !busy { finishHistorySend(status) }
+  }
+  private func finishHistorySend(_ result: String) {
+    guard let feedback = historySendFeedback, feedback.result == nil else { return }
+    historySendFeedback = (feedback.entryID, result)
+  }
   // Toggles pinned state to retain or release snippet during FIFO capacity eviction.
   func togglePin(_ entry: ClipboardHistoryEntry) { history.togglePin(entry.id) }
   func sendConfirmed(_ sample: ClipboardSample) { submit(sample, auto: false) }
@@ -290,7 +303,12 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
       guard let self, generation == self.sampling, self.selected.map(self.key) == self.key(peer),
         !auto || self.automatic && !self.isPaused else { return }
       self.preparingAutomatic = false
-      guard self.revision < 4294967295 else { self.busy = false; self.status = "Clipboard revision limit reached"; return }
+      guard self.revision < 4294967295 else {
+        self.busy = false
+        self.status = "Clipboard revision limit reached"
+        self.finishHistorySend(self.status)
+        return
+      }
       self.revision += 1
       let begin = ClipboardMessage(kind: 3, fields: [.text(self.epoch), .integer(self.revision), .text(UUID().uuidString.lowercased()), .integer(auto ? 1 : 0), .bool(sample.sensitive), .integer(Int64(pair.0.count)), .integer(Int64((pair.0.count + 3071) / 3072)), .bytes(pair.1)])
       let item = Outgoing(peer: peer, begin: begin, data: pair.0, deadline: self.now() + 30, sample: sample)
@@ -320,7 +338,10 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     let k = key(d.peer)
     if !links.values.contains(where: { key($0.channel.descriptor.peer) == k }) {
       histories[k]?.incoming = nil
-      if outgoing.map({ key($0.peer) }) == k { cancel() }
+      if outgoing.map({ key($0.peer) }) == k || (selected.map(key) == k && busy) {
+        finishHistorySend("Delivery unconfirmed")
+        cancel()
+      }
       if selected.map(key) == k { pending = nil; preview = nil; sampling += 1; preparingAutomatic = false; busy = false }
     }
     updateObservation(); schedule()
@@ -346,7 +367,8 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
       item.wake()
       if outgoing === item {
         let messages = ["Clipboard delivered", "Automatic receiving is off on the other device", "Other device is busy", "Newer clipboard item already received", "Newer local copy kept", "Could not write the other clipboard", "Clipboard item rejected", "Clipboard send cancelled"]
-        status = item.result.map { messages[Int($0)] } ?? "Delivery unconfirmed"
+         status = item.result.map { messages[Int($0)] } ?? "Delivery unconfirmed"
+         finishHistorySend(status)
         if item.result == 0 { recordActivity(item.sample, received: false, peer: item.peer) }
         outgoing = nil; busy = false; preview = nil
         let next = pending; pending = nil
@@ -481,6 +503,7 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     preview = nil; schedule()
   }
   func cancel() {
+    finishHistorySend("Clipboard send cancelled")
     sampling += 1; preparingAutomatic = false; pending = nil; preview = nil
     let item = outgoing; outgoing = nil; busy = false
     item?.task?.cancel(); item?.wake()
@@ -503,7 +526,7 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     defer { applying = false }
     return native.write(sample.text, sensitive: sample.sensitive)
   }
-  func invalidate() { pauseTimer?.cancel(); pauseTimer = nil; isPaused = false; pauseDeadline = nil; recent = nil; cancel(); native.observe(false) {}; for d in links.values.map({ $0.channel.descriptor }) { retired(d) }; histories.removeAll(); preview = nil; schedule() }
+  func invalidate() { pauseTimer?.cancel(); pauseTimer = nil; isPaused = false; pauseDeadline = nil; recent = nil; historySendFeedback = nil; cancel(); native.observe(false) {}; for d in links.values.map({ $0.channel.descriptor }) { retired(d) }; histories.removeAll(); preview = nil; schedule() }
   func prune(_ peers: [DeviceIdentity], confirmedTrust: Bool = false) {
     preferences.prune(peers)
     if confirmedTrust {
@@ -520,7 +543,11 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
       if let incoming = h.incoming, incoming.deadline <= time { finishIncoming(k, incoming, 7, nil) }
     }
     histories = histories.filter { k, h in !h.terminal.isEmpty || h.incoming != nil || links.values.contains { key($0.channel.descriptor.peer) == k } }
-    if let outgoing, outgoing.deadline <= time { cancel(); status = "Delivery unconfirmed" }
+    if let outgoing, outgoing.deadline <= time {
+      finishHistorySend("Delivery unconfirmed")
+      cancel()
+      status = "Delivery unconfirmed"
+    }
     schedule()
   }
   private func schedule() {

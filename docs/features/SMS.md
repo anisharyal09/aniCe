@@ -77,7 +77,7 @@ Replies over 24,576 UTF-8 bytes are rejected rather than truncated. An oversized
 
 **Reply not confirmed** is a review-only native alert with no inline resend action. Its tap selects the original conversation without approving another send. Native callbacks carry an opaque local submission token; an old, dismissed or failed alert cannot reply to a replacement. Later submission callbacks remove retired alerts without clearing a newer alert that reused the identifier. Opening a conversation preserves other phone/conversation drafts and never marks messages read.
 
-Authorization is requested at Mac launch. Permission, alert availability and submission failures appear in the panel. Focus and macOS presentation settings can suppress an accepted notification. A provider row fetched before its live copy does not consume the notification; only successful notification submission suppresses repeat announcements. SMS notifications are cleared on quit and leftover identifiers are removed at startup.
+To receive Messages alerts, choose **Allow notifications** in Mac **aniCe Settings → Permissions**. Messages does not request authorization at launch or when an SMS arrives. Permission, alert availability and submission failures appear in the panel. Focus and macOS presentation settings can suppress an accepted notification. A provider row fetched before its live copy does not consume the notification; only successful notification submission suppresses repeat announcements. SMS notifications are cleared on quit and leftover identifiers are removed at startup.
 
 ## Connection and content limits
 

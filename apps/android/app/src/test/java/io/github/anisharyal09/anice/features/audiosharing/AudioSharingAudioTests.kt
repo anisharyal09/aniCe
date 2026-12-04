@@ -131,6 +131,8 @@ class AudioSharingAudioTests {
         assertFalse(AudioSharingRoutes.approved(listOf(a2dp.copy(address = "")),
             setOf(a2dp.confirmationKey!!)))
         assertFalse(AudioSharingRoutes.approved(listOf(speaker), setOf("2:", "AirPods")))
+        assertNull(speaker.copy(address = a2dp.address).confirmationKey)
+        assertNull(headphones.copy(address = a2dp.address).confirmationKey)
     }
 
     @Test fun playbackClockMapsResampledFramesGapsAndNativeCounterWrap() {

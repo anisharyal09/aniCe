@@ -17,7 +17,7 @@ enum MacAudioTapError: Error, LocalizedError {
     case .native(let operation, let status): "System audio \(operation) failed (\(status))."
     case .unsupportedFormat: "This system audio format is not supported."
     case .unavailable: "System audio capture is not ready."
-    case .invalidated: "The audio output or capture format changed. Start listening again."
+    case .invalidated: "The audio output or format changed. Prepare system audio again."
     }
   }
 }

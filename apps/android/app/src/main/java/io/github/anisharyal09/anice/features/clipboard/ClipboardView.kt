@@ -3,6 +3,7 @@
 package io.github.anisharyal09.anice.features.clipboard
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -10,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -17,6 +19,7 @@ import io.github.anisharyal09.anice.R
 import io.github.anisharyal09.anice.ui.AniCeSegmentedControl
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
 import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -68,15 +71,17 @@ fun ClipboardView(owner: ClipboardController, peers: List<PeerTrustRecord>, open
     var more by remember { mutableStateOf(false) }
     var reveal by remember { mutableStateOf(false) }
     var pasted by remember { mutableStateOf("") }
+    var pasteRejected by remember { mutableStateOf(false) }
+    fun clearPaste() { pasted = ""; pasteRejected = false }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { pasted = ""; reveal = false; owner.clearPreview() }
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) { clearPaste(); reveal = false; owner.clearPreview() }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(owner.selected?.deviceId, owner.selected?.fingerprint, owner.selected?.let(owner::supports)) { pasted = ""; reveal = false }
+    LaunchedEffect(owner.selected?.deviceId, owner.selected?.fingerprint, owner.selected?.let(owner::supports)) { clearPaste(); reveal = false }
     DisposableEffect(owner.selected?.deviceId) { onDispose { owner.clearPreview() } }
     // Reveal consent applies to the current sample only; replacement text must start concealed.
     LaunchedEffect(owner.preview?.token, owner.preview?.text) { reveal = false }
@@ -87,7 +92,7 @@ fun ClipboardView(owner: ClipboardController, peers: List<PeerTrustRecord>, open
                 selected = historyTab,
                 onSelected = { tab ->
                     historyTab = tab
-                    if (tab) { pasted = ""; reveal = false; owner.clearPreview() }
+                    if (tab) { clearPaste(); reveal = false; owner.clearPreview() }
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -112,7 +117,7 @@ fun ClipboardView(owner: ClipboardController, peers: List<PeerTrustRecord>, open
             if (owner.status != "Ready to share text" && (available || owner.busy)) Text(owner.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ClipboardSendButton(owner)
             if (owner.busy) TextButton(onClick = owner::cancel) { Text("Cancel send") }
-            TextButton(onClick = { more = !more; if (!more) { pasted = ""; reveal = false; owner.clearPreview() } }) { Text(if (more) "More options ▴" else "More options ▾") }
+            TextButton(onClick = { more = !more; if (!more) { clearPaste(); reveal = false; owner.clearPreview() } }) { Text(if (more) "More options ▴" else "More options ▾") }
             if (more) {
                 ClipboardTileSetup()
                 OutlinedButton(onClick = owner::inspect, enabled = !owner.busy) { Text("Inspect clipboard") }
@@ -121,8 +126,29 @@ fun ClipboardView(owner: ClipboardController, peers: List<PeerTrustRecord>, open
                     if (reveal) Text(sample.text)
                     else TextButton(onClick = { reveal = true }) { Text("Reveal text") }
                 }
-                OutlinedTextField(value = pasted, onValueChange = { if (it.length <= 65536) pasted = it }, label = { Text("Paste text here") }, modifier = Modifier.fillMaxWidth())
-                if (pasted.isNotEmpty()) OutlinedButton(onClick = { owner.send(pasted = pasted); pasted = "" }, enabled = available && !owner.busy) { Text("Send pasted text") }
+                OutlinedTextField(
+                    value = pasted,
+                    onValueChange = { value ->
+                        pasteRejected = value.isNotEmpty() && !validHistoryText(value)
+                        if (!pasteRejected) pasted = value
+                    },
+                    label = { Text("Paste text here") },
+                    isError = pasteRejected,
+                    supportingText = if (pasteRejected) {
+                        { Text("Paste plain text up to 64 KiB.", Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 8,
+                )
+                if (pasteRejected && pasted.isNotEmpty()) {
+                    TextButton(onClick = ::clearPaste) { Text("Clear pasted text") }
+                }
+                if (pasted.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = { owner.send(pasted = pasted); clearPaste() },
+                        enabled = available && !owner.busy && !pasteRejected,
+                    ) { Text("Send pasted text") }
+                }
             }
         }
     }
@@ -173,10 +199,15 @@ private fun HistoryPreference(history: ClipboardHistory, compact: Boolean = fals
     ClipboardHistoryCapacityPicker(history)
     if (!compact && !history.enabled && history.entries.isNotEmpty()) Text("Collection paused · Saved items are kept", style = MaterialTheme.typography.bodySmall)
     history.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Keep clipboard history?") },
+    if (confirm) EnableClipboardHistoryDialog(history) { confirm = false }
+}
+
+@Composable
+private fun EnableClipboardHistoryDialog(history: ClipboardHistory, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Keep clipboard history?") },
         text = { Text("Save eligible text on this device across restarts. Recognized sensitive text is excluded. Turning this off pauses collection and keeps saved items. Use Delete or Clear to remove them.") },
-        confirmButton = { TextButton(onClick = { confirm = false; history.setKeepingHistory(true) }) { Text("Enable") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+        confirmButton = { TextButton(onClick = { onDismiss(); history.setKeepingHistory(true) }) { Text("Enable") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable
@@ -219,14 +250,17 @@ internal fun ClipboardHistoryCapacityPicker(history: ClipboardHistory) {
 
 @Composable
 internal fun ClipboardHistoryView(owner: ClipboardController) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val history = owner.history
+    var confirm by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     var originFilter by remember { mutableStateOf("all") }
     val entries = history.entries.filter { originFilter == "all" || it.origin == originFilter }
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("${history.entries.size} of ${history.capacity} · Saved on this device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (history.enabled) "History on" else "History paused", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (history.enabled) "History on" else "History off", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (history.entries.isNotEmpty()) TextButton(onClick = { clear = true }) { Text("Clear all") }
     }
@@ -241,13 +275,17 @@ internal fun ClipboardHistoryView(owner: ClipboardController) {
             modifier = Modifier.fillMaxWidth(),
         )
     }
-    if (entries.isEmpty()) Text(
-        if (history.entries.isNotEmpty()) "No matching clipboard items"
-        else if (history.enabled) "No clipboard history yet"
-        else "Enable history to keep text on this device",
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    else {
+    if (entries.isEmpty()) {
+        Text(
+            if (history.entries.isNotEmpty()) "No matching clipboard items"
+            else if (history.enabled) "No clipboard history yet"
+            else "Enable history to keep text on this device",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (!history.enabled && history.entries.isEmpty()) {
+            OutlinedButton(onClick = { confirm = true }) { Text("Enable history…") }
+        }
+    } else {
         val zone = ZoneId.systemDefault()
         val dateTimeFormat = remember(java.util.Locale.getDefault()) {
             java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
@@ -261,11 +299,18 @@ internal fun ClipboardHistoryView(owner: ClipboardController) {
                         Text(entry.text.take(240), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                         Text("${if (entry.origin == "mac") "From Mac" else "From phone"} · ${dateTimeFormat.format(java.util.Date(entry.timestamp))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { owner.copyHistory(entry) }) {
+                            TextButton(onClick = {
+                                val copied = owner.copyHistory(entry)
+                                Toast.makeText(context, if (copied) "Copied" else "Could not copy text", Toast.LENGTH_SHORT).show()
+                            }) {
                                 Icon(painterResource(R.drawable.ic_clipboard), contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp)); Text("Copy")
                             }
-                            TextButton(onClick = { owner.sendHistory(entry) }, enabled = owner.selected?.let(owner::supports) == true && !owner.busy) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    Toast.makeText(context, owner.sendHistory(entry), Toast.LENGTH_SHORT).show()
+                                }
+                            }, enabled = owner.selected?.let(owner::supports) == true && !owner.busy) {
                                 Icon(painterResource(R.drawable.ic_file_send), contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp)); Text("Send")
                             }
@@ -279,6 +324,7 @@ internal fun ClipboardHistoryView(owner: ClipboardController) {
     }
     history.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     if (history.error != null && history.entries.isEmpty()) TextButton(onClick = history::clear) { Text("Clear history") }
+    if (confirm) EnableClipboardHistoryDialog(history) { confirm = false }
     if (clear) AlertDialog(onDismissRequest = { clear = false }, title = { Text("Clear clipboard history?") }, text = { Text("Delete all saved text on this device.") },
         confirmButton = { TextButton(onClick = { clear = false; history.clear() }) { Text("Clear all") } },
         dismissButton = { TextButton(onClick = { clear = false }) { Text("Cancel") } })

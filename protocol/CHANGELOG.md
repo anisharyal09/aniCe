@@ -17,6 +17,7 @@ Shared contract changes and compatibility implications, grouped by application v
 
 ### Changed
 
+- Keep a pending Phone Audio consent request bound to its original channel across Android activity recreation.
 - Document verified Android speaker fallback, adaptive buffering, and
   transfer pacing without changing wire bytes.
 - Document bounded background sending and Mac render queues. Retained LAN

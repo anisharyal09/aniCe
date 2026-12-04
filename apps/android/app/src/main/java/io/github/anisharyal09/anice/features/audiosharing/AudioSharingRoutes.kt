@@ -5,7 +5,9 @@ package io.github.anisharyal09.anice.features.audiosharing
 import android.media.AudioDeviceInfo
 
 internal data class ListeningRoute(val type: Int, val address: String, val label: String) {
-    val confirmationKey: String? get() = address.takeIf { it.isNotBlank() }?.let { "$type:$it" }
+    val requiresConfirmation: Boolean get() = type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+        type == AudioDeviceInfo.TYPE_USB_DEVICE || type == AudioDeviceInfo.TYPE_USB_ACCESSORY
+    val confirmationKey: String? get() = address.takeIf { requiresConfirmation && it.isNotBlank() }?.let { "$type:$it" }
 }
 
 internal object AudioSharingRoutes {

@@ -50,6 +50,10 @@
     <string name="listening_recovery_diagnostics">Gap recoveries %1$d · rebufferings %2$d · largest arrival gap %3$d ms</string>
     <string name="phone_audio_title">Send phone audio to Mac</string>
     <string name="phone_audio_start">Share phone audio</string>
+    <string name="phone_audio_permission_title">Microphone permission</string>
+    <string name="phone_audio_permission_help">Android requires microphone permission to share app audio. aniCe does not record the microphone.</string>
+    <string name="phone_audio_permission_allow">Allow audio capture</string>
+    <string name="phone_audio_permission_settings">Open app settings</string>
     <string name="phone_audio_stop">Stop phone audio</string>
     <string name="phone_audio_forward_busy">Stop listening to Mac audio before sharing phone audio.</string>
     <string name="phone_audio_help">Adjust media volume on your phone and output volume on your Mac.</string>

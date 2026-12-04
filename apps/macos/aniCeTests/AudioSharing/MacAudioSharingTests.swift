@@ -431,6 +431,28 @@ private actor ListeningCaptureFake: AudioSharingCapturing {
     XCTAssertGreaterThanOrEqual(stops, 1)
   }
 
+  func testNormalStopTearsDownCaptureAndNextStartPreparesOnlyOnce() async throws {
+    let (model, capture, _, channel) = try await preparedModel()
+    defer { model.shutdown() }
+    model.start()
+    try await settle { channel.sent.contains { $0.kind == 1 } }
+    let first = try XCTUnwrap(channel.sent.first { $0.kind == 1 }).text(0)
+    _ = await model.handle(try AudioSharingMessage(kind: 2,
+      fields: [.text(first), .integer(0)]).encode(), on: channel.descriptor)
+    try await settle { model.state == 2 }
+    model.stop()
+    XCTAssertFalse(model.canStart)
+    try await settle { model.canStart }
+
+    let stops = await capture.stopped
+    XCTAssertEqual(stops, 1)
+    model.start()
+    try await settle { channel.sent.filter { $0.kind == 1 }.count == 2 }
+    XCTAssertNotEqual(channel.sent.last { $0.kind == 1 }?.text(0), first)
+    let preparations = await capture.prepared
+    XCTAssertEqual(preparations, 2)
+  }
+
   func testPrepareAndStartTriggerLanRequiredWhenOffline() async throws {
     let model = MacAudioSharingModel(capture: ListeningCaptureFake(), preferences: nil,
       automaticallyPump: false)

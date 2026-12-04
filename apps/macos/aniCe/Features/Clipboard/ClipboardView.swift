@@ -6,27 +6,69 @@ import SwiftUI
 struct ClipboardHistoryPauseMenu: View {
   let history: ClipboardHistory
   @State private var custom = false
-  @State private var minutes = 60.0
+  @State private var minutes = "60"
   var body: some View {
-    Menu(history.collectionPaused ? "Resume history" : "Pause history") {
-      if history.collectionPaused {
-        Button("Resume history") { history.resumeCollection() }
-      }
-      ForEach(ClipboardPauseDuration.allCases) { duration in
-        Button(duration.rawValue) { history.pauseCollection(seconds: duration.seconds) }
-      }
-      Button("Custom…") { custom = true }
-    }.menuStyle(.borderedButton).controlSize(.small).aniCeControlFeedback()
-      .help(history.pauseDescription ?? "Pause history collection only; automatic sharing stays available")
-      .popover(isPresented: $custom) {
-        VStack(alignment: .leading, spacing: 12) {
-          Text("Pause history").font(.headline)
-          Stepper("Minutes: \(Int(minutes))", value: $minutes, in: 1...43200, step: 15)
-          HStack {
-            Button("Cancel") { custom = false }
-            Button("Pause") { history.pauseCollection(seconds: minutes * 60); custom = false }
+    if history.enabled {
+      Menu(history.collectionPaused ? "Resume history" : "Pause history") {
+        if history.collectionPaused {
+          Button("Resume history") { history.resumeCollection() }
+        }
+        ForEach(ClipboardPauseDuration.allCases) { duration in
+          Button(duration.rawValue) { history.pauseCollection(seconds: duration.seconds) }
+        }
+        Button("Custom…") { custom = true }
+      }.menuStyle(.borderedButton).controlSize(.small).aniCeControlFeedback()
+        .help(history.pauseDescription ?? "Pause history collection only; automatic sharing stays available")
+        .popover(isPresented: $custom) {
+          let duration = Int(minutes.trimmingCharacters(in: .whitespaces))
+          VStack(alignment: .leading, spacing: 12) {
+            Text("Pause history").font(.headline)
+            TextField("Minutes", text: $minutes).textFieldStyle(.roundedBorder).frame(width: 160)
+            Text("Enter 1 to 43,200 minutes.").font(.caption).foregroundStyle(.secondary)
+            HStack {
+              Button("Cancel") { custom = false }
+              Button("Pause") {
+                guard let duration, (1...43_200).contains(duration) else { return }
+                history.pauseCollection(seconds: TimeInterval(duration * 60)); custom = false
+              }
+              .keyboardShortcut(.defaultAction)
+              .disabled(duration.map { !(1...43_200).contains($0) } ?? true)
+            }
+          }.padding(16)
+        }
+    }
+  }
+}
+
+private extension View {
+  func confirmKeepingClipboardHistory(_ history: ClipboardHistory, isPresented: Binding<Bool>) -> some View {
+    alert("Keep clipboard history?", isPresented: isPresented) {
+      Button("Enable") { history.setEnabled(true) }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text("Save eligible text on this Mac across restarts. Recognized sensitive text is excluded. Turning history off pauses collection and keeps saved items. Delete items or use Clear to remove them.")
+    }
+  }
+}
+
+private struct ClipboardSharingPauseRow: View {
+  let model: MacClipboardModel
+  let fontScale: Double
+  var body: some View {
+    AniCePreferenceRow(model.isPaused ? "Automatic sending paused" : "Automatic sending",
+      description: model.pauseStatusText ?? "Pause sending while leaving clipboard history and manual sends available.",
+      fontScale: fontScale) {
+        if model.isPaused {
+          Button("Resume sharing") { model.resume() }
+            .buttonStyle(AniCeButtonStyle()).controlSize(.small)
+        } else {
+          Menu("Pause sharing…") {
+            ForEach(ClipboardPauseDuration.allCases) { duration in
+              Button(duration.rawValue) { model.pause(for: duration) }
+            }
           }
-        }.padding(16)
+          .menuStyle(.borderedButton).aniCeControlFeedback().controlSize(.small)
+        }
       }
   }
 }
@@ -48,7 +90,7 @@ struct ClipboardSettingsView: View {
         })) { ForEach(peers) { record in Text(record.peer.displayName).tag(record.peer.deviceId + ":" + record.peer.fingerprint) } }
       } else if !compactSettings, let peer = peers.first { Text(peer.peer.displayName).font(.headline) }
       if !showPreferences, model.selected != nil {
-        Text(model.automatic ? "Automatic sharing on" : "Manual sharing")
+        Text(model.isPaused ? "Automatic sending paused" : model.automatic ? "Automatic sharing on" : "Manual sharing")
           .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
       }
       if showPreferences {
@@ -56,31 +98,15 @@ struct ClipboardSettingsView: View {
           .toggleStyle(AniCePreferenceToggleStyle(description: compactSettings && model.selected != nil
             ? "Enable on both devices. Manual sends stay available." : nil))
           .disabled(model.selected == nil)
-        if !compactSettings {
-          HStack(spacing: 8) {
-            Text(model.isPaused ? (model.pauseStatusText ?? "Clipboard paused") : "Clipboard observation active")
-              .font(.caption)
-              .foregroundStyle(model.isPaused ? AniCePalette.accent(scheme) : AniCePalette.secondaryText(scheme))
-            Spacer()
-            if model.isPaused {
-              Button("Resume") { model.resume() }
-                .buttonStyle(AniCeButtonStyle()).controlSize(.small)
-            }
-            Menu(model.isPaused ? "Change" : "Pause…") {
-              ForEach(ClipboardPauseDuration.allCases) { duration in
-                Button(duration.rawValue) { model.pause(for: duration) }
-              }
-            }
-            .menuStyle(.borderedButton).aniCeControlFeedback()
-            .controlSize(.small)
-          }
+        if model.automatic || model.isPaused {
+          ClipboardSharingPauseRow(model: model, fontScale: fontScale)
         }
         if showHistory {
           if compactSettings {
             Rectangle().fill(AniCePalette.separator(scheme)).frame(height: 0.5).padding(.vertical, 8)
           }
           HistoryPreference(history: model.history, compact: compactSettings)
-          if model.history.enabled || model.history.collectionPaused {
+          if model.history.enabled {
             ViewThatFits(in: .horizontal) {
               HStack(alignment: .center, spacing: 12) {
                 historyCollectionStatus
@@ -131,9 +157,7 @@ private struct HistoryPreference: View {
     VStack(alignment: .leading, spacing: 6) {
       Toggle("Keep clipboard history", isOn: Binding(get: { history.enabled }, set: { if $0 { confirming = true } else { history.setEnabled(false) } }))
         .toggleStyle(AniCePreferenceToggleStyle(description: compact ? "Saved on this Mac. Pausing keeps saved clips." : nil))
-        .alert("Keep clipboard history?", isPresented: $confirming) {
-          Button("Enable") { history.setEnabled(true) }; Button("Cancel", role: .cancel) {}
-        } message: { Text("Save the latest text items on this Mac across restarts. Recognized sensitive text is excluded. Turning this off pauses collection and keeps saved items. Delete items or use Clear to remove them.") }
+        .confirmKeepingClipboardHistory(history, isPresented: $confirming)
 
       ClipboardHistoryCapacityPicker(history: history, fontScale: fontScale)
     }
@@ -171,6 +195,7 @@ struct ClipboardView: View {
   @State private var more = false
   @State private var reveal = false
   @State private var pasted = ""
+  @State private var pasteError: String?
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       ViewThatFits(in: .horizontal) {
@@ -213,9 +238,17 @@ struct ClipboardView: View {
               if reveal { Text(sample.text).textSelection(.enabled) }
               else { Button("Reveal text") { reveal = true } }
             }
-            TextField("Paste text here", text: $pasted, axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
-              .onChange(of: pasted) { _, value in if value.utf8.count > 65536 { pasted = "" } }
-            if !pasted.isEmpty { Button("Send pasted text") { model.send(pasted: pasted); pasted = "" }.disabled(model.busy || !available) }
+             TextField("Paste text here", text: Binding(get: { pasted }, set: updatePastedText), axis: .vertical)
+               .lineLimit(3...8).textFieldStyle(.roundedBorder)
+             if let pasteError {
+               Text(pasteError).font(.caption).foregroundStyle(AniCePalette.error(scheme))
+                 .accessibilityAddTraits(.updatesFrequently)
+               if !pasted.isEmpty { Button("Clear pasted text") { updatePastedText("") } }
+             }
+             if !pasted.isEmpty {
+               Button("Send pasted text") { model.send(pasted: pasted); updatePastedText("") }
+                 .disabled(model.busy || !available || pasteError != nil)
+             }
           }.padding(.top, 8)
         }
       }
@@ -260,7 +293,15 @@ struct ClipboardView: View {
         .help("Clipboard preferences").accessibilityLabel("Clipboard preferences")
     }
   }
-  private func clearContent() { pasted = ""; reveal = false; model.clearPreview() }
+  private func updatePastedText(_ value: String) {
+    if !value.isEmpty && !ClipboardHistoryFile.valid(value) {
+      pasteError = "Paste plain text up to 64 KiB."
+      return
+    }
+    pasted = value
+    pasteError = nil
+  }
+  private func clearContent() { updatePastedText(""); reveal = false; model.clearPreview() }
 }
 
 // Manual sends confirm the captured item, never a later pasteboard read.
@@ -372,6 +413,8 @@ struct ClipboardActivityView: View {
 struct ClipboardHistoryView: View {
   let model: MacClipboardModel
   @State private var clearing = false
+  @State private var confirmingHistory = false
+  @State private var copyFeedback: (id: String, label: String, token: UUID)?
   @State private var query = ""
   @State private var filter: PasteTrayFilter = .all
   @Environment(\.colorScheme) private var scheme
@@ -381,7 +424,7 @@ struct ClipboardHistoryView: View {
       HStack {
         Text("\(model.history.entries.count) saved · On this Mac").font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
         Spacer()
-        Text(model.history.collecting ? "History on" : "History paused")
+        Text(model.history.collecting ? "History on" : model.history.enabled ? "History paused" : "History off")
           .font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
         if !model.history.entries.isEmpty { Button("Clear...") { clearing = true }.buttonStyle(.borderless).aniCeControlFeedback().controlSize(.small) }
       }
@@ -404,6 +447,11 @@ struct ClipboardHistoryView: View {
           ? "No matching clipboard items"
           : (model.history.enabled ? "No clipboard history yet" : "Enable history to keep text on this Mac"))
           .foregroundStyle(.secondary)
+        if !model.history.enabled && model.history.entries.isEmpty {
+          Button("Enable history…") { confirmingHistory = true }
+            .buttonStyle(AniCeButtonStyle())
+            .confirmKeepingClipboardHistory(model.history, isPresented: $confirmingHistory)
+        }
       } else {
         let days = Dictionary(grouping: entries) { Calendar.current.startOfDay(for: $0.timestamp) }
         ForEach(days.keys.sorted(by: >), id: \.self) { day in
@@ -421,7 +469,11 @@ struct ClipboardHistoryView: View {
                   metadata(entry)
                   HStack(spacing: 4) { actions(entry) }
                 }
-              }.controlSize(.small)
+               }.controlSize(.small)
+              if let send = model.historySendFeedback, send.entryID == entry.id {
+                Text(send.result ?? "Sending…").font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
+                  .accessibilityAddTraits(.updatesFrequently)
+              }
             }
             .padding(.vertical, 8)
             Divider()
@@ -437,6 +489,11 @@ struct ClipboardHistoryView: View {
         ClipboardHistoryPauseMenu(history: model.history)
       }
       .buttonStyle(AniCeButtonStyle(quiet: true, compact: true))
+    }
+    .task(id: copyFeedback?.token) {
+      guard copyFeedback != nil else { return }
+      try? await Task.sleep(for: .seconds(2))
+      if !Task.isCancelled { copyFeedback = nil }
     }
     .confirmationDialog("Clear clipboard history?", isPresented: $clearing) {
       Button("Clear unpinned", role: .destructive) { model.history.clear() }
@@ -463,7 +520,12 @@ struct ClipboardHistoryView: View {
   }
   @ViewBuilder private func actions(_ entry: ClipboardHistoryEntry) -> some View {
     Group {
-      Button { model.copyHistory(entry) } label: { Label("Copy", systemImage: "doc.on.doc") }
+      Button {
+        let copied = model.copyHistory(entry)
+        copyFeedback = (entry.id, copied ? "Copied" : "Could not copy", UUID())
+      } label: {
+        Label(copyFeedback?.id == entry.id ? copyFeedback?.label ?? "Copy" : "Copy", systemImage: "doc.on.doc")
+      }
       Button { model.togglePin(entry) } label: {
         Label(entry.pinned ? "Unpin" : "Pin", systemImage: entry.pinned ? "pin.fill" : "pin")
       }

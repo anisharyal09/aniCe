@@ -18,7 +18,7 @@ connection. Start audio separately.
 ## Mac → Android
 
 1. On Android, **Allow audio from this Mac** and **Use phone speaker when headphones are unavailable** default to on for trusted Macs. Saved choices still apply.
-2. Connect headphones or use the phone speaker. For some Bluetooth and USB outputs, use **Refresh audio outputs** and **These are my headphones**. Outputs Android cannot identify cannot be confirmed by name alone.
+2. Connect headphones or use the phone speaker. Supported Bluetooth and USB outputs that need confirmation appear in the receiving panel with **These are my headphones**. Outputs Android cannot identify cannot be confirmed by name alone.
 3. On the Mac, choose **Prepare system audio…** and grant system audio recording access if prompted. Then choose **Start listening**. The Mac can suppress its output only after Android has verified the output route.
 
 If an active file transfer delays startup, wait for it to clear. If Android
@@ -39,7 +39,8 @@ When you re-enable fallback, aniCe asks you to confirm that audio can play aloud
 
 Choose **Stop listening** in the feature panel, phone notification or active
 Mac companion row. Normal Mac output returns, so any source that's still
-playing may become audible on the Mac.
+playing may become audible on the Mac. After a normal stop, choose **Start listening**
+again; aniCe prepares a fresh capture when needed.
 
 ## Delay and buffering
 
@@ -61,7 +62,7 @@ headphones if video and audio fall out of sync.
 ## Android → Mac: Phone Audio
 
 1. On the Mac, enable **Allow audio from this phone**. This choice is off by default and scoped to both current device identities.
-2. On Android, choose **Share phone audio** and approve Android’s screen-capture prompt. The Android app uses the permission for audio only; it sends no screen pixels or video.
+2. On Android, choose **Share phone audio**. Allow the microphone permission Android requires for playback capture, then approve the screen-capture prompt. aniCe captures eligible app audio only; it sends no microphone audio, screen pixels or video. Recover a denied microphone grant in **Settings → Permissions**.
 3. Play media in an app that allows playback capture. Use **Stop phone audio** on either device or in the Android notification.
 
 - Adjust media volume on your phone and output volume on your Mac. The phone’s media volume can also affect the audio sent to your Mac.

@@ -4,8 +4,13 @@ package io.github.anisharyal09.anice.features.audiosharing
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -28,17 +33,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.anisharyal09.anice.R
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.AniCeActionButton
+import io.github.anisharyal09.anice.ui.PermissionStatusRow
 
 @Composable
 fun PhoneAudioView(controller: PhoneAudioController, forwardActive: Boolean) {
     val context = LocalContext.current
-    val manager = remember { context.getSystemService(MediaProjectionManager::class.java) }
-    var consentID by remember { mutableStateOf<String?>(null) }
+    val activity = LocalActivity.current
+    val manager = remember(context) { context.getSystemService(MediaProjectionManager::class.java) }
+    var consentID by rememberSaveable { mutableStateOf<String?>(null) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
-    DisposableEffect(controller) {
-        onDispose { controller.captureConsentDenied(consentID) }
+    DisposableEffect(controller, activity) {
+        onDispose { if (activity?.isChangingConfigurations != true) controller.captureConsentDenied(consentID) }
     }
     val projection = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = consentID
@@ -54,14 +65,14 @@ fun PhoneAudioView(controller: PhoneAudioController, forwardActive: Boolean) {
             catch (_: Exception) { controller.captureConsentDenied(consentID); consentID = null }
         } else consentID = null
     }
-    val recordAudio = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val (needsAppSettings, requestAudio) = rememberPhoneAudioPermissionRequest { granted ->
         if (granted) launchProjection()
         else { controller.capturePermissionDenied(consentID); consentID = null }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(R.string.phone_audio_title), style = MaterialTheme.typography.titleSmall)
-            controller.peer?.deviceName?.let { ListeningNote(it) }
+            controller.peer?.displayName?.let { ListeningNote(it) }
         }
         Text(if (forwardActive && !controller.busy) stringResource(R.string.phone_audio_forward_busy)
             else controller.status, style = MaterialTheme.typography.bodyMedium)
@@ -69,13 +80,15 @@ fun PhoneAudioView(controller: PhoneAudioController, forwardActive: Boolean) {
             AniCeActionButton(onClick = { controller.stop() }) { Text(stringResource(R.string.phone_audio_stop)) }
         } else if (controller.stopping || controller.controlPending) {
             AniCeActionButton(onClick = {}, enabled = false) { Text(stringResource(R.string.listening_stopping)) }
+        } else if (needsAppSettings) {
+            ListeningNote(stringResource(R.string.phone_audio_permission_help))
+            AniCeActionButton(onClick = requestAudio) { Text(stringResource(R.string.phone_audio_permission_settings)) }
         } else {
             AniCeActionButton(onClick = {
                 consentID = controller.requestConsent()
                 if (consentID == null) return@AniCeActionButton
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                    PackageManager.PERMISSION_GRANTED) launchProjection()
-                else recordAudio.launch(Manifest.permission.RECORD_AUDIO)
+                if (phoneAudioRecordingAllowed(context)) launchProjection()
+                else requestAudio()
             }, enabled = controller.canStart && consentID == null && !forwardActive, prominent = true) {
                 Text(stringResource(if (controller.consentPending || consentID != null)
                     R.string.phone_audio_waiting_consent else R.string.phone_audio_start))
@@ -99,6 +112,58 @@ fun PhoneAudioView(controller: PhoneAudioController, forwardActive: Boolean) {
                 if (controller.active && controller.droppedPackets > 0) {
                     ListeningNote(stringResource(R.string.phone_audio_dropped, controller.droppedPackets))
                 }
+            }
+        }
+    }
+}
+
+internal fun phoneAudioRecordingAllowed(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+@Composable
+internal fun PhoneAudioPermissionSettings(allowed: Boolean, showGranted: Boolean, onPermissionsChanged: () -> Unit) {
+    val (needsAppSettings, requestAudio) = rememberPhoneAudioPermissionRequest { onPermissionsChanged() }
+    PermissionStatusRow(stringResource(R.string.phone_audio_permission_title), allowed,
+        stringResource(R.string.phone_audio_permission_help), showGranted) {
+        AniCeActionButton(onClick = requestAudio) {
+            Text(stringResource(if (needsAppSettings) R.string.phone_audio_permission_settings
+                else R.string.phone_audio_permission_allow))
+        }
+    }
+}
+
+@Composable
+private fun rememberPhoneAudioPermissionRequest(onResult: (Boolean) -> Unit): Pair<Boolean, () -> Unit> {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val preferences = remember(context) { context.getSharedPreferences("phone_audio", Context.MODE_PRIVATE) }
+    fun settingsRequired() = !phoneAudioRecordingAllowed(context) &&
+        preferences.getBoolean("record_audio_requested", false) &&
+        activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == false
+    var blocked by remember(context) { mutableStateOf(settingsRequired()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) blocked = settingsRequired()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        blocked = settingsRequired()
+        onResult(granted)
+    }
+    return blocked to {
+        when {
+            phoneAudioRecordingAllowed(context) -> onResult(true)
+            settingsRequired() -> {
+                onResult(false)
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null)))
+            }
+            else -> {
+                preferences.edit().putBoolean("record_audio_requested", true).apply()
+                launcher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
     }

@@ -41,6 +41,8 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Fixed
 
+- Keep oversized clipboard pastes from clearing the editor, show history action feedback, and add an inline history opt-in.
+- Refresh headphone options as devices change, keep pending Phone Audio consent across rotation, and offer microphone permission recovery.
 - Honor the pairing reconnect choice for automatic LAN and later Bluetooth reconnection, including after app restart.
 - Preserve shared files while opening aniCe to connect, and offer **Continue over Bluetooth** for eligible paused shares.
 - Show failed or unconfirmed sends in the affected Messages conversation, and return to Conversations from either Back control.

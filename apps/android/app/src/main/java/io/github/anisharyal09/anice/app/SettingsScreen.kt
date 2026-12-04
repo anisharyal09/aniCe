@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.anisharyal09.anice.BuildConfig
 import io.github.anisharyal09.anice.R
+import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioPermissionSettings
+import io.github.anisharyal09.anice.features.audiosharing.phoneAudioRecordingAllowed
 import io.github.anisharyal09.anice.features.deviceidentity.DeviceIdentityViewModel
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
 import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
@@ -64,11 +66,13 @@ fun SettingsScreen(
         mutableStateOf(io.github.anisharyal09.anice.features.notifications.notificationPermissionSnapshot(context))
                     }
     var findPhoneNotificationsAllowed by remember(context) { mutableStateOf(app.findDeviceNotification.permitted()) }
+    var phoneAudioAllowed by remember(context) { mutableStateOf(phoneAudioRecordingAllowed(context)) }
     fun refreshPermissions() {
         app.sms.refreshPermissions()
         app.dndSync.refreshAccess()
         notificationPermissions = io.github.anisharyal09.anice.features.notifications.notificationPermissionSnapshot(context)
         findPhoneNotificationsAllowed = app.findDeviceNotification.permitted()
+        phoneAudioAllowed = phoneAudioRecordingAllowed(context)
     }
     DisposableEffect(lifecycle, app.sms, app.dndSync, context) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -89,7 +93,7 @@ fun SettingsScreen(
         val activeCategory = selectedCategory.takeIf { it in SettingsCategory.visibleEntries } ?: SettingsCategory.All
         val showGrantedPermissions = activeCategory == SettingsCategory.Permissions
         val hasMissingPermissions = !app.sms.granted || !notificationPermissions.allAllowed ||
-            !app.dndSync.granted || !findPhoneNotificationsAllowed
+            !app.dndSync.granted || !findPhoneNotificationsAllowed || !phoneAudioAllowed
         val scrollState = rememberScrollState()
         LaunchedEffect(selectedCategory) {
             if (selectedCategory !in SettingsCategory.visibleEntries) selectedCategory = SettingsCategory.All
@@ -323,8 +327,9 @@ fun SettingsScreen(
                             io.github.anisharyal09.anice.features.notifications.NotificationSettings(
                                 app.notificationMirror, permissionsOnly = true,
                                 showGranted = showGrantedPermissions, onPermissionsChanged = ::refreshPermissions)
-                            io.github.anisharyal09.anice.features.dndsync.DndSyncSettings(
-                                app.dndSync, permissionsOnly = true, showGranted = showGrantedPermissions)
+                             io.github.anisharyal09.anice.features.dndsync.DndSyncSettings(
+                                 app.dndSync, permissionsOnly = true, showGranted = showGrantedPermissions)
+                             PhoneAudioPermissionSettings(phoneAudioAllowed, showGrantedPermissions, ::refreshPermissions)
                             if (showGrantedPermissions) {
                                 Column(
                                     Modifier.fillMaxWidth().padding(vertical = 8.dp),

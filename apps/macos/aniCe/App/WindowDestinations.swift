@@ -155,7 +155,7 @@ struct MacPermissionSummary: View {
       }
       if showGranted {
         permission("System audio recording",
-          status: audioCapturePrepared ? "Allowed this session" : "On demand",
+          status: audioCapturePrepared ? "Prepared this session" : "On demand",
           purpose: "Captures Mac system audio for Audio Sharing (Mac → Phone). Requested when you prepare audio in Audio Sharing.")
         permission("Login Keychain",
           status: "System prompt",
@@ -907,6 +907,7 @@ extension MainWindowView {
     phoneInput.refreshAccessState()
     clipboard.refreshAccess()
     deskDeck.refreshCapabilities()
+    await sms.refreshNotificationSettings()
   }
 
   @ViewBuilder private func preferenceSection<Content: View>(
