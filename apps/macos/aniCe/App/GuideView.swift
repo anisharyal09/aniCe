@@ -41,7 +41,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Send files & Edge Drop",
         summary: "Encrypted batches up to 128 files, phone Share sheet, and Mac Edge Drop.",
         symbol: "arrow.up.doc",
-        body: "Open Features → Send files to send a batch of 1–128 files. On your phone, you can also use Share → Send to Mac. On Mac, drag local Finder files to the Edge Drop edge chosen in Settings → File transfer. Edge Drop accepts files, not folders.\n\nChoose Automatically receive files per sender and set the save folder in Mac Settings → File transfer or in the phone’s Send files panel. Without auto-receive, the receiver reviews the offer. Executable and installer files still ask before saving.\n\nLocal network is faster than Bluetooth. Interrupted transfers keep resume checkpoints for up to 15 minutes. Reconnect to the same peer; after local-network loss, continuing over Bluetooth needs your approval."
+        body: "Open Features → Send files to send a batch of 1–128 files. On your phone, you can also use Share → Send to Mac. On Mac, drag local Finder files to the Edge Drop edge chosen in Settings → File transfer. Edge Drop accepts files, not folders.\n\nChoose Automatically receive files per sender and set the save folder in Mac Settings → File transfer or in the phone’s Send files panel. Without auto-receive, the receiver reviews the offer. Executable, installer, script, and configuration files still ask before saving.\n\nLocal network is faster than Bluetooth. Interrupted transfers keep resume checkpoints for up to 15 minutes. Reconnect to the same peer; after local-network loss, continuing over Bluetooth needs your approval."
       ),
       GuideTopicEntry(
         topic: .clipboardAndQuickSend,
@@ -125,7 +125,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Menu bar, Favourites & Settings",
         summary: "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, Glass, and updates.",
         symbol: "star",
-        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme and text size. Use Settings → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
+        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme and text size. Use Settings → General → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
       ),
     ]
   }

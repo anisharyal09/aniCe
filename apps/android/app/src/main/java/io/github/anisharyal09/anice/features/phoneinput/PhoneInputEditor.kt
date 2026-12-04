@@ -22,7 +22,9 @@ class PhoneInputEditor(context: Context) : EditText(context) {
     private val forwardedDeleteKeys = mutableSetOf<Int>()
     private val heldModifiers = mutableMapOf<Int, Int>()
     private var modifierSnapshot = 0
+    private var suppressSnapshots = false
     private val publishSnapshot = Runnable {
+        if (suppressSnapshots) return@Runnable
         onRawTextChanged?.invoke(text.toString())
         val snapshot = if (sendComposingText) text.toString() else PhoneInputTextSync.committedSnapshot(
             text.toString(), BaseInputConnection.getComposingSpanStart(text),
@@ -105,6 +107,23 @@ class PhoneInputEditor(context: Context) : EditText(context) {
         }
     }
 
+    fun setTextSilently(value: String, selectionEnd: Boolean = true) {
+        removeCallbacks(publishSnapshot)
+        suppressSnapshots = true
+        try {
+            setText(value)
+            setSelection(if (selectionEnd) text.length else 0)
+        } finally {
+            suppressSnapshots = false
+            removeCallbacks(publishSnapshot)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(publishSnapshot)
+        super.onDetachedFromWindow()
+    }
+
     fun resetForwardedKeys() {
         localDeleteKeys.clear()
         forwardedDeleteKeys.clear()
@@ -113,6 +132,7 @@ class PhoneInputEditor(context: Context) : EditText(context) {
     }
 
     private fun scheduleSnapshot() {
+        if (suppressSnapshots) return
         removeCallbacks(publishSnapshot)
         post(publishSnapshot)
     }

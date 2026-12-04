@@ -100,6 +100,8 @@ class DeskDeckController(
     private var openingTimeoutJob: Job? = null
     private var freshnessJob: Job? = null
     private var renewalJob: Job? = null
+    private var interactiveScreenshotExpiryJob: Job? = null
+    private var interactiveScreenshotObservedOnMac = false
     private val submissionJobs = mutableMapOf<Long, Job>()
     private val timeoutJobs = mutableMapOf<Long, Job>()
     private val pendingCommands = mutableMapOf<Long, PendingCommand>()
@@ -228,7 +230,7 @@ class DeskDeckController(
             snapshotPeerFingerprint = target.fingerprint
             actionFeedbackValues = emptyMap()
             shortcutFeedbackValues = emptyMap()
-            interactiveScreenshotActive = false
+            setInteractiveScreenshot(false)
             clearCachedSnapshot()
         }
         feedback = ""
@@ -264,7 +266,7 @@ class DeskDeckController(
         pinnedShortcutIDs = emptySet()
         actionFeedbackValues = emptyMap()
         shortcutFeedbackValues = emptyMap()
-        interactiveScreenshotActive = false
+        setInteractiveScreenshot(false)
         feedback = ""
         peer = null
         connectionState = DeskDeckConnectionState.DISCONNECTED
@@ -295,7 +297,8 @@ class DeskDeckController(
     fun command(action: Long, value: Long = -1, target: String = "", revision: String = ""): Boolean {
         val link = activeLink() ?: return false
         val current = snapshot ?: return false
-        if (!readingsAreFresh || link.subscription.isEmpty() || current.sequence == 0L) return false
+        val allowStaleCancel = action == 11L && target == "cancel"
+        if ((!readingsAreFresh && !allowStaleCancel) || link.subscription.isEmpty() || current.sequence == 0L) return false
         if (action !in 1L..11L || action == 7L || action == 8L && link.protocolVersion < 2L ||
             action == 9L && link.protocolVersion < 4L ||
             action == 10L && link.protocolVersion < 5L ||
@@ -359,8 +362,8 @@ class DeskDeckController(
         setActionFeedback(intent.action, pendingText(intent))
         if (intent.action == 8L) setShortcutFeedback(intent.target, "Launching…")
         feedback = ""
-        val timeoutMillis = if (intent.action == 11L && intent.target == "full" && intent.value > 0L) {
-            COMMAND_TIMEOUT_MILLIS + intent.value * 1_000L
+        val timeoutMillis = if (intent.action == 11L && intent.target == "full") {
+            FULL_SCREENSHOT_BASE_TIMEOUT_MILLIS + intent.value.coerceAtLeast(0L) * 1_000L
         } else {
             COMMAND_TIMEOUT_MILLIS
         }
@@ -485,6 +488,14 @@ class DeskDeckController(
             feedback = ""
             openingJob?.cancel(); openingJob = null
             openingTimeoutJob?.cancel(); openingTimeoutJob = null
+            if (message.version >= 6L) {
+                if ((message.actions and 256L) != 0L) {
+                    interactiveScreenshotObservedOnMac = true
+                    if (!interactiveScreenshotActive) setInteractiveScreenshot(true)
+                } else if (interactiveScreenshotActive && interactiveScreenshotObservedOnMac) {
+                    setInteractiveScreenshot(false)
+                }
+            }
             startFreshnessWatch(generation, descriptor, link.subscription)
             return DataHandling.HANDLED
         }
@@ -567,8 +578,13 @@ class DeskDeckController(
                 pending.intent.action == 9L -> "Do Not Disturb status is unconfirmed. Check Focus before trying again."
                 else -> "Mac action failed."
             }
-            if (pending.intent.action == 11L && message.result == 0L) {
-                interactiveScreenshotActive = pending.intent.target == "selection"
+            if (pending.intent.action == 11L) {
+                if (message.result == 0L) {
+                    interactiveScreenshotObservedOnMac = false
+                    setInteractiveScreenshot(pending.intent.target == "selection")
+                } else if (pending.intent.target == "cancel" && message.result == 5L) {
+                    setInteractiveScreenshot(false)
+                }
             }
             finishCommand(message.commandId, pending, result, preserveQueuedSlider = message.result == 0L && pending.intent.action == 6L)
             if (pending.intent.action == 8L) setShortcutFeedback(pending.intent.target, result)
@@ -787,13 +803,30 @@ class DeskDeckController(
         activeTransport = null
     }
 
+    private fun setInteractiveScreenshot(active: Boolean) {
+        interactiveScreenshotExpiryJob?.cancel()
+        interactiveScreenshotExpiryJob = null
+        if (!active) interactiveScreenshotObservedOnMac = false
+        interactiveScreenshotActive = active
+        if (active) {
+            val expectedGeneration = generation
+            interactiveScreenshotExpiryJob = scope.launch {
+                wait(INTERACTIVE_SCREENSHOT_MAX_MILLIS)
+                if (generation == expectedGeneration) {
+                    interactiveScreenshotActive = false
+                    interactiveScreenshotExpiryJob = null
+                }
+            }
+        }
+    }
+
     private fun clearPendingCommands() {
         submissionJobs.values.forEach(Job::cancel); submissionJobs.clear()
         timeoutJobs.values.forEach(Job::cancel); timeoutJobs.clear()
         pendingCommands.clear()
         latestSliderIntents.clear(); previewIntents.clear()
         busy = false; outputPreview = null; brightnessPreview = null
-        interactiveScreenshotActive = false
+        setInteractiveScreenshot(false)
     }
 
     private fun addHistoryGap() {
@@ -1024,6 +1057,8 @@ class DeskDeckController(
         const val CAPABILITY_TIMEOUT_MILLIS = 2_500L
         const val OPENING_TIMEOUT_MILLIS = 5_000L
         const val COMMAND_TIMEOUT_MILLIS = 6_000L
+        const val FULL_SCREENSHOT_BASE_TIMEOUT_MILLIS = 10_000L
+        const val INTERACTIVE_SCREENSHOT_MAX_MILLIS = 180_000L
         const val RENEWAL_INTERVAL_MILLIS = 5_000L
         const val STALE_AFTER_MILLIS = 3_000L
         const val FAILED_AFTER_MILLIS = 10_000L

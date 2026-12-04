@@ -227,7 +227,7 @@ final class FindDeviceTests: XCTestCase {
     let categories = AppDelegate.notificationCategories
     XCTAssertEqual(Set(categories.map(\.identifier)), [MacFindDeviceNotifier.category,
       MacSmsNotifier.category, MacSmsNotifier.resultCategory, MacUpdateModel.notificationCategory,
-      MacTransferNotifier.Category.offer, MacTransferNotifier.Category.result])
+      MacTransferNotifier.Category.offer, MacTransferNotifier.Category.offerReview, MacTransferNotifier.Category.result])
     XCTAssertTrue(categories.first { $0.identifier == MacFindDeviceNotifier.category }!.options.contains(.customDismissAction))
     delegate.handleNotificationAction(category: MacFindDeviceNotifier.category,
       action: UNNotificationDismissActionIdentifier, identifier: "find-exact-id")

@@ -161,11 +161,12 @@ struct TransferNotificationContent {
     let count = batch.files.count
     let countStr = "\(count) file\(count == 1 ? "" : "s")"
     let sizeStr = ByteCountFormatter.string(fromByteCount: batch.totalBytes, countStyle: .file)
+    let requiresReview = batch.requiresManualConfirmation
     return TransferNotificationContent(
       identifier: "transfer-offer-\(batch.idString)",
-      categoryIdentifier: MacTransferNotifier.Category.offer,
+      categoryIdentifier: requiresReview ? MacTransferNotifier.Category.offerReview : MacTransferNotifier.Category.offer,
       title: "Incoming files from \(batch.peerName)",
-      body: "\(countStr) · \(sizeStr)"
+      body: requiresReview ? "\(countStr) · \(sizeStr) · Review required" : "\(countStr) · \(sizeStr)"
     )
   }
 
@@ -185,7 +186,12 @@ struct TransferNotificationContent {
 @MainActor final class MacTransferNotifier: NSObject {
   enum Category {
     static let offer = "FILE_TRANSFER_OFFER"
+    static let offerReview = "FILE_TRANSFER_OFFER_REVIEW"
     static let result = "TRANSFER_RESULT"
+
+    static func isOffer(_ identifier: String) -> Bool {
+      identifier == offer || identifier == offerReview
+    }
   }
 
   enum Action {
@@ -275,6 +281,12 @@ struct TransferNotificationContent {
       intentIdentifiers: [],
       options: [.customDismissAction]
     )
+    let offerReviewCategory = UNNotificationCategory(
+      identifier: Category.offerReview,
+      actions: [chooseAction, declineAction],
+      intentIdentifiers: [],
+      options: [.customDismissAction]
+    )
 
     let showAction = UNNotificationAction(
       identifier: Action.showInFinder,
@@ -288,7 +300,7 @@ struct TransferNotificationContent {
       options: [.customDismissAction]
     )
 
-    return [offerCategory, resultCategory]
+    return [offerCategory, offerReviewCategory, resultCategory]
   }
 
   func handle(_ event: TransferEvent) {
@@ -337,7 +349,7 @@ struct TransferNotificationContent {
 
   private func isCurrent(_ delivery: Delivery) -> Bool {
     guard let model, model.epoch == delivery.operation else { return false }
-    if delivery.content.categoryIdentifier == Category.offer {
+    if Category.isOffer(delivery.content.categoryIdentifier) {
       return model.pendingOffer?.id == delivery.batchId && !model.autoReceivePreparing
     }
     guard case .completed(let batchId, _, _) = model.state else { return false }
@@ -428,16 +440,28 @@ struct TransferNotificationContent {
       revealReceivedFolder(folder)
       return
     }
-    guard target.content.categoryIdentifier == Category.offer, isCurrent(target) else { return }
+    guard Category.isOffer(target.content.categoryIdentifier), isCurrent(target) else { return }
     switch actionIdentifier {
-    case Action.accept, Action.decline:
+    case Action.accept:
+      clear(identifier)
+      if target.content.categoryIdentifier == Category.offerReview || model?.pendingOffer?.requiresManualConfirmation == true {
+        openMainWindow()
+        return
+      }
+      let generation = deliveryGeneration
+      scheduleAction { [weak self] in
+        guard let self, self.deliveryGeneration == generation,
+          let model = self.model, self.isCurrent(target),
+          model.pendingOffer?.requiresManualConfirmation != true else { return }
+        await model.acceptIncomingOffer()
+      }
+    case Action.decline:
       clear(identifier)
       let generation = deliveryGeneration
       scheduleAction { [weak self] in
         guard let self, self.deliveryGeneration == generation,
           let model = self.model, self.isCurrent(target) else { return }
-        if actionIdentifier == Action.accept { await model.acceptIncomingOffer() }
-        else { await model.rejectIncomingOffer() }
+        await model.rejectIncomingOffer()
       }
     case Action.choose, UNNotificationDefaultActionIdentifier:
       clear(identifier)

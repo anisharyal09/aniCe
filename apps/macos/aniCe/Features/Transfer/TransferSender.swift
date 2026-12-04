@@ -220,7 +220,6 @@ extension MacTransferModel {
     transferPeerFingerprint = channel.descriptor.peer.fingerprint
     retainedFileResult = nil
     state = .waitingForPeerApproval(batch: batch)
-    acquireSleepAssertion()
 
     if activeChannel?.descriptor != channel.descriptor {
       pauseOffer(.waitingForPeerApproval(batch: batch), descriptor: channel.descriptor)
@@ -358,6 +357,7 @@ extension MacTransferModel {
   /// `startOffset` bytes of that file and `completedBefore` complete bytes precede it.
   func streamBatchFrom(_ batch: TransferBatch, startFileIndex: Int, startOffset: Int64, completedBefore: Int64, recovered: Bool = false) async {
     guard activeChannel != nil, batch.files.indices.contains(startFileIndex) else { return }
+    acquireSleepAssertion()
     let operation = epoch
     let initialOffset = max(0, min(startOffset, batch.files[startFileIndex].size))
     var totalTransferred = completedBefore + initialOffset

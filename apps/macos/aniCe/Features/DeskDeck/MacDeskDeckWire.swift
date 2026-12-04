@@ -58,6 +58,7 @@ struct MacDeskDeckMessage {
     }()
     let valid: Bool
     let capabilityMask: ClosedRange<Int64> = version >= 6 ? 0...255 : version >= 5 ? 0...63 : version >= 4 ? 0...31 : 0...15
+    let sampleActionMask: ClosedRange<Int64> = version >= 6 ? 0...511 : capabilityMask
     switch kind {
     case 1: valid = fields.count == 1 && number(0, capabilityMask)
     case 2, 6, 7: valid = fields.count == 1 && uuid(0) && (kind != 7 || version >= 2)
@@ -99,7 +100,7 @@ struct MacDeskDeckMessage {
         } else { detailValid = true }
         let selectedOutputValid = version < 5 || (text(24) && (string(24).isEmpty || uuid(24)))
         valid = number(3, 0...Int64.max) && number(4, 0...Int64.max) && number(5, 0...Int64.max) && number(6, 0...Int64.max) &&
-          number(1, 1...4294967295) && number(2, -1...100) && sumValid && detailValid && number(7, 0...3) && number(8, capabilityMask) &&
+          number(1, 1...4294967295) && number(2, -1...100) && sumValid && detailValid && number(7, 0...3) && number(8, sampleActionMask) &&
           bool(9) && text(10) && text(11) && number(12, -1...100) && bool(13) && text(14) && text(15) && bool(16) &&
           number(17, 0...5) && number(18, -1...100) && number(19, 0...3) &&
           (integer(17) >= 2 || integer(18) == -1) && selectedOutputValid &&

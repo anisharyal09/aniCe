@@ -451,6 +451,55 @@ final class TransferNotifierTests: XCTestCase {
     XCTAssertEqual(model.pendingOffer?.id, batch.id)
   }
 
+  func testFlaggedBatchUsesReviewCategoryAndRefusesAcceptAction() async throws {
+    let model = MacTransferModel()
+    let flagged = TransferBatch(
+      id: UUID(),
+      files: [
+        TransferFile(id: UUID(), name: "notes.txt", size: 12, sha256: Data(repeating: 1, count: 32), localURL: nil),
+        TransferFile(id: UUID(), name: "installer.dmg", size: 64, sha256: Data(repeating: 2, count: 32), localURL: nil),
+      ],
+      totalBytes: 76,
+      peerName: "Pixel 9"
+    )
+    model.notificationPreferences.enabled = true
+    model.state = .incomingOffer(batch: flagged)
+
+    let categories = MacTransferNotifier.notificationCategories()
+    let reviewCategory = try XCTUnwrap(categories.first { $0.identifier == MacTransferNotifier.Category.offerReview })
+    XCTAssertEqual(
+      reviewCategory.actions.map(\.identifier),
+      [MacTransferNotifier.Action.choose, MacTransferNotifier.Action.decline]
+    )
+
+    let center = SpyNotificationCenter()
+    var opened = 0
+    var scheduled: [@MainActor () async -> Void] = []
+    let notifier = MacTransferNotifier(
+      model: model,
+      openMainWindow: { opened += 1 },
+      center: center,
+      applicationIsActive: { false },
+      scheduleAction: { scheduled.append($0) }
+    )
+    notifier.handle(.incomingOffer(flagged))
+    await waitForDelivery(center)
+
+    let request = try XCTUnwrap(center.added.last)
+    XCTAssertEqual(request.content.categoryIdentifier, MacTransferNotifier.Category.offerReview)
+    let token = request.content.userInfo["anice.transfer.token"] as? String
+
+    notifier.handleAction(
+      MacTransferNotifier.Action.accept,
+      identifier: request.identifier,
+      category: MacTransferNotifier.Category.offerReview,
+      sourceToken: token
+    )
+    XCTAssertEqual(opened, 1)
+    XCTAssertTrue(scheduled.isEmpty)
+    XCTAssertEqual(model.pendingOffer?.id, flagged.id)
+  }
+
   private func makeBatch(count: Int) -> TransferBatch {
     TransferBatch(
       id: UUID(),

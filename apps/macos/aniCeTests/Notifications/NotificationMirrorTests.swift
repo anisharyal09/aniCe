@@ -179,7 +179,7 @@ final class NotificationMirrorTests: XCTestCase {
 
   func testNativeForegroundPresentationKeepsPassiveUpdatesQuietAcrossFeatures() {
     for category in [MacSmsNotifier.category, MacSmsNotifier.resultCategory,
-      MacTransferNotifier.Category.offer, MacTransferNotifier.Category.result,
+      MacTransferNotifier.Category.offer, MacTransferNotifier.Category.offerReview, MacTransferNotifier.Category.result,
       MacNotificationMirrorNotifier.categoryPrefix + "test"] {
       let content = UNMutableNotificationContent()
       content.categoryIdentifier = category

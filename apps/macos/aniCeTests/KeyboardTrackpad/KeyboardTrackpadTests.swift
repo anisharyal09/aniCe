@@ -1737,6 +1737,26 @@ final class KeyboardTrackpadTests: XCTestCase {
     XCTAssertEqual(MacKeyboardTrackpadView.savedSplitHeight(fromDisplayedHeight: 330, combinedInput: true), 280)
     XCTAssertEqual(MacKeyboardTrackpadView.savedSplitHeight(fromDisplayedHeight: 280, combinedInput: false), 280)
     XCTAssertEqual(MacKeyboardTrackpadView.savedSplitHeight(fromDisplayedHeight: 180, combinedInput: true), 160)
+    XCTAssertEqual(MacKeyboardTrackpadView.clampedDisplayedTrackpadHeight(180, combinedInput: true), 210)
+    XCTAssertEqual(MacKeyboardTrackpadView.clampedDisplayedTrackpadHeight(180, combinedInput: false), 180)
+    XCTAssertEqual(
+      MacKeyboardTrackpadView.updatedSavedSplitHeight(
+        currentSavedSplitHeight: 520,
+        startDisplayedHeight: 520,
+        endDisplayedHeight: 520,
+        combinedInput: true
+      ),
+      520
+    )
+    XCTAssertEqual(
+      MacKeyboardTrackpadView.updatedSavedSplitHeight(
+        currentSavedSplitHeight: 520,
+        startDisplayedHeight: 520,
+        endDisplayedHeight: 480,
+        combinedInput: true
+      ),
+      430
+    )
   }
 }
 

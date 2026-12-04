@@ -288,9 +288,16 @@ final class TransferModelTests: XCTestCase {
       return XCTFail("Expected IncomingOffer when batch includes an executable/installer")
     }
     XCTAssertTrue(batch.requiresManualConfirmation)
+    XCTAssertFalse(owner.hasSleepAssertion)
     XCTAssertFalse(channel.sentData.compactMap { try? TransferMessage.decode($0) }.contains { $0.kind == 3 })
     XCTAssertTrue(events.contains { if case .incomingOffer(let b) = $0 { b.idString == batchId } else { false } })
-    await owner.rejectIncomingOffer(reason: 0)
+
+    // Pausing an offer during preparation releases any sleep assertion.
+    owner.acquireSleepAssertion()
+    XCTAssertTrue(owner.hasSleepAssertion)
+    owner.pauseOffer(.incomingOffer(batch: batch), descriptor: channel.descriptor)
+    XCTAssertFalse(owner.hasSleepAssertion)
+    owner.cancelTransfer()
   }
 
   func testOlderCheckpointWithoutDestinationBackendStillDecodes() async throws {

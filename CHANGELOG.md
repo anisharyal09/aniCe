@@ -29,6 +29,8 @@ Shared product changes, repository structure, documentation and development conv
 - Refine Android **Control Mac** typing and **Mac Desk Deck**, align persistent preference switches, segmented controls and Permissions organization, and extend Mac Native Glass surfaces.
 - Bound release-note Markdown parsing and native inline styling across Mac and Android, and prevent stale update reviews from resurrecting or duplicating.
 - Refine native notification attribution, quiet updates, and operation-bound actions for mirrored alerts, Messages, and file transfers.
+- Require explicit review for incoming file batches with executable, installer, script, or configuration filename extensions (including review-only Mac notifications and full viewable file lists), and enable Mac background transfer notifications by default.
+- Keep Desk Deck screenshot capture single-owned across the full-screen trackpad overlay, align Android full-screen screenshot deadlines with macOS, and clean up active Mac captures on subscription stop or disconnect.
 - Raise the macOS deployment target to 14.2 for system audio capture.
 - Select native CI, dependency review and CodeQL work by changed inputs while preserving an always-reported merge gate and exact-commit release evidence. Share Cargo downloads across compatible jobs.
 - Skip redundant nightly Android emulator runs after successful verification, retain full weekly checks, and run the physical device lab on demand.

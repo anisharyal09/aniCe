@@ -90,9 +90,6 @@ fun FeaturesScreen(
                     )
                     else navigation.openDevice(peer.deviceId)
                 },
-                launchFullTrackpad = navigation.phoneInputLaunchFullTrackpad,
-                onLaunchFullTrackpadConsumed = { navigation.phoneInputLaunchFullTrackpad = false },
-                onDoneReturning = if (navigation.returnFeaturePanel != null) navigation::back else null,
             )
         }
     } else if (!favouritesOnly && panel == AppFeature.DeskDeck) {
@@ -116,7 +113,8 @@ fun FeaturesScreen(
                 onPairMac = { navigation.select(AppDestination.Devices, unpaired = peers.none { it.peer.platform == "macos" }) },
                 modifier = Modifier.weight(1f),
                 canControlMac = controlMacReady,
-                onOpenControlMac = { navigation.openControlMacFromFeature(fullTrackpad = true) },
+                phoneInput = session.phoneInput,
+                controlMacPeer = if (controlMacReady) activeDeskDeckMac else null,
             )
         }
     } else {

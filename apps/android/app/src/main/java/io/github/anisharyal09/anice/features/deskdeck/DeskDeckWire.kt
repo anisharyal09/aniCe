@@ -190,7 +190,7 @@ data class DeskDeckMessage(
                     val outputOK = validControl(bool(9), string(10), string(11), number(12))
                     val microphoneOK = validIdentity(bool(13), string(14), string(15))
                     if (active < 0 || wired < 0 || compressed < 0 || total < 0 || active > total || wired > total - active || compressed > total - active - wired ||
-                        number(7) !in 0L..3L || number(8) !in 0L..(if (version >= 6L) 255L else if (version >= 5L) 63L else if (version >= 4L) 31L else 15L) || !outputOK || !microphoneOK ||
+                        number(7) !in 0L..3L || number(8) !in 0L..(if (version >= 6L) 511L else if (version >= 5L) 63L else if (version >= 4L) 31L else 15L) || !outputOK || !microphoneOK ||
                         number(17) !in 0L..5L || number(18) !in -1L..100L || number(19) !in 0L..3L ||
                         number(17) < 2L && number(18) != -1L) throw DeskDeckWireException()
                     DeskDeckMessage(

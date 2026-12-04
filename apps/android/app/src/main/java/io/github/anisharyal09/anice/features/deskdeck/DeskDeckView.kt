@@ -50,6 +50,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.anisharyal09.anice.R
 import io.github.anisharyal09.anice.features.finddevice.FindDeviceController
+import io.github.anisharyal09.anice.features.phoneinput.PhoneInputController
+import io.github.anisharyal09.anice.features.phoneinput.PhoneInputScreenshotTrackpadDialog
 import io.github.anisharyal09.anice.features.finddevice.findDeviceFeedbackText
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
@@ -70,7 +72,8 @@ fun DeskDeckView(
     onPairMac: () -> Unit,
     modifier: Modifier = Modifier,
     canControlMac: Boolean = false,
-    onOpenControlMac: (() -> Unit)? = null,
+    phoneInput: PhoneInputController? = null,
+    controlMacPeer: DeviceIdentity? = null,
 ) {
     val context = LocalContext.current.applicationContext
     val preferences = remember(context) { context.getSharedPreferences("desk_deck", Context.MODE_PRIVATE) }
@@ -81,6 +84,14 @@ fun DeskDeckView(
     val view = LocalView.current
     var keepAwake by remember { mutableStateOf(preferences.getBoolean("keep_awake_charging", false)) }
     val phonePower = power.reading
+    var showScreenshotTrackpad by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(owner.interactiveScreenshotActive) {
+        if (!owner.interactiveScreenshotActive && showScreenshotTrackpad) {
+            showScreenshotTrackpad = false
+            phoneInput?.stop()
+        }
+    }
 
     LaunchedEffect(peers.map { it.peer.deviceId to it.peer.fingerprint }, trustedPeersLoaded) {
         if (!trustedPeersLoaded) return@LaunchedEffect
@@ -167,11 +178,27 @@ fun DeskDeckView(
                 keepAwake = keepAwake,
                 onKeepAwakeChange = { keepAwake = it },
                 onConnect = { target?.let(onConnect) },
-                canControlMac = canControlMac,
-                onOpenControlMac = onOpenControlMac,
+                canControlMac = canControlMac && phoneInput != null,
+                onOpenControlMac = if (phoneInput != null) { { showScreenshotTrackpad = true } } else null,
                 modifier = Modifier.weight(1f),
             )
         }
+    }
+    if (showScreenshotTrackpad && phoneInput != null) {
+        PhoneInputScreenshotTrackpadDialog(
+            owner = phoneInput,
+            connectedPeer = controlMacPeer,
+            onDone = {
+                phoneInput.stop()
+                if (owner.interactiveScreenshotActive) owner.cancelScreenshot()
+                showScreenshotTrackpad = false
+            },
+            onCancelScreenshot = {
+                phoneInput.stop()
+                owner.cancelScreenshot()
+            },
+            screenshotStatus = owner.actionFeedback(11L),
+        )
     }
 }
 
@@ -401,6 +428,7 @@ private fun DeskDeckGrid(
         DeskDeckScreenshotSheet(
             owner = owner,
             sample = sample,
+            connected = connected,
             fresh = fresh,
             canControlMac = canControlMac,
             onOpenControlMac = onOpenControlMac,
@@ -414,6 +442,7 @@ private fun DeskDeckGrid(
 private fun DeskDeckScreenshotSheet(
     owner: DeskDeckController,
     sample: DeskDeckSnapshot?,
+    connected: Boolean,
     fresh: Boolean,
     canControlMac: Boolean,
     onOpenControlMac: (() -> Unit)?,
@@ -595,7 +624,7 @@ private fun DeskDeckScreenshotSheet(
                     if (owner.interactiveScreenshotActive) {
                         OutlinedButton(
                             onClick = { owner.cancelScreenshot() },
-                            enabled = fresh && !busy,
+                            enabled = connected && !busy,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Cancel capture") }

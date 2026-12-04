@@ -39,7 +39,12 @@ struct MacKeyboardTrackpadView: View {
   }
   private var trackpadAreaHeight: CGFloat {
     if let _ = resizeStartTrackpadHeight {
-      return Self.clampedTrackpadHeight(currentResizeTrackpadHeight, minimum: minimumTrackpadAreaHeight, maximum: maximumTrackpadAreaHeight)
+      return Self.clampedDisplayedTrackpadHeight(
+        currentResizeTrackpadHeight,
+        combinedInput: model.combinedInput,
+        minimum: minimumTrackpadAreaHeight,
+        maximum: maximumTrackpadAreaHeight
+      )
     }
     return Self.displayedTrackpadHeight(
       savedSplitHeight: CGFloat(savedTrackpadAreaHeight),
@@ -52,6 +57,31 @@ struct MacKeyboardTrackpadView: View {
   static func clampedTrackpadHeight(_ height: CGFloat, minimum: CGFloat = 160, maximum: CGFloat = 520) -> CGFloat {
     guard height.isFinite else { return 280 }
     return min(max(height, minimum), maximum)
+  }
+
+  static func displayedMinimumTrackpadHeight(
+    combinedInput: Bool,
+    minimum: CGFloat = 160,
+    maximum: CGFloat = 520,
+    combinedBonus: CGFloat = 50
+  ) -> CGFloat {
+    combinedInput ? min(maximum, minimum + combinedBonus) : minimum
+  }
+
+  static func clampedDisplayedTrackpadHeight(
+    _ height: CGFloat,
+    combinedInput: Bool,
+    minimum: CGFloat = 160,
+    maximum: CGFloat = 520,
+    combinedBonus: CGFloat = 50
+  ) -> CGFloat {
+    let minHeight = displayedMinimumTrackpadHeight(
+      combinedInput: combinedInput,
+      minimum: minimum,
+      maximum: maximum,
+      combinedBonus: combinedBonus
+    )
+    return clampedTrackpadHeight(height, minimum: minHeight, maximum: maximum)
   }
 
   static func displayedTrackpadHeight(
@@ -72,8 +102,42 @@ struct MacKeyboardTrackpadView: View {
     maximum: CGFloat = 520,
     combinedBonus: CGFloat = 50
   ) -> CGFloat {
-    let clamped = clampedTrackpadHeight(displayedHeight, minimum: minimum, maximum: maximum)
+    let clamped = clampedDisplayedTrackpadHeight(
+      displayedHeight,
+      combinedInput: combinedInput,
+      minimum: minimum,
+      maximum: maximum,
+      combinedBonus: combinedBonus
+    )
     return combinedInput ? max(minimum, clamped - combinedBonus) : clamped
+  }
+
+  static func updatedSavedSplitHeight(
+    currentSavedSplitHeight: CGFloat,
+    startDisplayedHeight: CGFloat,
+    endDisplayedHeight: CGFloat,
+    combinedInput: Bool,
+    minimum: CGFloat = 160,
+    maximum: CGFloat = 520,
+    combinedBonus: CGFloat = 50
+  ) -> CGFloat {
+    let clampedEnd = clampedDisplayedTrackpadHeight(
+      endDisplayedHeight,
+      combinedInput: combinedInput,
+      minimum: minimum,
+      maximum: maximum,
+      combinedBonus: combinedBonus
+    )
+    if abs(clampedEnd - startDisplayedHeight) < 0.5 {
+      return clampedTrackpadHeight(currentSavedSplitHeight, minimum: minimum, maximum: maximum)
+    }
+    return savedSplitHeight(
+      fromDisplayedHeight: clampedEnd,
+      combinedInput: combinedInput,
+      minimum: minimum,
+      maximum: maximum,
+      combinedBonus: combinedBonus
+    )
   }
 
   private var showsConnectionControls: Bool {
@@ -85,8 +149,16 @@ struct MacKeyboardTrackpadView: View {
     VStack(alignment: .leading, spacing: floatingPresentation ? 12 : 16) {
       targetHeader
       if showsInputControls {
-        Toggle("Use keyboard and trackpad together", isOn: $model.combinedInput)
-          .toggleStyle(AniCePreferenceToggleStyle())
+        HStack(spacing: 12) {
+          Toggle("Use keyboard and trackpad together", isOn: $model.combinedInput)
+            .toggleStyle(AniCePreferenceToggleStyle())
+          Spacer(minLength: 8)
+          if model.isControlling {
+            Button("Stop controlling", action: model.stopControlling)
+              .buttonStyle(AniCeButtonStyle())
+              .controlSize(.small)
+          }
+        }
       }
 
       if showsConnectionControls {
@@ -430,12 +502,19 @@ struct MacKeyboardTrackpadView: View {
           .onChanged { value in
             let startHeight = resizeStartTrackpadHeight ?? trackpadAreaHeight
             if resizeStartTrackpadHeight == nil { resizeStartTrackpadHeight = startHeight }
-            currentResizeTrackpadHeight = Self.clampedTrackpadHeight(startHeight + value.translation.height,
-              minimum: minimumTrackpadAreaHeight, maximum: maximumTrackpadAreaHeight)
+            currentResizeTrackpadHeight = Self.clampedDisplayedTrackpadHeight(
+              startHeight + value.translation.height,
+              combinedInput: model.combinedInput,
+              minimum: minimumTrackpadAreaHeight,
+              maximum: maximumTrackpadAreaHeight
+            )
           }
           .onEnded { _ in
-            savedTrackpadAreaHeight = Double(Self.savedSplitHeight(
-              fromDisplayedHeight: currentResizeTrackpadHeight,
+            let startHeight = resizeStartTrackpadHeight ?? trackpadAreaHeight
+            savedTrackpadAreaHeight = Double(Self.updatedSavedSplitHeight(
+              currentSavedSplitHeight: CGFloat(savedTrackpadAreaHeight),
+              startDisplayedHeight: startHeight,
+              endDisplayedHeight: currentResizeTrackpadHeight,
               combinedInput: model.combinedInput,
               minimum: minimumTrackpadAreaHeight,
               maximum: maximumTrackpadAreaHeight
@@ -458,8 +537,10 @@ struct MacKeyboardTrackpadView: View {
   }
 
   private func setTrackpadAreaHeight(_ height: CGFloat) {
-    savedTrackpadAreaHeight = Double(Self.savedSplitHeight(
-      fromDisplayedHeight: height,
+    savedTrackpadAreaHeight = Double(Self.updatedSavedSplitHeight(
+      currentSavedSplitHeight: CGFloat(savedTrackpadAreaHeight),
+      startDisplayedHeight: trackpadAreaHeight,
+      endDisplayedHeight: height,
       combinedInput: model.combinedInput,
       minimum: minimumTrackpadAreaHeight,
       maximum: maximumTrackpadAreaHeight

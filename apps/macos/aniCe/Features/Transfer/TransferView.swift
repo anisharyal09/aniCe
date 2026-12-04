@@ -43,7 +43,7 @@ struct TransferAutoReceiveSettings: View {
             get: { preferences.enabled(for: record.peer) },
             set: { preferences.setEnabled($0, for: record.peer) }))
         }
-        Text("Accepts incoming files without a prompt. Executable and installer files still ask before saving.")
+        Text("Accepts incoming files without a prompt. Executable, installer, script, and configuration files still ask before saving.")
           .font(settingsFontScale.map { Font.system(size: 12 * $0) } ?? .caption).foregroundStyle(AniCePalette.secondaryText(scheme))
       }
     }
@@ -580,7 +580,7 @@ struct TransferView: View {
         Spacer()
       }
       Text(batch.requiresManualConfirmation
-        ? "Includes executable or installer files — review before accepting."
+        ? "Includes executable, installer, script, or configuration files — review before accepting."
         : "Review the file list and save location before accepting.")
         .font(.caption)
         .foregroundStyle(AniCePalette.secondaryText(colorScheme))
@@ -588,23 +588,8 @@ struct TransferView: View {
         .font(.caption)
         .foregroundStyle(AniCePalette.secondaryText(colorScheme))
 
-      VStack(alignment: .leading, spacing: 3) {
-        let maxFiles = compact ? 2 : 4
-        ForEach(batch.files.prefix(maxFiles)) { f in
-          Text(f.name)
-            .font(.caption)
-            .lineLimit(1)
-            .truncationMode(.middle)
-        }
-        if batch.files.count > maxFiles {
-          Text("+ \(batch.files.count - maxFiles) more…")
-            .font(.caption2)
-            .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-        }
-      }
-      .padding(6)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .background(AniCePalette.background(colorScheme), in: RoundedRectangle(cornerRadius: 6))
+      TransferOfferFileList(files: batch.files, compact: compact)
+        .id(batch.id)
 
       if !controlsOpen || compact {
         TransferReceiveDestinationControls(model: model)
@@ -805,5 +790,64 @@ struct TransferView: View {
 
   private func promptAndSendFiles() {
     promptAndSendTransferFiles(model: model)
+  }
+}
+
+private struct TransferOfferFileList: View {
+  let files: [TransferFile]
+  let compact: Bool
+  @State private var expanded = false
+  @Environment(\.colorScheme) private var colorScheme
+
+  private var orderedFiles: [TransferFile] {
+    files.filter { TransferBatch.requiresManualConfirmation(fileName: $0.name) } +
+      files.filter { !TransferBatch.requiresManualConfirmation(fileName: $0.name) }
+  }
+
+  var body: some View {
+    let maxFiles = compact ? 2 : 4
+    let ordered = orderedFiles
+    let visible = expanded ? ordered : Array(ordered.prefix(maxFiles))
+    VStack(alignment: .leading, spacing: 4) {
+      if expanded && ordered.count > 6 {
+        ScrollView {
+          rows(visible)
+        }
+        .frame(maxHeight: 180)
+      } else {
+        rows(visible)
+      }
+      if ordered.count > maxFiles {
+        Button(expanded ? "Show fewer" : "Show all \(ordered.count) files") {
+          expanded.toggle()
+        }
+        .buttonStyle(.plain)
+        .font(.caption2.weight(.medium))
+        .foregroundStyle(AniCePalette.accent(colorScheme))
+      }
+    }
+    .padding(6)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(AniCePalette.background(colorScheme), in: RoundedRectangle(cornerRadius: 6))
+  }
+
+  private func rows(_ items: [TransferFile]) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+      ForEach(items) { f in
+        HStack(spacing: 6) {
+          Text(f.name)
+            .font(.caption)
+            .lineLimit(1)
+            .truncationMode(.middle)
+          if TransferBatch.requiresManualConfirmation(fileName: f.name) {
+            Spacer(minLength: 4)
+            Text("Review")
+              .font(.caption2.weight(.medium))
+              .foregroundStyle(AniCePalette.warning(colorScheme))
+          }
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

@@ -71,7 +71,7 @@ Shared information architecture mapped into platform-native navigation:
 | Devices | Connection management, pairing, transport toggles (Bluetooth, LAN), device identity |
 | Features | Feature launcher and per-feature settings |
 | Favourites | Pinned quick-access features (defaults: Android = Control Mac, Desk Deck, Clipboard; macOS = Control Android, Clipboard, Audio Sharing) |
-| Settings | App-wide preferences (Appearance, Text Scale, Permissions, LAN timeout) |
+| Settings | App-wide preferences (Appearance, Startup, Permissions, LAN timeout) |
 | About | Version, license, source, developer links, and support |
 | Guide | Categorized offline reference for built-in capabilities, shortcuts, and settings (opened via `?` outside primary navigation) |
 

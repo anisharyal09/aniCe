@@ -32,6 +32,7 @@ private struct SystemLaunchAtLoginService: LaunchAtLoginServing {
   }
 
   var isEnabled: Bool { status == .enabled }
+  var isRegistered: Bool { status == .enabled || status == .requiresApproval }
 
   func refresh() {
     guard !(IdentityView.isTesting && service is SystemLaunchAtLoginService) else { return }
@@ -46,7 +47,7 @@ private struct SystemLaunchAtLoginService: LaunchAtLoginServing {
       status = service.status
     } catch {
       status = service.status
-      if status == .requiresApproval {
+      if enabled && status == .requiresApproval {
         errorMessage = nil
       } else if enabled && !service.isInApplications {
         errorMessage = "Move aniCe to Applications to open automatically at login."
@@ -897,7 +898,7 @@ extension MainWindowView {
   }
 
   private var hasMissingPermissions: Bool {
-    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed || !deskDeck.hasScreenRecordingAccess ||
+    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed ||
       notificationPermissionStatus.map { !MacPermissionSummary.notificationsAllowed($0) } == true
   }
 
@@ -1129,8 +1130,8 @@ private struct LaunchAtLoginSection: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Toggle("Open aniCe at login", isOn: Binding(get: { model.isEnabled }, set: { model.setEnabled($0) }))
-        .toggleStyle(AniCePreferenceToggleStyle(description: "Keeps aniCe ready in the menu bar after you sign in."))
+      Toggle("Open aniCe at login", isOn: Binding(get: { model.isRegistered }, set: { model.setEnabled($0) }))
+        .toggleStyle(AniCePreferenceToggleStyle(description: "Opens aniCe automatically when you sign in to your Mac."))
       if model.status == .requiresApproval {
         HStack(spacing: 10) {
           Text("Approval needed in macOS Login Items.")

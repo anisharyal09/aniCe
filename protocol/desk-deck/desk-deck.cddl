@@ -101,7 +101,7 @@ v5-command = [subscription: uuid, command-id: 1..4294967295, action: 1 / 2 / 5 /
 ; V6 retains the v5 sample fields and expands the action mask for direct screenshot capture and permission state.
 v6-sample = [subscription: uuid, sequence: 1..4294967295, cpu-percent: -1..100,
   active-bytes: 0..9223372036854775807, wired-bytes: 0..9223372036854775807, compressed-bytes: 0..9223372036854775807, physical-bytes: 0..9223372036854775807,
-  thermal-state: 0..3, action-mask: 0..255,
+  thermal-state: 0..3, action-mask: 0..511,
   output-supported: bool, output-target: tstr, output-revision: tstr, output-level: -1..100,
   microphone-supported: bool, microphone-target: tstr, microphone-revision: tstr, microphone-muted: bool,
   power-state: 0..5, power-percent: -1..100, power-source: 0..3,

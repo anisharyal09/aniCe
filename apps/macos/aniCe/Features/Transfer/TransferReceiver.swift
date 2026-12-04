@@ -149,7 +149,6 @@ extension MacTransferModel {
       transferPeerFingerprint = descriptor.peer.fingerprint
       currentBatch = batch
       state = .incomingOffer(batch: batch)
-      acquireSleepAssertion()
       if descriptor.peer.platform == "android", autoReceivePreferences.enabled(for: descriptor.peer),
          !batch.requiresManualConfirmation {
         pendingAutomaticReceive = MacPendingAutomaticReceive(batchId: batch.id,
@@ -203,6 +202,7 @@ extension MacTransferModel {
       return
     }
     receiveDestinationError = nil
+    acquireSleepAssertion()
     let operation = epoch
     do {
       if let identity = recoveryIdentity, recoveryStore != nil {
@@ -213,7 +213,10 @@ extension MacTransferModel {
       try await TransferReceiveStorage.checkCapacity(destination, bytes: batch.totalBytes)
       guard operation == epoch else { return }
     } catch {
-      if operation == epoch { receiveDestinationError = "Cannot use destination: \(error.localizedDescription)" }
+      if operation == epoch {
+        releaseSleepAssertion()
+        receiveDestinationError = "Cannot use destination: \(error.localizedDescription)"
+      }
       return
     }
     destinationFolder = destination
@@ -235,10 +238,16 @@ extension MacTransferModel {
       receiverPartFileURL = nil
       destinationFolder = nil
       receiving = false
-      if operation == epoch { receiveDestinationError = "Cannot create destination: \(error.localizedDescription)" }
+      if operation == epoch {
+        releaseSleepAssertion()
+        receiveDestinationError = "Cannot create destination: \(error.localizedDescription)"
+      }
       return
     }
-    guard operation == epoch, activeChannel?.descriptor == channel.descriptor else { return }
+    guard operation == epoch, activeChannel?.descriptor == channel.descriptor else {
+      if operation == epoch { releaseSleepAssertion() }
+      return
+    }
     state = .transferring(
       batch: batch,
       fileIndex: 1,
@@ -282,6 +291,7 @@ extension MacTransferModel {
       activePeer.deviceId == pending.peerId, activePeer.fingerprint == pending.peerFingerprint else { return }
     let operation = epoch
     autoReceivePreparing = true
+    acquireSleepAssertion()
     automaticReceiveTask = Task { [weak self] in
       guard let self else { return }
       await self.automaticallyAcceptIncomingOffer(batch, pending: pending, operation: operation)
@@ -300,12 +310,19 @@ extension MacTransferModel {
     do {
       let destination = try receiveDestinationPreferences.folderForReceive(pending.destination)
       guard !Task.isCancelled, operation == epoch,
-        case .incomingOffer(let current) = state, current.id == batch.id else { return }
+        case .incomingOffer(let current) = state, current.id == batch.id else {
+        if operation == epoch { releaseSleepAssertion() }
+        return
+      }
       guard activeChannel?.descriptor.peer.deviceId == pending.peerId,
-        activeChannel?.descriptor.peer.fingerprint == pending.peerFingerprint else { return }
+        activeChannel?.descriptor.peer.fingerprint == pending.peerFingerprint else {
+        releaseSleepAssertion()
+        return
+      }
       await acceptIncomingOffer(destination: destination, automatic: true)
       if case .incomingOffer(let current) = state, current.id == batch.id {
         pendingAutomaticReceive = nil
+        releaseSleepAssertion()
         onEvent?(.incomingOffer(batch))
       } else if case .paused = state {
         return
@@ -314,8 +331,12 @@ extension MacTransferModel {
       }
     } catch {
       guard !Task.isCancelled, operation == epoch,
-        case .incomingOffer(let pending) = state, pending.id == batch.id else { return }
+        case .incomingOffer(let pending) = state, pending.id == batch.id else {
+        if operation == epoch { releaseSleepAssertion() }
+        return
+      }
       pendingAutomaticReceive = nil
+      releaseSleepAssertion()
       receiveDestinationError = "Cannot use destination: \(error.localizedDescription)"
       onEvent?(.incomingOffer(batch))
     }

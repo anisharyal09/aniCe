@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.provider.Telephony
@@ -13,6 +14,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -140,13 +143,34 @@ fun NotificationSettings(
         onDispose { lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(owner) { refresh() }
+    @OptIn(ExperimentalLayoutApi::class)
     val notificationAction: @Composable () -> Unit = {
-        OutlinedButton(
-            shape = MaterialTheme.shapes.small,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-            onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            modifier = permissionButtonModifier,
-        ) { Text(if (permissions.notificationAccess) "Open Notification Access" else "Enable notification access") }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedButton(
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                modifier = permissionButtonModifier,
+            ) { Text(if (permissions.notificationAccess) "Open Notification Access" else "Enable notification access") }
+            if (!permissions.notificationAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                OutlinedButton(
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    onClick = {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            )
+                        )
+                    },
+                    modifier = permissionButtonModifier,
+                ) { Text("App info") }
+            }
+        }
     }
     val phoneAction: @Composable () -> Unit = {
         OutlinedButton(

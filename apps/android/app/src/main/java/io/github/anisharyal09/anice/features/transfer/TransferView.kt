@@ -12,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -146,6 +148,71 @@ class TransferSendReview internal constructor(private val controller: TransferCo
             },
             dismissButton = { TextButton(onClick = ::dismiss) { Text("Cancel") } }
         )
+    }
+}
+
+@Composable
+private fun TransferOfferFileList(batch: TransferBatch) {
+    var expanded by remember(batch.id) { mutableStateOf(false) }
+    val ordered = remember(batch.id, batch.files) {
+        batch.files.filter { requiresManualTransferConfirmation(it.name) } +
+            batch.files.filterNot { requiresManualTransferConfirmation(it.name) }
+    }
+    val visible = if (expanded) ordered else ordered.take(4)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(
+                MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.extraSmall
+            )
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Column(
+            modifier = if (expanded && ordered.size > 6) {
+                Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxWidth()
+            },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            visible.forEach { f ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        f.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (requiresManualTransferConfirmation(f.name)) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Review",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+        if (ordered.size > 4) {
+            TextButton(
+                onClick = { expanded = !expanded },
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                modifier = Modifier.heightIn(min = 32.dp),
+            ) {
+                Text(
+                    if (expanded) "Show fewer" else "Show all ${ordered.size} files",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
     }
 }
 
@@ -357,7 +424,7 @@ fun TransferView(
                     )
                     Text(
                         if (current.batch.requiresManualConfirmation())
-                            "Includes executable or installer files — review before accepting."
+                            "Includes executable, installer, script, or configuration files — review before accepting."
                         else
                             "Review the file list and save location before accepting.",
                         style = MaterialTheme.typography.bodySmall,
@@ -368,32 +435,7 @@ fun TransferView(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(
-                                MaterialTheme.colorScheme.surface,
-                                shape = MaterialTheme.shapes.extraSmall
-                            )
-                            .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        current.batch.files.take(4).forEach { f ->
-                            Text(
-                                f.name,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (current.batch.files.size > 4) {
-                            Text(
-                                "+ ${current.batch.files.size - 4} more…",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    TransferOfferFileList(current.batch)
                     Text(
                         "Save to $destination.",
                         style = MaterialTheme.typography.bodySmall,

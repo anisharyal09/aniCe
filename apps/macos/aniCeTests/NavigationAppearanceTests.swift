@@ -1715,9 +1715,22 @@ final class BetaUpdatePreferenceTests: XCTestCase {
     service.status = .requiresApproval
     model.refresh()
     XCTAssertFalse(model.isEnabled)
+    XCTAssertTrue(model.isRegistered)
     XCTAssertEqual(model.status, .requiresApproval)
     model.openLoginItemsSettings()
     XCTAssertTrue(service.openedSettings)
+
+    service.unregisterError = NSError(domain: "LaunchAtLoginTest", code: 2, userInfo: [NSLocalizedDescriptionKey: "Custom unregister error"])
+    model.setEnabled(false)
+    XCTAssertTrue(model.isRegistered)
+    XCTAssertEqual(model.errorMessage, "Custom unregister error")
+
+    service.unregisterError = nil
+    model.setEnabled(false)
+    XCTAssertFalse(model.isRegistered)
+    XCTAssertFalse(model.isEnabled)
+    XCTAssertEqual(model.status, .notRegistered)
+    XCTAssertNil(model.errorMessage)
 
     service.status = .notRegistered
     service.isInApplications = false
