@@ -20,9 +20,8 @@ import org.junit.runner.RunWith
 class LanSocketPolicyRegressionTest {
     @Test fun configuringTcpUserTimeoutKeepsTheOriginalSocketUsable() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assumeTrue("Requires an isolated preview or native-regression app",
-            context.packageName in setOf("io.github.anisharyal09.anice.preview",
-                "io.github.anisharyal09.anice.preview.transfer.regression"))
+        assumeTrue("Requires aniCe Preview",
+            context.packageName == "io.github.anisharyal09.anice.preview")
         val manager = context.getSystemService(ConnectivityManager::class.java)
         val network = manager.allNetworks.firstOrNull {
             manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true

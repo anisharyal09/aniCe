@@ -682,11 +682,20 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
   }
 
   @MainActor func testModelSharesCodeAndRejectsStaleConfirmationAfterDismissal() async throws {
+    try await exerciseComparisonModel(signingError: nil)
+  }
+
+  @MainActor func testKeychainFailureStopsNearbyPairingAndShowsRecovery() async throws {
+    try await exerciseComparisonModel(signingError: .storageUnavailable("100002"))
+  }
+
+  @MainActor private func exerciseComparisonModel(signingError: IdentityError?) async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "anice-sas-model-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
     let store = try PeerTrustStore(url: directory.appendingPathComponent("trust.json"))
-    let identity = IdentityService(storage: PairingMemoryIdentity(), deviceName: "Test Mac", tagPrefix: "test.")
+    let storage = PairingMemoryIdentity()
+    let identity = IdentityService(storage: storage, deviceName: "Test Mac", tagPrefix: "test.")
     let radio = Radio()
     let discovery = MacDiscoveryModel(adapter: radio)
     var locked = false
@@ -706,7 +715,15 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
     let key = P256.KeyAgreement.PrivateKey()
     let publicKey = key.publicKey.x963Representation
     let nonce = Data(repeating: 3, count: 32)
-    let ic = Data(repeating: 4, count: 32)
+    let androidKey = P256.Signing.PrivateKey()
+    let android = try DeviceIdentity(deviceId: UUID().uuidString.lowercased(),
+      deviceName: "Test Android", publicKey: androidKey.publicKey.x963Representation)
+    var json = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: PairingCodec.identityBytes(android)) as? [String: Any])
+    json["platform"] = "android"
+    let androidBytes = try JSONSerialization.data(withJSONObject: json)
+    let salt = Data(repeating: 4, count: 32)
+    let ic = try PairingSas.identityCommitment(role: 1, salt: salt, identity: androidBytes)
     let cc = try PairingSas.commitment(role: 1, rendezvous: invitation[1], serverNonce: invitation[2],
       publicKey: publicKey, nonce: nonce, identityCommitment: ic)
     XCTAssertTrue(radio.pairingWrite?(PairingCodec.message(3, [Data([3]), invitation[1], cc])) == true)
@@ -750,6 +767,21 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
     XCTAssertNotNil(model.comparisonCode)
     model.confirmComparison(attempt: attempt)
     XCTAssertTrue(radio.output.isEmpty, "Repeated confirmation must not emit another approval")
+    if let signingError {
+      let local = try await identity.publicIdentity()
+      storage.signingError = signingError
+      XCTAssertTrue(radio.pairingWrite?(try client.seal(PairingCodec.message(15))) == true)
+      try await waitFor { model.phase == "verifying" && radio.output.count == 1 }
+      XCTAssertTrue(radio.pairingWrite?(try client.seal(PairingCodec.message(10, [androidBytes, salt]))) == true)
+      try await waitFor { model.phase == "failed" }
+      XCTAssertFalse(model.active)
+      XCTAssertNil(radio.pairingWrite)
+      XCTAssertTrue(model.nearbySetupDetail.contains("allow Keychain access"))
+      XCTAssertTrue(store.list(localFingerprint: local.fingerprint).isEmpty)
+      let saved = try await identity.publicIdentity()
+      XCTAssertEqual(saved, local)
+      return
+    }
     model.dismissComparison(attempt: attempt)
     try await waitFor { !model.active }
     XCTAssertFalse(radio.pairingStopsAdvertisingOnAdmission)

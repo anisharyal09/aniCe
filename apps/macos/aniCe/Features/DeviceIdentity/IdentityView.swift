@@ -13,7 +13,6 @@ struct IdentityView: View {
     @State private var copyFeedback = ""
     @State private var deviceName = ""
     @State private var editingName = false
-    @State private var advanced = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -74,11 +73,11 @@ struct IdentityView: View {
                             Text("The new identity is ready. Removing an older key will be retried when identity storage is available.")
                         }
                     }
-                     if model.isWorking { ProgressView("Updating identity…") }
-                     if model.renameFailure {
-                         Text("Could not save the device name. Try again.")
-                             .foregroundStyle(AniCePalette.error(colorScheme))
-                     }
+                    if model.isWorking { ProgressView("Updating identity…") }
+                    if model.renameFailure {
+                        Text("Could not save the device name. Try again.")
+                            .foregroundStyle(AniCePalette.error(colorScheme))
+                    }
                     if let recovery = model.recovery {
                         recoveryPanel(recovery)
                     }
@@ -87,21 +86,14 @@ struct IdentityView: View {
                     }
                     if model.local != nil {
                         Divider()
-                        Button { advanced.toggle() } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: advanced ? "chevron.down" : "chevron.right")
-                                Text("Advanced")
-                                Spacer()
-                            }.contentShape(Rectangle())
-                        }.buttonStyle(AniCeHoverButtonStyle()).accessibilityValue(advanced ? "Expanded" : "Collapsed")
-                        if advanced {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("Resetting creates a new identity. Existing pairings become invalid; you will need to pair your devices again.")
-                                    .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-                                Button("Reset device identity", role: .destructive) { confirmingReset = true }
-                                    .disabled(model.isWorking || !model.canReset)
-                            }.padding(.top, 8)
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Reset device identity").font(.headline)
+                            Text("Creates a new identity. Existing pairings become invalid; you will need to pair your devices again.")
+                                .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+                            Button("Reset identity", role: .destructive) { confirmingReset = true }
+                                .disabled(model.isWorking || !model.canReset)
                         }
+                        .padding(.top, 8)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

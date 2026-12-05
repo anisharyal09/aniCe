@@ -37,7 +37,7 @@ Use **Pause/Resume** to stop automatic connection work for 1, 3 or 6 hours, a cu
 
 Enable **Auto connect** in **Devices** on either platform. Nearby, QR/PIN pairing and the Android preference all use one native approval for the verified Mac, after connecting. Android requires Allow for background reconnection; declining leaves the devices paired. Closing the Mac window leaves the companion running; Command-Q quits. Phone force-stop and reboot have no automatic-recovery promise. See [Bluetooth lifecycle](BACKGROUND_CONNECTIONS.md) and [LAN policy](LAN_CONNECTIONS.md).
 
-In **Settings → This device → Edit name**, save a trimmed name of 1–64 Unicode code points. Renaming keeps the same device ID, key and trust. **Forget device** removes local trust; **Reset identity** replaces the local identity and requires pairing again. Neither action clears optional saved clipboard history; delete or clear that history explicitly in Clipboard.
+In **Devices → This device**, use **Edit name** to save a trimmed name of 1–64 Unicode code points. Renaming keeps the same device ID, key and trust. **Reset identity** there replaces the local identity and requires pairing again. **Forget device** removes only that peer’s local trust. Neither reset nor forgetting clears saved clipboard history.
 
 In Devices, long-press a device name (or right-click on Mac) to open its name editor directly. **This device** edits its shared name; a paired device edits only the nickname private to this installation. A normal click/tap still opens details.
 

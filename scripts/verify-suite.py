@@ -95,8 +95,7 @@ VECTOR_CHECKS = (
 DOCUMENTED_ANDROID_SKIPS = {
     "PhysicalAudioSharingTest#repeatedNativeHeadphonePreparationReportsActualThresholdAndProgress",
     "PhysicalAudioSharingTest#authenticatedListeningRoundUsesRealServiceAndExistingConsent",
-    # These selected non-playback checks require the isolated Transfer Preview;
-    # ordinary connected lanes intentionally use another installed app identity.
+    # These non-playback checks use aniCe Preview; normal-package connected runs skip them.
     "AudioSharingDeviceRegressionTests#installedListeningServiceIsPrivateAndMediaPlaybackScoped",
     "AudioSharingDeviceRegressionTests#audioWorkerUsesOneNativeAudioPriorityThreadAndReleasesIt",
     "AudioSharingDeviceRegressionTests#platformPcmBufferQueryFitsTheBudgetWithoutOpeningAnAudioTrack",

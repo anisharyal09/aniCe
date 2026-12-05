@@ -349,8 +349,8 @@ class ClipboardController(
                 status = if (openingLink) when (code) { 0L -> "Link opened on Mac"; 5L -> "Mac could not open this link"; 6L -> "Mac rejected this link"; else -> "Could not open link on Mac" } else when (code) { 0L -> "Clipboard delivered"; 1L -> "Automatic receiving is off on the other device"; 2L -> "Other device is busy"; 3L -> "Newer clipboard item already received"; 4L -> "Newer local copy kept"; 5L -> "Could not write the other clipboard"; 6L -> "Clipboard item rejected"; 7L -> "Clipboard send cancelled"; else -> "Delivery unconfirmed" }
                 if (code == 0L && !openingLink) recordActivity(item.sample, received = false, peer = item.peer)
                 completeSelection(if (code == 0L) ClipboardSendResult.APPLIED else if (code == null) ClipboardSendResult.UNCONFIRMED else ClipboardSendResult.REJECTED)
-                 outgoing = null; busy = false; preview = null
-                 finishHistorySend(status)
+                outgoing = null; busy = false; preview = null
+                finishHistorySend(status)
                 val next = pending; pending = null
                 if (next != null && automatic && focused) submit(next, 1L)
                 schedule()

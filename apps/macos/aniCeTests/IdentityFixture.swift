@@ -10,6 +10,7 @@ final class PairingMemoryIdentity: IdentityStorage, @unchecked Sendable {
   var record: IdentityRecord?
   var keys: [String: P256.Signing.PrivateKey] = [:]
   var signatures = 0
+  var signingError: IdentityError?
   func loadRecord() throws -> IdentityRecord? { record }
   func saveRecord(_ record: IdentityRecord) throws { self.record = record }
   func keyTags() throws -> [String] { Array(keys.keys) }
@@ -25,6 +26,7 @@ final class PairingMemoryIdentity: IdentityStorage, @unchecked Sendable {
   }
   func sign(tag: String, message: Data) throws -> Data {
     signatures += 1
+    if let signingError { throw signingError }
     return try keys[tag]!.signature(for: message).derRepresentation
   }
   func deleteKey(tag: String) throws { keys.removeValue(forKey: tag) }

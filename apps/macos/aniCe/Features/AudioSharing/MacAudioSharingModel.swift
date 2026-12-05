@@ -120,17 +120,17 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
       do {
         try Task.checkCancellation()
         try await capture.prepare()
-         guard token == generation, !Task.isCancelled else { return }
-         nativeCaptureReady = true
-         capturePrepared = true
+        guard token == generation, !Task.isCancelled else { return }
+        nativeCaptureReady = true
+        capturePrepared = true
         state = 0
         status = "Capture prepared. Start listening when your phone is ready."
       } catch {
-         guard token == generation else { return }
-         nativeCaptureReady = false
-         capturePrepared = false
-         state = 0
-         status = captureFailure(error, fallback: "Couldn’t prepare Mac audio. Check System Audio Recording access and try again.")
+        guard token == generation else { return }
+        nativeCaptureReady = false
+        capturePrepared = false
+        state = 0
+        status = captureFailure(error, fallback: "Couldn’t prepare Mac audio. Check System Audio Recording access and try again.")
       }
       if token == generation { preparation = nil; nativePreparation = nil }
     }
@@ -162,29 +162,29 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
         }
         try Task.checkCancellation()
         guard token == generation else { return }
-         guard self.channel?.descriptor == channel.descriptor, receivingEnabled, !reverseBusy else {
-           cancelTransferWait(channelChanged: self.channel?.descriptor != channel.descriptor)
-           return
-         }
-         if !nativeCaptureReady {
-           status = "Preparing Mac audio…"
-           nativePreparation = preparation
-           do { try await capture.prepare() }
-           catch {
-             if token == generation {
-               stop(reason: 6, message: captureFailure(error,
-                 fallback: "Couldn’t prepare Mac audio. Check System Audio Recording access and try again."))
-             }
-             return
-           }
-           guard token == generation, !Task.isCancelled else { return }
-           nativePreparation = nil
-           nativeCaptureReady = true
-           guard self.channel?.descriptor == channel.descriptor, receivingEnabled, !reverseBusy else {
-             cancelTransferWait(channelChanged: self.channel?.descriptor != channel.descriptor)
-             return
-           }
-         }
+        guard self.channel?.descriptor == channel.descriptor, receivingEnabled, !reverseBusy else {
+          cancelTransferWait(channelChanged: self.channel?.descriptor != channel.descriptor)
+          return
+        }
+        if !nativeCaptureReady {
+          status = "Preparing Mac audio…"
+          nativePreparation = preparation
+          do { try await capture.prepare() }
+          catch {
+            if token == generation {
+              stop(reason: 6, message: captureFailure(error,
+                fallback: "Couldn’t prepare Mac audio. Check System Audio Recording access and try again."))
+            }
+            return
+          }
+          guard token == generation, !Task.isCancelled else { return }
+          nativePreparation = nil
+          nativeCaptureReady = true
+          guard self.channel?.descriptor == channel.descriptor, receivingEnabled, !reverseBusy else {
+            cancelTransferWait(channelChanged: self.channel?.descriptor != channel.descriptor)
+            return
+          }
+        }
         let current = Operation(channel.descriptor, now: now(),
           maintenance: channel.maintenance?.elapsedMillis ?? 0)
         operation = current

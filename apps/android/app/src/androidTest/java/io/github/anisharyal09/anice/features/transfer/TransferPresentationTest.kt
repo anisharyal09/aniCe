@@ -100,8 +100,7 @@ class TransferPresentationTest {
                 click(approvalTitle)
                 awaitLabels(listOf(approvalDetails))
                 click(approvalTitle)
-                idle()
-                assertTrue(labels(root(), approvalDetails).isEmpty())
+                awaitLabels(listOf(approvalTitle), absent = listOf(approvalDetails))
                 click("Choose files")
                 awaitLabels(listOf("Review files", "rotation-review.txt", "To Reviewed Mac", "Send files"))
                 assertEquals(1, picker.hits)
@@ -368,8 +367,8 @@ class TransferPresentationTest {
 
     private fun requireDisposableReview() {
         val runner = InstrumentationRegistry.getInstrumentation()
-        assumeTrue("UI fixtures never replace a paired or normal installation", runner.targetContext.packageName in setOf(
-            "io.github.anisharyal09.anice.preview", "io.github.anisharyal09.anice.preview.transfer.ui.regression"))
+        assumeTrue("UI fixtures require aniCe Preview",
+            runner.targetContext.packageName == "io.github.anisharyal09.anice.preview")
         assumeTrue("Physical UI review needs explicit opt-in", Build.HARDWARE in setOf("ranchu", "goldfish") ||
             InstrumentationRegistry.getArguments().getString("allowPhysicalUiReview") == "true")
         check(!runner.targetContext.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
@@ -398,15 +397,15 @@ class TransferPresentationTest {
         return automation.rootInActiveWindow
     }
 
-    private fun awaitLabels(required: List<String>): AccessibilityNodeInfo? {
+    private fun awaitLabels(required: List<String>, absent: List<String> = emptyList()): AccessibilityNodeInfo? {
         val deadline = android.os.SystemClock.uptimeMillis() + 5000
         do {
             val tree = root()
-            if (required.all { labels(tree, it).isNotEmpty() }) return tree
+            if (required.all { labels(tree, it).isNotEmpty() } && absent.all { labels(tree, it).isEmpty() }) return tree
             Thread.sleep(50)
         } while (android.os.SystemClock.uptimeMillis() < deadline)
         capture("missing-fixture")
-        error("Missing $required in ${root()?.packageName}:\n${describe(root())}")
+        error("Expected $required to be visible and $absent to be absent in ${root()?.packageName}:\n${describe(root())}")
     }
 
     private fun describe(node: AccessibilityNodeInfo?, depth: Int = 0): String {

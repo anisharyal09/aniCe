@@ -95,7 +95,7 @@ final class SmsNotifierTests: XCTestCase {
     center.access = .denied
     let denied = await notifier.post(note(peer, identifier: "anice-sms-denied"))
     XCTAssertEqual(denied, .denied)
-    XCTAssertTrue(notifier.status.contains("turned off"))
+    XCTAssertTrue(notifier.status.contains("Allow aniCe notifications"))
     center.access = .alertsDisabled
     let disabled = await notifier.post(note(peer, identifier: "anice-sms-disabled"))
     XCTAssertEqual(disabled, .alertsDisabled)

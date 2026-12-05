@@ -46,17 +46,12 @@ import org.junit.Rule
 
 class AudioSharingSurfaceTests {
     @get:Rule val presentation: org.junit.rules.TestRule = EmulatorPresentationRule()
-    private val isolatedPreviewPackages = setOf(
-        "io.github.anisharyal09.anice.preview",
-        "io.github.anisharyal09.anice.preview.listening.ui.regression",
-    )
-
     @Suppress("DEPRECATION") // Compose exposes non-tab selection through checked state on API 29–36.
     @Test fun bufferChoicesReflowAcrossThemesWidthsAndTextScalesWithoutStartingAudio() {
         val runner = InstrumentationRegistry.getInstrumentation()
         assumeTrue("Synthetic layouts run only on an isolated emulator",
             Build.HARDWARE in setOf("ranchu", "goldfish") &&
-                runner.targetContext.packageName in isolatedPreviewPackages)
+                runner.targetContext.packageName == "io.github.anisharyal09.anice.preview")
         lateinit var controller: AudioSharingController
         lateinit var reverse: PhoneAudioController
         var ticket: AudioSharingRequest? = null
@@ -235,7 +230,7 @@ class AudioSharingSurfaceTests {
     @Test fun compactActionMatchesHomeAndCheckboxLabelTogglesOnlyOnce() {
         val runner = InstrumentationRegistry.getInstrumentation()
         assumeTrue("Only isolated emulator UI fixtures", Build.HARDWARE in setOf("ranchu", "goldfish") &&
-            runner.targetContext.packageName in isolatedPreviewPackages)
+            runner.targetContext.packageName == "io.github.anisharyal09.anice.preview")
         val activity = runner.startActivitySync(Intent(runner.targetContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         var clicks = 0

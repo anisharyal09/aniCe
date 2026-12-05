@@ -37,7 +37,7 @@ struct AniCeApp: App {
   @State private var navigation: ConnectionNavigation
   @State private var hotkeyManager: GlobalHotkeyManager?
   @State private var servicesStarted = false
-  #if DEBUG && ANICE_TRANSFER_PREVIEW
+  #if DEBUG && ANICE_PREVIEW
   @State private var physicalListening: AudioSharingPhysicalRunner?
   #endif
   @State private var comparisonPresenter: MacComparisonPresenter?
@@ -45,19 +45,11 @@ struct AniCeApp: App {
   init() {
     precondition(MacAppStorage.isPreview == (Bundle.main.bundleIdentifier == MacAppStorage.previewBundleIdentifier),
       "The preview compilation flag and isolated bundle identifier must agree.")
-    precondition(!MacAppStorage.isTransferPreview || MacAppStorage.isPreview,
-      "The transfer preview requires the isolated preview compilation flag.")
     UserDefaults.standard.register(defaults: [
       "ui.favouriteFeatures": AppFeature.defaultFavourites,
       "ui.companionPinnedFeatures": AppFeature.defaultPinnedToCompanion,
       "ui.sidebarPinnedFeatures": AppFeature.defaultPinnedToSidebar
     ])
-    if MacAppStorage.isTransferPreview {
-      UserDefaults.standard.register(defaults: [
-        "fileTransfer.edgeDrop.enabled": false,
-        "fileTransfer.edgeDrop.edge": EdgeDropEdge.left.rawValue
-      ])
-    }
     let assemblyStarted = ProcessInfo.processInfo.systemUptime
     let clipboard = MacClipboardModel(native: MacClipboard(), history: ClipboardHistory(storage: ClipboardHistoryFile(url: MacAppStorage.applicationSupport.appendingPathComponent("Clipboard/history.json")), preferences: .standard), preferences: ClipboardPreferences(storage: .standard))
     _clipboard = State(initialValue: clipboard)
@@ -105,7 +97,7 @@ struct AniCeApp: App {
     phoneAudio.onActiveChanged = { [weak audioSharing] active in
       audioSharing?.setReverseActive(active)
     }
-    #if DEBUG && ANICE_TRANSFER_PREVIEW
+    #if DEBUG && ANICE_PREVIEW
     _physicalListening = State(initialValue: AudioSharingPhysicalRunner(
       listening: audioSharing, transfer: transfer,
       connectionState: { [weak lan] in lan?.state ?? "Unavailable" },
@@ -365,7 +357,7 @@ struct AniCeApp: App {
         keyboardTrackpad: keyboardTrackpad, phoneInput: phoneInput, smsPreferences: smsPreferences,
         onInitialRender: {
           startDeferredServices()
-          #if DEBUG && ANICE_TRANSFER_PREVIEW
+          #if DEBUG && ANICE_PREVIEW
           physicalListening?.start()
           #endif
         }, dndSync: dndSync, deskDeck: deskDeck, phonePower: phonePower, navigation: navigation)

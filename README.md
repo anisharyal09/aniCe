@@ -116,6 +116,8 @@ Install the prerequisites in [Mac setup](apps/macos/README.md), [Android setup](
 ./scripts/dev.sh android --serial DEVICE_SERIAL
 ```
 
+Use `./scripts/dev.sh mac --preview` and `./scripts/dev.sh android --preview --serial DEVICE_SERIAL` to run the isolated **aniCe Preview** on both devices.
+
 See [contributing](CONTRIBUTING.md) for development checks and contribution guidance.
 
 ## Documentation and repository structure

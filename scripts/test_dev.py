@@ -23,20 +23,22 @@ class DevLauncherTests(unittest.TestCase):
         self.log = self.root / 'calls'
         self.env = dict(os.environ, PATH=f'{self.bin}:/usr/bin:/bin',
                         HOME=str(self.root), CALLS=str(self.log),
-                         SDK_LOG=str(self.root / 'sdk-paths'),
-                         GRADLE_ARGS_LOG=str(self.root / 'gradle-args'),
+                        SDK_LOG=str(self.root / 'sdk-paths'),
+                        GRADLE_ARGS_LOG=str(self.root / 'gradle-args'),
                         ANDROID_HOME=str(self.root / 'sdk'), ANDROID_SDK_ROOT='',
-                        ANICE_DEVELOPMENT_TEAM='')
+                        ANICE_DEVELOPMENT_TEAM='', ANICE_CODE_SIGN_IDENTITY='',
+                        ANICE_KEEP_RUNNING='0')
         self.tool('adb', '''if [ "$1" = devices ]; then
-printf 'List of devices attached\\n%s\\n' "$DEVICES"
-elif [ "$3" = shell ] && [ "$4" = getprop ] && [ "$5" = ro.hardware ]; then
-printf '%s\\n' "${EMULATOR_HARDWARE:-ranchu}"
+  printf 'List of devices attached\\n%s\\n' "$DEVICES"
 else
-printf '%s\\n' "$*" >> "$CALLS"
-exit "${INSTALL_EXIT:-0}"
+  printf '%s\\n' "$*" >> "$CALLS"
+  exit "${INSTALL_EXIT:-0}"
 fi''')
         android = self.root / 'apps/android'
         android.mkdir(parents=True)
+        apk = android / 'app/build/outputs/apk/debug/app-debug.apk'
+        apk.parent.mkdir(parents=True)
+        apk.touch()
         gradle = android / 'gradlew'
         gradle.write_text('#!/bin/bash\necho build >> "$CALLS"\nprintf "%s\\n" "$*" > "$GRADLE_ARGS_LOG"\nprintf "%s\\n" "${ANDROID_HOME-}" >> "$SDK_LOG"\nexit "${BUILD_EXIT:-0}"\n')
         gradle.chmod(0o755)
@@ -177,61 +179,75 @@ fi''')
         self.assertNotEqual(self.run_dev('mac', '--serial', 'phone').returncode, 0)
         self.assertEqual(self.calls(), '')
 
-    def test_android_preview_uses_an_isolated_package_on_an_explicit_emulator(self):
+    def test_android_preview_verifies_package_and_restarts_on_an_explicit_target(self):
         tool = self.root / 'sdk/build-tools/36.0.0/aapt'
         tool.parent.mkdir(parents=True)
-        tool.write_text('#!/bin/bash\nprintf "package: name=\\047%s\\047 versionCode=\\04790021\\047\\n" "${APK_PACKAGE:-io.github.anisharyal09.anice.preview}"\n')
+        tool.write_text('''#!/bin/bash
+[[ -f "$3" ]] || exit 1
+printf 'verify %s\\n' "$3" >> "$CALLS"
+printf "package: name=\\047%s\\047 versionCode=\\04790021\\047\\n" "${APK_PACKAGE:-io.github.anisharyal09.anice.preview}"
+''')
         tool.chmod(0o755)
-        result = self.run_dev('android', '--preview', '--serial', 'emulator-5554',
-                              DEVICES='phone\tdevice\nemulator-5554\tdevice')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('-PanicePreview=true', (self.root / 'gradle-args').read_text())
-        self.assertIn('-s emulator-5554 install -r ', self.calls())
-        self.assertIn('-s emulator-5554 shell am start -W -n io.github.anisharyal09.anice.preview/io.github.anisharyal09.anice.MainActivity', self.calls())
-        self.assertNotIn('-s phone ', self.calls())
-        self.log.unlink()
-        result = self.run_dev('android', '--preview', '--serial', 'emulator-5554',
-                              DEVICES='emulator-5554\tdevice', APK_PACKAGE='io.github.anisharyal09.anice')
+        for serial in ('phone', 'emulator-5554'):
+            with self.subTest(serial=serial):
+                result = self.run_dev('android', '--preview', '--serial', serial,
+                                      DEVICES='phone\tdevice\nemulator-5554\tdevice')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('-PanicePreview=true', (self.root / 'gradle-args').read_text())
+                build, verify, install, launch = self.calls().splitlines()
+                self.assertEqual(build, 'build')
+                verified_apk = verify.removeprefix('verify ')
+                self.assertEqual(install, f'-s {serial} install -r {verified_apk}')
+                self.assertFalse(Path(verified_apk).exists())
+                self.assertEqual(launch, f'-s {serial} shell am start -W -S -n '
+                                 'io.github.anisharyal09.anice.preview/io.github.anisharyal09.anice.MainActivity')
+            self.log.unlink()
+        result = self.run_dev('android', '--preview', '--serial', 'phone',
+                              DEVICES='phone\tdevice', APK_PACKAGE='io.github.anisharyal09.anice')
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn('install -r ', self.calls())
 
-    def test_preview_never_builds_or_installs_on_a_physical_phone(self):
-        for args in (('--serial', 'phone'), ()):
-            result = self.run_dev('android', '--preview', *args, DEVICES='phone\tdevice')
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(self.calls(), '')
-        result = self.run_dev('android', '--preview', '--serial', 'emulator-5554',
-                              DEVICES='emulator-5554\tdevice', EMULATOR_HARDWARE='samsung')
+    def test_android_preview_requires_explicit_serial_even_for_one_device(self):
+        result = self.run_dev('android', '--preview', DEVICES='phone\tdevice')
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn('requires --serial DEVICE_SERIAL', result.stderr)
         self.assertEqual(self.calls(), '')
 
-    def test_mac_preview_does_not_quit_production_or_load_its_signing_file(self):
+    def test_mac_preview_uses_stable_signing_and_replaces_only_other_previews(self):
         self.tool('uname', 'case "$1" in -s) echo Darwin;; -m) echo arm64;; esac')
         self.tool('osascript', 'echo osascript >> "$CALLS"; exit 1')
-        self.tool('pgrep', 'echo pgrep >> "$CALLS"; exit 0')
+        self.tool('pkill', 'printf "pkill %s\\n" "$*" >> "$CALLS"')
+        self.tool('pgrep', 'exit "${RUNNING:-1}"')
+        self.tool('sleep', ':')
         self.tool('python3', 'echo python3 >> "$CALLS"')
         self.tool('xcodebuild', 'printf "xcodebuild %s\\n" "$*" >> "$CALLS"')
         self.tool('codesign', '''echo codesign >> "$CALLS"
 if [ "$1" = -dv ]; then
   echo "Identifier=${SIGNATURE_IDENTIFIER:-io.github.anisharyal09.anice.preview}" >&2
-  echo "Signature=adhoc" >&2
+  echo "Authority=${SIGNATURE_AUTHORITY:-Apple Development: Test}" >&2
+  echo "TeamIdentifier=${SIGNATURE_TEAM:-TESTTEAM}" >&2
 fi''')
         self.tool('open', 'printf "open %s\\n" "$*" >> "$CALLS"')
-        (self.root / 'scripts/dev.local.sh').write_text('echo loaded-signing >> "$CALLS"\nexit 1\n')
-        result = self.run_dev('mac', '--preview')
+        (self.root / 'scripts/dev.local.sh').write_text('ANICE_DEVELOPMENT_TEAM=TESTTEAM\n')
+        result = self.run_dev('mac', '--preview', ANICE_KEEP_RUNNING='1')
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
         self.assertNotIn('osascript', calls)
-        self.assertNotIn('pgrep', calls)
-        self.assertNotIn('loaded-signing', calls)
+        self.assertIn('DEVELOPMENT_TEAM=TESTTEAM', calls)
         self.assertIn('PRODUCT_BUNDLE_IDENTIFIER=io.github.anisharyal09.anice.preview', calls)
         self.assertIn('ANICE_PREVIEW', calls)
         self.assertIn('build/preview-mac/', calls)
         self.assertIn('aniCePreview.app', calls)
-        self.log.unlink()
-        result = self.run_dev('mac', '--preview', SIGNATURE_IDENTIFIER='io.github.anisharyal09.anice')
-        self.assertNotEqual(result.returncode, 0)
-        self.assertNotIn('open -n ', self.calls())
+        self.assertIn('pkill -x aniCePreview', calls)
+        self.assertTrue(calls.splitlines()[-1].startswith('open /'))
+        for invalid in (dict(SIGNATURE_IDENTIFIER='io.github.anisharyal09.anice'),
+                        dict(SIGNATURE_AUTHORITY='adhoc'), dict(SIGNATURE_TEAM='WRONG'),
+                        dict(RUNNING='0')):
+            with self.subTest(invalid=invalid):
+                self.log.unlink()
+                result = self.run_dev('mac', '--preview', **invalid)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn('open ', self.calls())
 
 
 if __name__ == '__main__':

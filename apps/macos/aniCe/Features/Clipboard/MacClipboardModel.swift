@@ -367,8 +367,8 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
       item.wake()
       if outgoing === item {
         let messages = ["Clipboard delivered", "Automatic receiving is off on the other device", "Other device is busy", "Newer clipboard item already received", "Newer local copy kept", "Could not write the other clipboard", "Clipboard item rejected", "Clipboard send cancelled"]
-         status = item.result.map { messages[Int($0)] } ?? "Delivery unconfirmed"
-         finishHistorySend(status)
+        status = item.result.map { messages[Int($0)] } ?? "Delivery unconfirmed"
+        finishHistorySend(status)
         if item.result == 0 { recordActivity(item.sample, received: false, peer: item.peer) }
         outgoing = nil; busy = false; preview = nil
         let next = pending; pending = nil

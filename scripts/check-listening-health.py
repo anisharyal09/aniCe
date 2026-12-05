@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import time
 
-PACKAGE = "io.github.anisharyal09.anice.preview.transfer"
+PACKAGE = "io.github.anisharyal09.anice.preview"
 PACKAGE_QUERY = ["shell", "pm", "list", "packages", "-U", "--user", "0", PACKAGE]
 PID_QUERY = ["shell", "pidof", PACKAGE]
 QUERY_TIMEOUT = 15
@@ -393,13 +393,13 @@ def main(argv=None):
     adb = find_adb()
     uid = package_uid(command(adb, args.serial, PACKAGE_QUERY).text)
     if uid is None:
-        raise SystemExit("Selected device has no identifiable Transfer Preview; no production app queried")
+        raise SystemExit("Selected device has no identifiable aniCe Preview; no production app queried")
     args.output.parent.mkdir(parents=True, exist_ok=True)
     # Exclusive creation also closes the race between the existence check and writing.
     descriptor = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w", encoding="utf-8") as output:
         report = {
-            "schema": 1, "scope": "read-only Transfer Preview diagnostics",
+            "schema": 1, "scope": "read-only aniCe Preview diagnostics",
             "complete": False, "buffering_mode": args.mode,
             "native_tracks_requested": args.native_tracks,
             "limitations": [

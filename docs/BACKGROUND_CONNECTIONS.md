@@ -97,7 +97,7 @@ Native teardown and callbacks are generation-scoped. Stale writes, chooser resul
 
 ## Verification boundaries
 
-Synthetic comparison and companion-approval surfaces run only in the isolated Android UI preview on an emulator. They do not approve pairing, create native associations or substitute for phone consent. JUnit assumptions run before dispatch to the main thread; documented skips remain visible in the verifier, do not count toward its passing-test floor, and are rejected with `--strict-skips`.
+Synthetic comparison and companion-approval surfaces run only in aniCe Preview on an Android emulator. They do not approve pairing, create native associations or substitute for phone consent. JUnit assumptions run before dispatch to the main thread; documented skips remain visible in the verifier, do not count toward its passing-test floor, and are rejected with `--strict-skips`.
 
 Host tests exercise credential matching, one-shot locator handoff, packet limits and cancellation without hardware. The [physical pairing checklist](PROXIMITY_PAIRING_TESTING.md) covers actual Bluetooth discovery, native approval, foreground/background handoffs, Mac focus and sleep/lock behavior. Neither a skipped fixture nor instrumentation compilation constitutes a physical pass.
 

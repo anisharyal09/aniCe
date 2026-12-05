@@ -5,6 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fail() { echo "dev: $*" >&2; exit 1; }
+preview_id="io.github.anisharyal09.anice.preview"
 branch="$(git -C "$ROOT" branch --show-current 2>/dev/null || true)"
 if [[ -z "$branch" ]]; then
     branch="detached-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
@@ -13,10 +14,10 @@ fi
 branch_slug="$(printf '%s' "$branch" | sed 's/_/_5F/g; s/%/_25/g; s|/|_2F|g')"
 checkout="${ROOT##*/}"
 usage() {
-    echo "Usage: $0 mac [--preview|--transfer-preview] | android [--preview|--transfer-preview] [--serial DEVICE_SERIAL]"
+    echo "Usage: $0 mac [--preview] | android [--preview] [--serial DEVICE_SERIAL]"
     echo "Mac requires ANICE_DEVELOPMENT_TEAM; optional ANICE_CODE_SIGN_IDENTITY."
-    echo "Preview modes use isolated app/data identities; Android UI previews require an explicit emulator serial."
-    echo "Set ANICE_KEEP_RUNNING=1 to launch beside an existing copy instead of quitting it first."
+    echo "aniCe Preview uses isolated app data; Android previews require an explicit device or emulator serial."
+    echo "Set ANICE_KEEP_RUNNING=1 to skip the final quit for non-preview Mac builds."
     echo "Local settings may be saved in scripts/dev.local.sh."
 }
 case "${1:-}" in
@@ -26,43 +27,35 @@ case "${1:-}" in
 esac
 serial=""
 preview=false
-transfer_preview=false
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --preview)
-            [[ "$preview" == false && "$transfer_preview" == false ]] || { usage >&2; exit 1; }
+            [[ "$preview" == false ]] || { usage >&2; exit 1; }
             preview=true; shift ;;
-        --transfer-preview)
-            [[ "$preview" == false && "$transfer_preview" == false ]] || { usage >&2; exit 1; }
-            transfer_preview=true; shift ;;
         --serial)
             [[ "$platform" == android && -z "$serial" && -n "${2:-}" && "${2:-}" != --* ]] || { usage >&2; exit 1; }
             serial="$2"; shift 2 ;;
         *) usage >&2; exit 1 ;;
     esac
 done
-if [[ "$platform" == android && "$preview" == true && ! "$serial" =~ ^emulator-[0-9]+$ ]]; then
-    fail "UI preview mode requires --serial emulator-PORT; it never installs on a physical phone."
+if [[ "$platform" == android && "$preview" == true && -z "$serial" ]]; then
+    fail "Android preview requires --serial DEVICE_SERIAL."
 fi
 
 # This ignored file is shell code owned by the developer, never shared signing settings.
-if [[ "$platform" == mac && ( "$preview" == false || "$transfer_preview" == true ) && -f "$ROOT/scripts/dev.local.sh" ]]; then
+if [[ "$platform" == mac && -f "$ROOT/scripts/dev.local.sh" ]]; then
     source "$ROOT/scripts/dev.local.sh"
 fi
 
 if [[ "$platform" == mac ]]; then
     [[ "$(uname -s)" == Darwin ]] || fail "Mac builds require macOS."
     [[ "$(uname -m)" == arm64 ]] || fail "Mac builds require Apple Silicon and a native arm64 shell."
-    if [[ "$preview" == true ]]; then
-        identity="-"
-    else
-        [[ -n "${ANICE_DEVELOPMENT_TEAM:-}" ]] || fail "Set ANICE_DEVELOPMENT_TEAM to your Apple development team ID (see apps/macos/README.md)."
-        identity="${ANICE_CODE_SIGN_IDENTITY:-Apple Development}"
-        [[ "$identity" != - ]] || fail "Use an Apple Development certificate, not ad-hoc signing, for permission testing."
-    fi
+    [[ -n "${ANICE_DEVELOPMENT_TEAM:-}" ]] || fail "Set ANICE_DEVELOPMENT_TEAM to your Apple development team ID (see apps/macos/README.md)."
+    identity="${ANICE_CODE_SIGN_IDENTITY:-Apple Development}"
+    [[ "$identity" != - ]] || fail "Use an Apple Development certificate for repeat permission and Keychain access."
     export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
     command -v xcodebuild >/dev/null || fail "Install Xcode."
-    if [[ "$preview" == false && "$transfer_preview" == false ]]; then
+    if [[ "$preview" == false ]]; then
         # Branch copies share one bundle identity and persisted device state.
         osascript <<'APPLESCRIPT'
 tell application "System Events"
@@ -86,23 +79,16 @@ APPLESCRIPT
     # Use a unique percent-free cache path for each branch.
     derived="$ROOT/build/dev-mac/$checkout-$branch_slug"
     product="aniCe"
-    build_options=("CODE_SIGN_IDENTITY=$identity")
+    build_options=("CODE_SIGN_IDENTITY=$identity" "DEVELOPMENT_TEAM=$ANICE_DEVELOPMENT_TEAM")
     if [[ "$preview" == true ]]; then
         derived="$ROOT/build/preview-mac/$checkout-$branch_slug"
         product="aniCePreview"
-        build_options+=("DEVELOPMENT_TEAM=" "PRODUCT_NAME=$product" "PRODUCT_MODULE_NAME=aniCe"
-            "PRODUCT_BUNDLE_IDENTIFIER=io.github.anisharyal09.anice.preview"
+        build_options+=("PRODUCT_NAME=$product" "PRODUCT_MODULE_NAME=aniCe"
+            "PRODUCT_BUNDLE_IDENTIFIER=$preview_id"
             'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG ANICE_DEVELOPMENT_KEYCHAIN ANICE_PREVIEW'
             "INFOPLIST_KEY_CFBundleDisplayName=aniCe Preview")
-    elif [[ "$transfer_preview" == true ]]; then
-        derived="$ROOT/build/transfer-preview-mac/$checkout-$branch_slug"
-        product="aniCeTransferPreview"
-        build_options+=("DEVELOPMENT_TEAM=$ANICE_DEVELOPMENT_TEAM" "PRODUCT_NAME=$product" "PRODUCT_MODULE_NAME=aniCe"
-            "PRODUCT_BUNDLE_IDENTIFIER=io.github.anisharyal09.anice.preview.transfer"
-            'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG ANICE_DEVELOPMENT_KEYCHAIN ANICE_PREVIEW ANICE_TRANSFER_PREVIEW'
-            "INFOPLIST_KEY_CFBundleDisplayName=aniCe")
     else
-        build_options+=("DEVELOPMENT_TEAM=$ANICE_DEVELOPMENT_TEAM" "INFOPLIST_KEY_CFBundleDisplayName=aniCe ($branch)")
+        build_options+=("INFOPLIST_KEY_CFBundleDisplayName=aniCe ($branch)")
     fi
     echo "Building Mac branch '$branch' from $ROOT"
     xcodebuild -project "$ROOT/apps/macos/aniCe.xcodeproj" -scheme aniCe \
@@ -112,20 +98,26 @@ APPLESCRIPT
     app="$derived/Build/Products/Debug/$product.app"
     codesign --verify --deep --strict "$app"
     signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
+    [[ "$signature" == *"Authority=Apple Development:"* ]] || fail "Built app is not Apple Development signed."
+    grep -Fxq "TeamIdentifier=$ANICE_DEVELOPMENT_TEAM" <<< "$signature" || fail "Built app has an unexpected signing team."
     if [[ "$preview" == true ]]; then
-        grep -Fxq "Identifier=io.github.anisharyal09.anice.preview" <<< "$signature" || fail "Built app is not an isolated UI preview."
-    else
-        [[ "$signature" == *"Authority=Apple Development:"* ]] || fail "Built app is not Apple Development signed."
-        grep -Fxq "TeamIdentifier=$ANICE_DEVELOPMENT_TEAM" <<< "$signature" || fail "Built app has an unexpected signing team."
-        if [[ "$transfer_preview" == true ]]; then
-            grep -Fxq "Identifier=io.github.anisharyal09.anice.preview.transfer" <<< "$signature" || fail "Built app is not an isolated transfer preview."
+        grep -Fxq "Identifier=$preview_id" <<< "$signature" || fail "Built app is not aniCe Preview."
+        # Worktree builds share one preview identity and Bluetooth service.
+        pkill -x "$product" || true
+        for attempt in {1..25}; do
+            pgrep -x "$product" >/dev/null || break
+            sleep 0.2
+        done
+        if pgrep -x "$product" >/dev/null; then
+            fail "Quit the remaining aniCe Preview copies, then retry."
         fi
+        open "$app"
+    else
+        if [[ "${ANICE_KEEP_RUNNING:-0}" != "1" ]]; then
+            pkill -f "$app/Contents/MacOS/$product" || true
+        fi
+        open -n "$app"
     fi
-    # Scope the quit to this build so running release or preview copies stay open.
-    if [[ "${ANICE_KEEP_RUNNING:-0}" != "1" ]]; then
-        pkill -f "$app/Contents/MacOS/$product" || true
-    fi
-    open -n "$app"
     echo "Launched: $app"
 else
     echo "Building Android branch '$branch' from $ROOT"
@@ -166,40 +158,33 @@ else
         [[ ${#authorized[@]} == 1 ]] || fail "Multiple devices connected; pass --serial DEVICE_SERIAL (see adb devices)."
         serial="${authorized[0]}"
     fi
-    if [[ "$preview" == true ]]; then
-        hardware="$("$adb" -s "$serial" shell getprop ro.hardware | tr -d '\r')"
-        [[ "$hardware" == ranchu || "$hardware" == goldfish ]] || fail "Selected UI preview target is not an Android emulator."
-    fi
     if [[ -z "${JAVA_HOME:-}" && -d '/Applications/Android Studio.app/Contents/jbr/Contents/Home' ]]; then
         export JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home'
     fi
     gradle_options=(:app:assembleDebug)
-    component="io.github.anisharyal09.anice/.MainActivity"
-    preview_package=""
     if [[ "$preview" == true ]]; then
         gradle_options+=("-PanicePreview=true")
-        preview_package="io.github.anisharyal09.anice.preview"
-    elif [[ "$transfer_preview" == true ]]; then
-        gradle_options+=("-PaniceTransferPreview=true")
-        preview_package="io.github.anisharyal09.anice.preview.transfer"
-    fi
-    if [[ -n "$preview_package" ]]; then
-        component="$preview_package/io.github.anisharyal09.anice.MainActivity"
     fi
     (cd "$ROOT/apps/android" && ./gradlew "${gradle_options[@]}")
-    if [[ -n "$preview_package" ]]; then
+    apk="$ROOT/apps/android/app/build/outputs/apk/debug/app-debug.apk"
+    component="io.github.anisharyal09.anice/.MainActivity"
+    start_options=(-W)
+    if [[ "$preview" == true ]]; then
         aapt="$sdk_root/build-tools/36.0.0/aapt"
         [[ -x "$aapt" ]] || fail "Android build-tools 36.0.0 aapt is required to verify the preview package."
-        metadata="$("$aapt" dump badging "$ROOT/apps/android/app/build/outputs/apk/debug/app-debug.apk")"
-        [[ "$metadata" == "package: name='$preview_package' "* ]] || fail "Refusing to install an APK without the $preview_package package ID."
-    fi
-    if [[ "$preview" == true ]]; then
+        # Other Gradle builds write the same output path. Install the exact copy we verify.
+        preview_dir="$(mktemp -d "${TMPDIR:-/tmp}/anice-preview.XXXXXX")"
+        trap 'rm -f "$preview_dir/app-debug.apk"; rmdir "$preview_dir"' EXIT
+        cp "$apk" "$preview_dir/app-debug.apk"
+        apk="$preview_dir/app-debug.apk"
+        metadata="$("$aapt" dump badging "$apk")"
+        [[ "$metadata" == "package: name='$preview_id' "* ]] || fail "Refusing to install an APK without the $preview_id package ID."
+        component="$preview_id/io.github.anisharyal09.anice.MainActivity"
+        start_options+=(-S)
         echo "Installing isolated aniCe Preview on $serial"
-    elif [[ "$transfer_preview" == true ]]; then
-        echo "Installing isolated aniCe Transfer Preview on $serial"
     else
         echo "Updating aniCe on $serial"
     fi
-    "$adb" -s "$serial" install -r "$ROOT/apps/android/app/build/outputs/apk/debug/app-debug.apk"
-    "$adb" -s "$serial" shell am start -W -n "$component"
+    "$adb" -s "$serial" install -r "$apk"
+    "$adb" -s "$serial" shell am start "${start_options[@]}" -n "$component"
 fi

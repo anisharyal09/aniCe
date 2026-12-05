@@ -133,9 +133,9 @@ extension UNUserNotificationCenter: SmsNotificationCenter {
     self.access = access
     switch access {
     case .authorized: status = ""
-    case .denied: status = "Notifications are turned off for aniCe in System Settings"
-    case .alertsDisabled: status = "Notification alerts are disabled for aniCe in System Settings"
-    case .notDetermined: status = "To receive Messages alerts, allow notifications in aniCe Settings → Permissions."
+    case .denied: status = "Messages alerts are off. Allow aniCe notifications in System Settings."
+    case .alertsDisabled: status = "Messages alerts are off. Enable aniCe alerts in System Settings."
+    case .notDetermined: status = "Messages alerts are off. Allow notifications in aniCe Settings → Permissions."
     }
   }
 

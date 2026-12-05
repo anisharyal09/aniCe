@@ -10,7 +10,7 @@ class PhoneAudioDiagnosticsTests {
     private val context = PhoneAudioDiagnosticContext(2, 3, true, false, true)
 
     @Test fun diagnosticsRequireBothDebugAndTheExactOptInPreview() {
-        val preview = "io.github.anisharyal09.anice.preview.transfer"
+        val preview = "io.github.anisharyal09.anice.preview"
         assertTrue(PhoneAudioDiagnostics.allowed(true, preview, true))
         assertFalse(PhoneAudioDiagnostics.allowed(false, preview, true))
         assertFalse(PhoneAudioDiagnostics.allowed(true, preview, false))

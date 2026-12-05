@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Presents local identity information and confirmed reset inside advanced controls.
+// Presents local identity information and a direct, confirmed reset control.
 package io.github.anisharyal09.anice.features.deviceidentity
 
 import android.content.ClipData
@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -15,8 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,8 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -39,10 +35,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -69,11 +63,6 @@ fun DeviceIdentityScreen(
     var confirmation by rememberSaveable { mutableStateOf(false) }
     var editingName by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable(state.snapshot?.identity?.deviceId) { mutableStateOf("") }
-    var advanced by rememberSaveable { mutableStateOf(false) }
-    val advancedSection = remember { BringIntoViewRequester() }
-    LaunchedEffect(advanced) {
-        if (advanced) advancedSection.bringIntoView()
-    }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val deviceIdLabel = stringResource(R.string.device_id)
@@ -179,25 +168,18 @@ fun DeviceIdentityScreen(
                 }))
                 OutlinedButton(shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp), onClick = onRetry, enabled = !state.isWorking) { Text(stringResource(R.string.retry)) }
             }
-            // Keep destructive recovery separate from the everyday rename and copy actions.
             if (state.canReset) {
-                Column(Modifier.fillMaxWidth().animateContentSize()) {
-                    TextButton(shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp), onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .semantics { stateDescription = if (advanced) "Expanded" else "Collapsed" }) {
-                        Text(if (advanced) "Hide advanced" else "Advanced")
-                    }
-                    if (advanced) {
-                        Column(Modifier.fillMaxWidth().bringIntoViewRequester(advancedSection)) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Text(stringResource(R.string.reset_identity_description), style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            OutlinedButton(shape = MaterialTheme.shapes.small,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
-                                modifier = Modifier.defaultMinSize(minHeight = 32.dp),
-                                onClick = { confirmation = true }, enabled = !state.isWorking) {
-                                Text(stringResource(R.string.reset_identity))
-                            }
-                        }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.reset_identity_heading), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.reset_identity_description), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(shape = MaterialTheme.shapes.small,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        onClick = { confirmation = true }, enabled = !state.isWorking) {
+                        Text(stringResource(R.string.reset_identity))
                     }
                 }
             }

@@ -11,7 +11,7 @@ adb -s emulator-5554 shell am start \
   -n io.github.anisharyal09.anice.preview/io.github.anisharyal09.anice.spikes.ImeProbeActivity
 ```
 
-External launch requires Android's system `DUMP` permission, available to the ADB shell. The activity is absent from Release builds. For a deliberately selected physical test phone, use the [transfer preview](../../apps/android/README.md#run-and-check) and its `.preview.transfer` package rather than replacing the normal installation.
+External launch requires Android's system `DUMP` permission, available to the ADB shell. The activity is absent from Release builds. To use aniCe Preview on a physical phone, substitute its serial in both commands.
 
 Use disposable words. Exercise composing text, selecting suggestions, autocorrect on Space, selection/range replacement, one/many Backspaces and Backspace with an empty editor. Repeat with the affected keyboard and record its version/settings. **Seed U+200B marker** is an experiment, not a recommended product behavior.
 

@@ -12,8 +12,7 @@ val releaseStorePassword = providers.environmentVariable("ANICE_ANDROID_STORE_PA
 val releaseKeyAlias = providers.environmentVariable("ANICE_ANDROID_KEY_ALIAS").orNull
 val releaseKeyPassword = providers.environmentVariable("ANICE_ANDROID_KEY_PASSWORD").orNull
 val releaseSigningReady = listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
-val transferPreviewBuild = providers.gradleProperty("aniceTransferPreview").orNull == "true"
-val previewBuild = providers.gradleProperty("anicePreview").orNull == "true" || transferPreviewBuild
+val previewBuild = providers.gradleProperty("anicePreview").orNull == "true"
 
 android {
     signingConfigs {
@@ -29,8 +28,8 @@ android {
     buildTypes {
         debug {
             if (previewBuild) {
-                applicationIdSuffix = if (transferPreviewBuild) ".preview.transfer" else ".preview"
-                manifestPlaceholders["aniceAppLabel"] = if (transferPreviewBuild) "aniCe Transfer Preview" else "aniCe Preview"
+                applicationIdSuffix = ".preview"
+                manifestPlaceholders["aniceAppLabel"] = "aniCe Preview"
             }
         }
         release { if (releaseSigningReady) signingConfig = signingConfigs.getByName("production") }
