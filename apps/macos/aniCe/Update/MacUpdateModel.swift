@@ -15,6 +15,7 @@ import UserNotifications
   private(set) var release: AvailableMacRelease?
   private(set) var status = ""
   private(set) var recoveryMessage: String?
+  private(set) var recoveryBannerDismissed = false
   private(set) var checking = false
   private(set) var installing = false
   private(set) var progress = 0.0
@@ -289,10 +290,17 @@ import UserNotifications
   }
 
   func confirmStartup() {
-    guard !MacAppStorage.isPreview else { return }
+    guard !MacAppStorage.isPreview, !IdentityView.isTesting else { return }
     let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-    recoveryMessage = MacUpdateRecovery.confirmStartup(version: version)
+    showStartupRecovery(MacUpdateRecovery.confirmStartup(version: version))
   }
+
+  func showStartupRecovery(_ message: String?) {
+    guard let message else { return }
+    recoveryMessage = message
+    recoveryBannerDismissed = false
+  }
+  func dismissRecoveryBanner() { recoveryBannerDismissed = true }
 
   func install(_ version: UpdateVersion) {
     guard !terminating, installTask == nil, let release, release.version == version, !installing, !checking else { return }
@@ -345,7 +353,7 @@ struct AutomaticUpdateCheckOptions: View {
       DisclosureGroup("More options", isExpanded: $expanded) {
         Toggle("Check for updates automatically", isOn: $checked)
           .toggleStyle(AniCePreferenceToggleStyle(description:
-            checked ? "Checks on launch when due and daily at 7:30 PM Nepal time." : "Manual checks remain available."))
+            checked ? "Checks once daily and on launch when due." : "Manual checks remain available."))
       }
       if !checked && !expanded {
         Text("Automatic checks are off.")

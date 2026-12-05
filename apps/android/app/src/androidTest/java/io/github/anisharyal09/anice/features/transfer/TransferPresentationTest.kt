@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.app.KeyguardManager
+import android.net.Uri
 import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.WindowManager
@@ -27,6 +28,9 @@ import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.AniCeApplication
 import io.github.anisharyal09.anice.features.clipboard.ClipboardSettings
 import io.github.anisharyal09.anice.features.notifications.NotificationSettings
+import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
+import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
+import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.ui.theme.AniCeTheme
 import io.github.anisharyal09.anice.update.UpdateSettingsContent
 import io.github.anisharyal09.anice.update.UpdateStatus
@@ -51,6 +55,55 @@ class TransferPresentationTest {
         Layout(false, 0.8f, 280), Layout(true, 1.2f, 280),
         Layout(false, 1.2f, 600), Layout(true, 0.8f, 600),
     )
+
+    @Test fun oversizedReviewOffersReselectionAndCannotSendToAReplacementMac() {
+        requireDisposableReview()
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val activity = startActivity()
+        val owner = TransferController()
+        val review = TransferSendReview(owner)
+        val mac = DeviceIdentity("mac-a", "Reviewed Mac", "macos", "key-a", "fingerprint-a")
+        val original = object : SecuredChannel {
+            override val descriptor = ChannelDescriptor("original", "ble", mac)
+            override suspend fun sendData(bytes: ByteArray) { error("Review must not send any files") }
+        }
+        val replacement = object : SecuredChannel {
+            override val descriptor = ChannelDescriptor("replacement", "ble", mac.copy(
+                deviceName = "Replacement Mac", publicKey = "key-b", fingerprint = "fingerprint-b",
+            ))
+            override suspend fun sendData(bytes: ByteArray) { error("Review must not send any files") }
+        }
+        val pickerOpens = AtomicInteger()
+        try {
+            runner.runOnMainSync {
+                owner.activeChannel = original
+                owner.peerConnected = true
+                owner.peerCompatible = true
+                review.installPicker { pickerOpens.incrementAndGet() }
+                review.chooseFiles()
+                assertNull(review.selectionReturned(129))
+                activity.setContent { Fixture(layouts[1]) { review.ReviewDialog(null, emptyList()) } }
+            }
+            val oversized = awaitLabels(listOf("Choose no more than 128 files.", "Choose fewer files"))
+            assertTrue(labels(oversized, "Send files").isEmpty())
+            capture("oversized-review")
+            assertTrue(clickable(labels(oversized, "Choose fewer files").single())!!
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            runner.runOnMainSync {
+                assertEquals(2, pickerOpens.get())
+                val revision = requireNotNull(review.selectionReturned(1))
+                owner.activeChannel = replacement
+                review.resolved(listOf(TransferReviewFile(Uri.parse("content://files/one"), "example.txt", 1L)), revision)
+            }
+            val changed = awaitLabels(listOf("To Reviewed Mac", "example.txt", "Review current device"))
+            assertTrue(labels(changed, "Send files").isEmpty())
+            assertTrue(clickable(labels(changed, "Review current device").single())!!
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            awaitLabels(listOf("To Replacement Mac", "example.txt", "Send files"))
+        } finally {
+            runner.runOnMainSync { owner.scope.cancel(); activity.finish() }
+        }
+    }
 
     @Test fun transferStatesKeepOneOverviewHeadingAndAccessibleActions() {
         requireDisposableReview()

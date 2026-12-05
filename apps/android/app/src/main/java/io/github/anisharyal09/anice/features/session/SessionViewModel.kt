@@ -47,6 +47,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         }
 
     fun missingPermissions() = owner.missingPermissions()
+    internal fun bluetoothSetupProblem() = owner.bluetoothSetupProblem()
+    internal val bluetoothRadioRevision get() = owner.bluetoothRadioRevision
 
     fun request(peer: DeviceIdentity) = owner.request(peer)
     val findingAutomatically get() = owner.findingAutomatically

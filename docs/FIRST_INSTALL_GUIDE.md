@@ -45,7 +45,7 @@ Installer policy can also restrict SMS and call-log permissions. Grant only the 
 
 ### Background operation
 
-Enable **Connect automatically** and complete companion setup on API 31+ devices. If the OS limits background operation, review **App info → Battery** and the manufacturer's battery policy. **Unrestricted** can reduce those limits but does not prevent process termination, force-stop, network loss or expired sessions.
+Enable **Auto connect** in Devices and complete companion setup on API 31+ devices. If the OS limits background operation, review **App info → Battery** and the manufacturer's battery policy. **Unrestricted** can reduce those limits but does not prevent process termination, force-stop, network loss or expired sessions.
 
 Approved transfers use their own connected-device foreground service. See [Bluetooth background connections](BACKGROUND_CONNECTIONS.md) and [LAN connections](LAN_CONNECTIONS.md).
 

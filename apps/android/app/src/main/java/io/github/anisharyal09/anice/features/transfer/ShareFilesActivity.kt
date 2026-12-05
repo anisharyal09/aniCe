@@ -27,6 +27,7 @@ import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.R
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.theme.AniCeTheme
+import java.util.UUID
 
 internal fun sharedFileUris(intent: Intent): List<Uri>? {
     return try {
@@ -49,18 +50,13 @@ private class FileShareState : ViewModel() {
     var initialized = false
     var attempted = false
     var urls: List<Uri>? = null
-    var started by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var peerName by mutableStateOf("")
-    private var epoch: java.util.UUID? = null
-    private var batch: String? = null
+    private var batch by mutableStateOf<String?>(null)
+    val started: Boolean get() = batch != null
 
-    fun owns(owner: TransferController): Boolean {
-        if (!started) return false
-        if (batch == null && owner.epoch == epoch) batch = owner.currentBatch?.id
-        return batch?.let { owner.currentBatch?.id == it } ?: (owner.epoch == epoch)
-    }
-    fun isActive(owner: TransferController): Boolean = owns(owner) && owner.isBusy
+    fun isActive(owner: TransferController): Boolean =
+        owner.isBusy && matches(owner.currentBatch?.id ?: owner.pendingOutgoingBatchId)
     fun send(owner: TransferController) {
         if (started) return
         val files = urls ?: return
@@ -70,13 +66,13 @@ private class FileShareState : ViewModel() {
             message = "Connect your Mac in aniCe. Use Back to return here, then tap Retry."; return
         }
         peerName = peer.displayName
-        epoch = owner.epoch
-        started = true
+        val id = UUID.randomUUID().toString()
+        batch = id
         message = null
-        owner.sendUris(files, peer.deviceId, peer.fingerprint)
+        owner.sendUrisFlow(files, peer.deviceId, peer.fingerprint, batchId = id)
     }
-    fun matches(batchId: String): Boolean = batch == batchId
-    fun cancel(owner: TransferController) { if (owns(owner) && owner.isBusy) owner.cancelTransfer() }
+    fun matches(batchId: String?): Boolean = batch != null && batch == batchId
+    fun cancel(owner: TransferController) { if (isActive(owner)) owner.cancelTransfer() }
 }
 
 class ShareFilesActivity : ComponentActivity() {
@@ -233,17 +229,23 @@ private fun ShareTransferProgress(controller: TransferController, resumeOverBlue
 
 @Composable
 private fun ShareTransferResult(share: FileShareState, controller: TransferController) {
+    val ended = "Transfer ended. Check aniCe for the result."
     when (val state = controller.state) {
         is TransferState.Completed -> Text(
-            if (share.matches(state.batchId)) "Files sent to ${share.peerName}." else "Transfer ended. Check aniCe for the result.",
+            if (share.matches(state.batchId)) "Files sent to ${share.peerName}." else ended,
             style = MaterialTheme.typography.bodyMedium,
         )
         is TransferState.Rejected -> Text(
-            if (share.matches(state.batchId)) "The Mac declined the files." else "Transfer ended. Check aniCe for the result.",
+            if (share.matches(state.batchId)) "The Mac declined the files." else ended,
             style = MaterialTheme.typography.bodyMedium,
         )
-        is TransferState.Failed -> Text(state.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        TransferState.Cancelled -> Text("Transfer cancelled.", style = MaterialTheme.typography.bodyMedium)
-        else -> Text("Transfer ended. Check aniCe for the result.", style = MaterialTheme.typography.bodyMedium)
+        is TransferState.Failed -> if (share.matches(controller.lastOutgoingResultId)) {
+            Text(state.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        } else Text(ended, style = MaterialTheme.typography.bodyMedium)
+        TransferState.Cancelled -> Text(
+            if (share.matches(controller.lastOutgoingResultId)) "Transfer cancelled." else ended,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        else -> Text(ended, style = MaterialTheme.typography.bodyMedium)
     }
 }

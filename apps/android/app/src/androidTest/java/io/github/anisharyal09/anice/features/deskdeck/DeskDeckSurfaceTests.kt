@@ -13,6 +13,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
@@ -31,6 +34,7 @@ import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.features.finddevice.*
 import io.github.anisharyal09.anice.features.phoneinput.PhoneInputController
 import io.github.anisharyal09.anice.features.phoneinput.PhoneInputMessage
+import io.github.anisharyal09.anice.features.phoneinput.PhoneInputTrackpad
 import io.github.anisharyal09.anice.infrastructure.connections.*
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.pairing.PairingMethod
@@ -55,6 +59,63 @@ class DeskDeckSurfaceTests {
     @get:Rule val presentation: org.junit.rules.TestRule = EmulatorPresentationRule()
     private val runner get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = runner.targetContext
+
+    @Test fun twoFingerTapRightClicksButTwoFingerScrollDoesNot() {
+        requirePreview()
+        val harness = Harness(context)
+        val owner = PhoneInputController()
+        val channel = Harness.Channel(harness.peer, "ble")
+        val activity = startActivity()
+        fun messages() = channel.sent.mapNotNull(PhoneInputMessage::decode)
+        try {
+            onMain {
+                owner.available(channel)
+                owner.handle(channel.descriptor, PhoneInputMessage.of(1, Cbor.Integer(1024), Cbor.Integer(7)).encode())
+                assertTrue(owner.start(harness.peer))
+                val id = messages().single { it.kind == 2L }.text(0)
+                owner.handle(channel.descriptor, PhoneInputMessage.of(3, Cbor.Text(id), Cbor.Integer(0)).encode())
+                assertTrue(owner.active)
+            }
+            show(activity) { AniCeTheme { PhoneInputTrackpad(owner, true, false, onFullScreen = {}) } }
+            val pad = bounds(awaitControl("Trackpad for the connected Mac"))
+            assertTrue(pad.width() > 240 && pad.height() > 240)
+
+            fun gesture(scroll: Boolean) {
+                val start = SystemClock.uptimeMillis()
+                fun send(action: Int, pointers: Int, moved: Boolean = false) {
+                    val properties = Array(pointers) { index -> MotionEvent.PointerProperties().apply {
+                        id = index
+                        toolType = MotionEvent.TOOL_TYPE_FINGER
+                    } }
+                    val coordinates = Array(pointers) { index -> MotionEvent.PointerCoords().apply {
+                        x = pad.exactCenterX() + index * 52f
+                        y = pad.exactCenterY() + if (moved) 90f else 0f
+                        pressure = 1f
+                        size = 1f
+                    } }
+                    val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, pointers,
+                        properties, coordinates, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+                    try { assertTrue(runner.uiAutomation.injectInputEvent(event, true)) }
+                    finally { event.recycle() }
+                }
+                send(MotionEvent.ACTION_DOWN, 1)
+                send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2)
+                if (scroll) send(MotionEvent.ACTION_MOVE, 2, moved = true)
+                send(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 2, moved = scroll)
+                send(MotionEvent.ACTION_UP, 1, moved = scroll)
+                idle()
+            }
+
+            gesture(scroll = false)
+            assertEquals(listOf(2L, 0L), messages().filter { it.kind == 7L }.map { it.number(2) })
+            assertFalse(messages().any { it.kind == 8L })
+            gesture(scroll = true)
+            assertTrue(messages().any { it.kind == 8L })
+            assertEquals(listOf(2L, 0L), messages().filter { it.kind == 7L }.map { it.number(2) })
+        } finally {
+            onMain { owner.retired(channel.descriptor); harness.close(); activity.finish() }
+        }
+    }
 
     @Test fun findMacUsesItsOwnReadinessFeedbackAndRequestLifecycleInTheActualDeck() {
         requirePreview()
@@ -202,14 +263,14 @@ class DeskDeckSurfaceTests {
                 beginTrackpad()
                 report(active = false)
                 awaitAbsent("Mac trackpad")
-                assertFalse(input.active)
+                awaitInactive(input)
                 assertEquals(1, inputMessages().count { it.kind == 10L })
                 assertTrue(deckCommands().none { it.target == "cancel" })
 
                 beginTrackpad()
                 click("Done")
                 awaitAbsent("Mac trackpad")
-                assertFalse(input.active)
+                awaitInactive(input)
                 assertEquals("cancel", deckCommands().last().target)
                 onMain { harness.advance(6_001) }
                 assertTrue(harness.deck.interactiveScreenshotActive)
@@ -230,7 +291,7 @@ class DeskDeckSurfaceTests {
                     .use { it.readBytes() }
                 idle()
                 awaitAbsent("Mac trackpad")
-                assertFalse(input.active)
+                awaitInactive(input)
                 assertEquals(3, deckCommands().count { it.target == "cancel" })
                 reply(deckCommands().last())
                 report(active = false)
@@ -242,7 +303,7 @@ class DeskDeckSurfaceTests {
                 scenario.recreate()
                 attachDeck()
                 awaitAbsent("Mac trackpad")
-                assertFalse(input.active)
+                awaitInactive(input)
                 assertEquals(started, inputMessages().count { it.kind == 2L })
                 assertEquals(commands, deckCommands().size)
                 assertTrue(harness.channel.sent.mapNotNull(DeskDeckMessage::decode)
@@ -694,24 +755,36 @@ class DeskDeckSurfaceTests {
             for (i in 0 until node.childCount) scrollable(node.getChild(i))?.let { return it }
             return null
         }
-        repeat(8) {
+        val deadline = android.os.SystemClock.uptimeMillis() + 5_000
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
             val tree = root()
-            if (find(tree, label)?.let { it.isVisibleToUser && bounds(tree).contains(bounds(it)) } == true) return
-            val scroll = requireNotNull(scrollable(tree)) { "Missing scroll container for $label\n${describe(tree)}" }
-            if (!scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
-                error("Cannot reveal $label\n${describe(tree)}")
+            if (tree != null && find(tree, label)?.let { it.isVisibleToUser && bounds(tree).contains(bounds(it)) } == true) return
+            val scroll = scrollable(tree)
+            if (scroll != null && scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+                idle()
+            } else {
+                // A dialog or activity transition can briefly leave no active root or scroll container.
+                android.os.SystemClock.sleep(50)
             }
-            idle()
         }
         error("Could not reveal $label\n${describe(root())}")
     }
     private fun awaitAbsent(label: String) {
         val deadline = android.os.SystemClock.uptimeMillis() + 5_000
         do {
-            if (find(root(), label) == null) return
+            // A transiently null active window is not evidence that the label went away.
+            val tree = root()
+            if (tree != null && find(tree, label) == null) return
             android.os.SystemClock.sleep(50)
         } while (android.os.SystemClock.uptimeMillis() < deadline)
         error("Deck control remained visible: $label")
+    }
+    private fun awaitInactive(owner: PhoneInputController) {
+        val deadline = android.os.SystemClock.uptimeMillis() + 2_000
+        while (owner.active && android.os.SystemClock.uptimeMillis() < deadline) {
+            android.os.SystemClock.sleep(20)
+        }
+        assertFalse("Phone input session did not end", owner.active)
     }
     private fun bounds(node: AccessibilityNodeInfo?) = Rect().also { node?.getBoundsInScreen(it) }
     private fun describe(node: AccessibilityNodeInfo?, depth: Int = 0): String {

@@ -34,6 +34,7 @@ import io.github.anisharyal09.anice.features.audiosharing.AudioSharingOutput
 import io.github.anisharyal09.anice.features.audiosharing.AudioSharingPlaybackError
 import io.github.anisharyal09.anice.features.audiosharing.AudioSharingPlayer
 import io.github.anisharyal09.anice.features.audiosharing.AudioSharingRequest
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -248,12 +249,12 @@ class PrivateListeningService : Service() {
             .setContentTitle(getString(R.string.listening_title))
             .setContentText(when (controller.state) {
                 2L -> if (controller.diagnostics?.routeType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-                    getString(R.string.listening_speaker_active, ticket.descriptor.peer.deviceName)
-                    else getString(R.string.listening_notification_peer, ticket.descriptor.peer.deviceName)
+                    getString(R.string.listening_speaker_active, ticket.descriptor.peer.displayName)
+                    else getString(R.string.listening_notification_peer, ticket.descriptor.peer.displayName)
                 4L -> getString(R.string.listening_renewing)
                 3L -> getString(R.string.listening_focus_paused)
                 5L -> getString(R.string.listening_buffering)
-                else -> getString(R.string.listening_notification_peer, ticket.descriptor.peer.deviceName)
+                else -> getString(R.string.listening_notification_peer, ticket.descriptor.peer.displayName)
             })
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .addAction(Notification.Action.Builder(null, getString(R.string.listening_stop), stop).build())

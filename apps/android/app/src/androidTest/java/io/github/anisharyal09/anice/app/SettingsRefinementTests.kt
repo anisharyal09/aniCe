@@ -305,7 +305,7 @@ class SettingsRefinementTests {
                         click(label)
                         assertTrue(automatic.value)
                         assertEquals(2, changes.get())
-                        awaitLabel("On launch when due; daily at 7:30 PM NPT.")
+                        awaitLabel("Checks once daily and on launch when due.")
                         assertNull(find(root(), "Nepal time"))
                     } finally {
                         runner.runOnMainSync { activity.finish() }
@@ -348,7 +348,7 @@ class SettingsRefinementTests {
             assertTrue(drawn.await(10, TimeUnit.SECONDS))
             idle()
             click("More options")
-            awaitLabel("On launch when due; daily at 7:30 PM NPT.")
+            awaitLabel("Checks once daily and on launch when due.")
             runner.runOnMainSync { scale.floatValue = 2f }
             idle()
             capture("automatic-updates-reflow-dark-200")
@@ -363,7 +363,7 @@ class SettingsRefinementTests {
             runner.runOnMainSync { scale.floatValue = 1.2f; direction.value = LayoutDirection.Rtl }
             assertTrue("The RTL settings fixture did not draw", rtlDrawn.await(10, TimeUnit.SECONDS))
             idle()
-            awaitLabel("On launch when due; daily at 7:30 PM NPT.")
+            awaitLabel("Checks once daily and on launch when due.")
             awaitLabel("More options")
             awaitLabel("Check for updates")
             val rtlTree = root()

@@ -53,6 +53,7 @@ extension SessionTests {
     XCTAssertEqual(preferences.binding(.tray), GlobalShortcutAction.tray.defaultBinding)
     XCTAssertNil(storage.dictionary(forKey: "ui.globalShortcut.tray"))
     XCTAssertFalse(preferences.set(preferences.binding(.floatingKey), for: .tray))
+    XCTAssertEqual(preferences.errors[.tray], "That shortcut is already used by Floating Key.")
     XCTAssertEqual(attempts, 1, "Internal collisions must not reach native registration")
     allow = true
     XCTAssertTrue(preferences.set(candidate, for: .tray))
@@ -62,6 +63,26 @@ extension SessionTests {
     XCTAssertEqual(restored.binding(.tray), candidate)
     XCTAssertFalse(preferences.set(GlobalShortcut(keyCode: 53, shift: false), for: .tray))
     XCTAssertEqual(preferences.binding(.tray), candidate)
+  }
+
+  @MainActor func testSavedShortcutCollisionIncludesFloatingKeyActiveTyping() throws {
+    let name = "aniCe.ShortcutCollisionTests.\(UUID())"
+    let storage = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { storage.removePersistentDomain(forName: name) }
+    let binding = GlobalShortcutAction.floatingKeyInput.defaultBinding
+    let stored = ["keyCode": Int(binding.keyCode), "modifiers": Int(binding.modifierFlags.rawValue)]
+    storage.set(stored, forKey: "ui.globalShortcut.tray")
+    let preferences = GlobalShortcutPreferences(storage: storage) { _, _ in
+      XCTFail("Conflicting settings should be resolved before registration")
+      return false
+    }
+    for action in GlobalShortcutAction.allCases {
+      XCTAssertEqual(preferences.binding(action), action.defaultBinding)
+    }
+    XCTAssertNotNil(preferences.errors[.tray])
+    XCTAssertNotNil(preferences.errors[.floatingKeyInput])
+    XCTAssertNil(preferences.errors[.floatingKey])
+    XCTAssertEqual(storage.dictionary(forKey: "ui.globalShortcut.tray") as? [String: Int], stored)
   }
 
   @MainActor func testShortcutCaptureRejectsEditingAndSystemCombinations() throws {

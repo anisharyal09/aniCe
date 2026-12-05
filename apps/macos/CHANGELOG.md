@@ -45,6 +45,10 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Label the picker’s next step **Review** and reject selections over 128 files before asking to send.
+- Highlight the active pinned feature, make interrupted-update banners dismissible, and open Updates directly from Review.
+- Give Devices a visible private-name editor, explain when Pause is unavailable, and show one fingerprint per details view.
+- Match shortcut collision checks across all three actions and identify the device in Forget confirmation.
 - Keep Quick Paste Tray search focused during arrow navigation; show oversized-paste errors, history action feedback, and an inline history opt-in.
 - Separate pausing automatic clipboard sends from pausing local history and allow direct entry of history pause durations.
 - Reuse the initial Audio Sharing preparation after a normal stop and show actionable audio errors.

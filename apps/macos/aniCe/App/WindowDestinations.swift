@@ -534,7 +534,7 @@ extension MainWindowView {
             Button { navigation.show(.devices) } label: { Image(systemName: "xmark") }
               .buttonStyle(AniCeHoverButtonStyle()).accessibilityLabel("Close pairing")
           }
-          Toggle("Connect automatically after pairing", isOn: Binding(
+          Toggle("Reconnect automatically", isOn: Binding(
             get: { navigation.automaticAfterPairing && navigation.automaticLanAfterPairing },
             set: { navigation.automaticAfterPairing = $0; navigation.automaticLanAfterPairing = $0 }))
             .toggleStyle(.checkbox).aniCeControlFeedback(feedbackPadding: 3).disabled(pairing.phase == "paired")

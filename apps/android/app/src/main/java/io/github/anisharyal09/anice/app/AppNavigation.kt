@@ -119,6 +119,7 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
     var guideOriginRoute by mutableStateOf(DeviceRoute.Overview)
     var guideOriginSettingsRoute by mutableStateOf(SettingsRoute.Overview)
     var guideOriginFeature by mutableStateOf<AppFeature?>(null)
+    private var aboutOrigin by mutableStateOf(AppDestination.Home)
 
     fun openSettings(section: String) {
         settingsSection = section
@@ -141,6 +142,10 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
     }
 
     fun openGuide(topic: GuideTopic? = null) {
+        if (destination == AppDestination.About && aboutOrigin == AppDestination.Guide) {
+            destination = AppDestination.Guide
+            return
+        }
         if (destination != AppDestination.Guide) {
             guideOrigin = destination
             guideOriginRoute = route
@@ -152,6 +157,11 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
     }
 
     fun select(page: AppDestination, unpaired: Boolean) {
+        if (page == AppDestination.About && destination == AppDestination.Guide && guideOrigin == AppDestination.About) {
+            back()
+            return
+        }
+        if (page == AppDestination.About && destination != AppDestination.About) aboutOrigin = destination
         destination = page
         if (page == AppDestination.Features || page == AppDestination.Favourites) {
             featurePanel = null
@@ -169,7 +179,8 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
             settingsRoute = guideOriginSettingsRoute
             featurePanel = guideOriginFeature
             guideTopic = null
-        } else if (destination == AppDestination.Devices && route != DeviceRoute.Overview) route = DeviceRoute.Overview
+        } else if (destination == AppDestination.About) destination = aboutOrigin
+        else if (destination == AppDestination.Devices && route != DeviceRoute.Overview) route = DeviceRoute.Overview
         else if (destination == AppDestination.Features && featurePanel != null) closeFeature()
         else if (destination == AppDestination.Home && mediaDetails) mediaDetails=false
         else if (destination == AppDestination.Settings && settingsRoute != SettingsRoute.Overview) settingsRoute = SettingsRoute.Overview
@@ -185,7 +196,7 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
                     it.featurePanel?.storageKey.orEmpty(), it.featureOrigin.name, AppFeature.migrateStored(it.featureOrder),
                     it.guideTopic?.name.orEmpty(), it.guideOrigin.name, it.guideOriginRoute.name,
                     it.guideOriginSettingsRoute.name, it.guideOriginFeature?.storageKey.orEmpty(),
-                    it.settingsSection.orEmpty(), it.settingsCategory.orEmpty()
+                    it.settingsSection.orEmpty(), it.settingsCategory.orEmpty(), it.aboutOrigin.name
                 )
             },
             restore = { saved ->
@@ -213,6 +224,9 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
                     value.guideOriginFeature = AppFeature.stored(saved.getOrNull(14))
                     value.settingsSection = saved.getOrNull(15)?.ifEmpty { null }
                     value.settingsCategory = saved.getOrNull(16)?.ifEmpty { null }
+                    value.aboutOrigin = AppDestination.entries.firstOrNull {
+                        it != AppDestination.About && it.name == saved.getOrNull(17)
+                    } ?: AppDestination.Home
                 }
             }
         )

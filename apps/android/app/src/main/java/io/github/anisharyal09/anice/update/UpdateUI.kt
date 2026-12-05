@@ -268,7 +268,7 @@ internal fun UpdateSettingsContent(
             enabled = true,
             onCheckedChange = onAutomaticChecksChange,
             label = "Check for updates automatically",
-            description = if (automaticChecks) "On launch when due; daily at 7:30 PM NPT."
+            description = if (automaticChecks) "Checks once daily and on launch when due."
                 else "Manual checks remain available.",
             compact = true,
             descriptionBottomPadding = 0.dp,

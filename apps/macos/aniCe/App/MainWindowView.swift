@@ -57,6 +57,7 @@ struct MainWindowView: View {
   @AppStorage("ui.nativeGlass") var nativeGlass = true
   @AppStorage("ui.nativeGlassStyle") private var nativeGlassStyle = NativeGlassStyle.standard.rawValue
   @AppStorage("ui.sidebarPinnedFeatures") private var sidebarPinnedFeatures = AppFeature.defaultPinnedToSidebar
+  private var pinnedFeatures: [AppFeature] { AppFeature.favourites(in: sidebarPinnedFeatures) }
   @Environment(\.accessibilityReduceTransparency) var reduceTransparency
 
   var body: some View {
@@ -145,7 +146,6 @@ struct MainWindowView: View {
 
   private var sidebarContent: some View {
     let sidebarMinimumWidth = MainWindowSizing.sidebarMinimumWidth(fontScale: fontScale)
-    let pinnedFeatures = AppFeature.favourites(in: sidebarPinnedFeatures)
     return VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 8) {
         Image("BrandMark")
@@ -166,7 +166,8 @@ struct MainWindowView: View {
               .foregroundStyle(AniCePalette.secondaryText(colorScheme))
               .padding(.horizontal, MainWindowSizing.sidebarInset).padding(.top, 12).padding(.bottom, 12)
             ForEach(pinnedFeatures) { feature in
-              sidebarButton(title: feature.title, symbol: feature.symbol, selected: false) {
+              sidebarButton(title: feature.title, symbol: feature.symbol,
+                selected: navigation.destination == .features && navigation.featurePanel == feature) {
                 navigation.openFeature(feature)
               }
               .contextMenu {
@@ -256,10 +257,11 @@ struct MainWindowView: View {
   }
 
   @ViewBuilder private var pendingRequestRows: some View {
-    if let message = updates.recoveryMessage {
-      PendingRequestRow(title: "Previous update did not finish", detail: message) {
-        navigation.select(.settings)
-      }
+    if let message = updates.recoveryMessage, !updates.recoveryBannerDismissed {
+      PendingRequestRow(title: "Previous update did not finish", detail: message,
+        onDismiss: updates.dismissRecoveryBanner) {
+          navigation.openSettings(section: "updates")
+        }
     }
     if pairing.active && !["nearby", "comparison", "waiting", "cooldown"].contains(pairing.phase) &&
         !(navigation.destination == .devices && navigation.deviceRoute == .pairing) {
@@ -268,7 +270,8 @@ struct MainWindowView: View {
     }
     if let offer = transfer.pendingOffer,
       navigation.destination != .home && !(navigation.destination == .features && navigation.featurePanel == .files) {
-      PendingRequestRow(title: "Incoming files", detail: "\(offer.files.count) files from \(offer.peerName)") {
+      let count = offer.files.count
+      PendingRequestRow(title: "Incoming files", detail: "\(count) \(count == 1 ? "file" : "files") from \(offer.peerName)") {
         navigation.openFeature(.files)
       }
     }
@@ -378,11 +381,12 @@ struct MainWindowView: View {
   }
 
   private func sidebarItem(_ destination: AppDestination) -> some View {
-    let selected = navigation.destination == destination
+    let isPinnedFeatureOpen = destination == .features &&
+      navigation.featurePanel.map(pinnedFeatures.contains) == true
+    let selected = navigation.destination == destination && !isPinnedFeatureOpen
     return sidebarButton(title: destination.rawValue, symbol: destination.symbol, selected: selected) {
       navigation.select(destination)
     }
-    .accessibilityAddTraits(selected ? [.isSelected] : [])
   }
 
   private func sidebarButton(title: String, symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
@@ -404,6 +408,7 @@ struct MainWindowView: View {
       .contentShape(RoundedRectangle(cornerRadius: 7))
     }
     .buttonStyle(AniCeHoverButtonStyle())
+    .accessibilityAddTraits(selected ? [.isSelected] : [])
     .padding(.bottom, 4)
   }
 
@@ -454,27 +459,38 @@ struct ClickableDisclosureStyle: DisclosureGroupStyle {
 struct PendingRequestRow: View {
   let title: String
   let detail: String
+  var onDismiss: (() -> Void)? = nil
   let review: () -> Void
   @Environment(\.colorScheme) private var scheme
   var body: some View {
-    Button(action: review) {
-      HStack(spacing: 12) {
-        Image(systemName: "info.circle").accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(title).font(.callout.weight(.medium))
-          Text(detail).font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
-            .fixedSize(horizontal: false, vertical: true)
+    HStack(spacing: 12) {
+      Button(action: review) {
+        HStack(spacing: 12) {
+          Image(systemName: "info.circle").accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.callout.weight(.medium))
+            Text(detail).font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          Spacer(minLength: 8)
+          Text("Review").font(.callout).foregroundStyle(AniCePalette.accent(scheme))
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .overlay { RoundedRectangle(cornerRadius: 6).stroke(AniCePalette.separator(scheme)) }
         }
-        Spacer(minLength: 8)
-        Text("Review").font(.callout).foregroundStyle(AniCePalette.accent(scheme))
-          .padding(.horizontal, 10).padding(.vertical, 5)
-          .overlay { RoundedRectangle(cornerRadius: 6).stroke(AniCePalette.separator(scheme)) }
-      }.padding(.horizontal, 24).padding(.vertical, 12).contentShape(Rectangle())
-    }.buttonStyle(AniCeHoverButtonStyle())
-      .foregroundStyle(AniCePalette.primaryText(scheme))
-      .background(AniCePalette.secondarySurface(scheme))
-      .overlay(alignment: .bottom) { Divider() }
-      .accessibilityElement(children: .combine)
+        .padding(.vertical, 12).contentShape(Rectangle())
+      }
+      .buttonStyle(AniCeHoverButtonStyle())
       .accessibilityLabel(title + ". " + detail + ". Review")
+      if let onDismiss {
+        Button(action: onDismiss) { Image(systemName: "xmark").frame(width: 24, height: 24) }
+          .buttonStyle(AniCeHoverButtonStyle())
+          .accessibilityLabel("Dismiss \(title)")
+          .help("Dismiss for this session")
+      }
+    }
+    .padding(.horizontal, 24)
+    .foregroundStyle(AniCePalette.primaryText(scheme))
+    .background(AniCePalette.secondarySurface(scheme))
+    .overlay(alignment: .bottom) { Divider() }
   }
 }

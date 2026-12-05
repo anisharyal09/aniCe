@@ -4,7 +4,7 @@ aniCe uses one Android Bluetooth owner and one Mac availability policy. Pairing 
 
 ## Set up
 
-Enable **Auto connect** for the trusted device on Android and **Connect automatically** on the Mac. Android requires one native approval for background reconnection. This cannot be silently granted or restyled by aniCe. The association supplies a Bluetooth locator and OS ownership, not authentication: every connection still checks the pinned device ID, fingerprint and public key.
+Enable **Auto connect** for the trusted device in **Devices**. Android requires one native approval for background reconnection. This cannot be silently granted or restyled by aniCe. The association supplies a Bluetooth locator and OS ownership, not authentication: every connection still checks the pinned device ID, fingerprint and public key.
 
 Unpaired Android Home requests native Nearby Devices access once on first foreground launch. Granting starts discovery automatically; denial retains a clear permission/settings action and does not trigger repeated startup prompts.
 
@@ -41,7 +41,7 @@ Force-stop and reboot do not provide automatic recovery. Returning to the app ca
 
 ## Mac policy
 
-The main window and menu-bar companion share **Connect automatically** and allowed-phone selection. A connection attempt freezes its target against active trust. One candidate/session owns admission; other centrals cannot join it.
+The main window and menu-bar companion share **Auto connect** and allowed-phone selection. A connection attempt freezes its target against active trust. One candidate/session owns admission; other centrals cannot join it.
 
 Manual **Allow connections** lasts 120 seconds. Automatic availability reopens empty 120-second windows while enabled and owned. Five failed candidates in a window trigger a 120-second cooldown. Established interruptions use the same bounded 2/5/15/30/60/90-second reopen policy, reset after fifteen seconds of stable readiness.
 

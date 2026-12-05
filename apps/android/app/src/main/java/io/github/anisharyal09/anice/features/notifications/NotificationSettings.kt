@@ -26,8 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -135,6 +135,15 @@ fun NotificationSettings(
     }
     val callPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
     val permissionButtonModifier = Modifier.defaultMinSize(minHeight = 32.dp)
+    val appInfo: @Composable () -> Unit = {
+        OutlinedButton(
+            shape = MaterialTheme.shapes.small,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            onClick = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null))) },
+            modifier = permissionButtonModifier,
+        ) { Text("App info") }
+    }
     DisposableEffect(lifecycle, owner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refresh()
@@ -156,47 +165,47 @@ fun NotificationSettings(
                 modifier = permissionButtonModifier,
             ) { Text(if (permissions.notificationAccess) "Open Notification Access" else "Enable notification access") }
             if (!permissions.notificationAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                OutlinedButton(
-                    shape = MaterialTheme.shapes.small,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                    onClick = {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
-                            )
-                        )
-                    },
-                    modifier = permissionButtonModifier,
-                ) { Text("App info") }
+                appInfo()
             }
         }
     }
+    @OptIn(ExperimentalLayoutApi::class)
     val phoneAction: @Composable () -> Unit = {
-        OutlinedButton(
-            shape = MaterialTheme.shapes.small,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-            onClick = {
-                val missing = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS)
-                    .filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
-                if (missing.isNotEmpty()) callPermissionLauncher.launch(missing.toTypedArray())
-                else refresh()
-            },
-            modifier = permissionButtonModifier,
-        ) { Text("Allow phone access") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                onClick = {
+                    val missing = arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS)
+                        .filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+                    if (missing.isNotEmpty()) callPermissionLauncher.launch(missing.toTypedArray())
+                    else refresh()
+                },
+                modifier = permissionButtonModifier,
+            ) { Text("Allow phone access") }
+            appInfo()
+        }
     }
+    @OptIn(ExperimentalLayoutApi::class)
     val callerIdAction: @Composable () -> Unit = {
-        OutlinedButton(
-            shape = MaterialTheme.shapes.small,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-            onClick = {
-                val missing = arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CONTACTS)
-                    .filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
-                if (missing.isNotEmpty()) callPermissionLauncher.launch(missing.toTypedArray())
-                else refresh()
-            },
-            modifier = permissionButtonModifier,
-        ) { Text("Allow caller ID") }
+        if (!permissions.callLog && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Text("Android may restrict Call log access for apps installed outside a store. In App info, choose Allow restricted settings if it’s available.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                onClick = {
+                    val missing = arrayOf(Manifest.permission.READ_CALL_LOG, Manifest.permission.READ_CONTACTS)
+                        .filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
+                    if (missing.isNotEmpty()) callPermissionLauncher.launch(missing.toTypedArray())
+                    else refresh()
+                },
+                modifier = permissionButtonModifier,
+            ) { Text("Allow caller ID") }
+            appInfo()
+        }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (permissionsOnly) {
@@ -265,56 +274,62 @@ fun NotificationSettings(
 @Composable
 fun NotificationAppSelection(owner: NotificationMirrorController) {
     val context = LocalContext.current
-    var apps by remember { mutableStateOf(emptyList<NotificationAppChoice>()) }
+    var apps by remember { mutableStateOf<List<NotificationAppChoice>?>(null) }
     var selected by remember { mutableStateOf(owner.preferences.selectedPackages()) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    fun refresh() {
-        val smsPackage = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        @Suppress("DEPRECATION")
-        val choices = context.packageManager.queryIntentActivities(launcher, 0).mapNotNull { row ->
-            val packageName = row.activityInfo?.packageName ?: return@mapNotNull null
-            if (packageName == context.packageName || packageName == smsPackage) return@mapNotNull null
-            val label = runCatching { row.loadLabel(context.packageManager).toString() }.getOrDefault(packageName)
-            NotificationAppChoice(packageName, label.ifBlank { packageName })
-        }.distinctBy { it.packageName }
-        selected = owner.preferences.selectedPackages()
-        apps = sortNotificationAppChoices(choices, selected)
-    }
-    LaunchedEffect(Unit) { refresh() }
-    val visibleApps = remember(apps, searchQuery) { filterNotificationAppChoices(apps, searchQuery) }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Select apps", style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (selected.isEmpty()) "Choose which app alerts appear on your connected Mac."
-            else "${selected.size} app${if (selected.size == 1) "" else "s"} selected. Selected apps appear first.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text("Search apps") },
-            shape = MaterialTheme.shapes.small,
-            trailingIcon = if (searchQuery.isEmpty()) null else ({
-                IconButton(onClick = { searchQuery = "" }) {
-                    Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear search", modifier = Modifier.size(18.dp))
-                }
-            }),
-        )
-        if (apps.isEmpty()) {
-            Text("No launchable apps are available.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else if (visibleApps.isEmpty()) {
-            Text("No apps match \"$searchQuery\".", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val selectedOnEntry = rememberSaveable { ArrayList(selected) }
+    LaunchedEffect(context, owner) {
+        apps = withContext(Dispatchers.IO) {
+            val smsPackage = runCatching { Telephony.Sms.getDefaultSmsPackage(context) }.getOrNull()
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            @Suppress("DEPRECATION")
+            val choices = context.packageManager.queryIntentActivities(launcher, 0).mapNotNull { row ->
+                val packageName = row.activityInfo?.packageName ?: return@mapNotNull null
+                if (packageName == context.packageName || packageName == smsPackage) return@mapNotNull null
+                val label = runCatching { row.loadLabel(context.packageManager).toString() }.getOrDefault(packageName)
+                NotificationAppChoice(packageName, label.ifBlank { packageName })
+            }.distinctBy { it.packageName }
+            sortNotificationAppChoices(choices, selectedOnEntry.toSet())
         }
-        visibleApps.forEachIndexed { index, app ->
+    }
+    val visibleApps = remember(apps, searchQuery) { filterNotificationAppChoices(apps.orEmpty(), searchQuery) }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
+    ) {
+        item(key = "app-selection-header") {
+            Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Select apps", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (selected.isEmpty()) "Choose which app alerts appear on your connected Mac."
+                    else "${selected.size} app${if (selected.size == 1) "" else "s"} selected.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Search apps") },
+                    shape = MaterialTheme.shapes.small,
+                    trailingIcon = if (searchQuery.isEmpty()) null else ({
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                        }
+                    }),
+                )
+                val message = when {
+                    apps == null -> "Loading apps…"
+                    apps?.isEmpty() == true -> "No launchable apps are available."
+                    visibleApps.isEmpty() -> "No apps match \"$searchQuery\"."
+                    else -> null
+                }
+                message?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+        itemsIndexed(visibleApps, key = { _, app -> app.packageName }) { index, app ->
             val appIcon by produceState<ImageBitmap?>(null, app.packageName) {
                 value = withContext(Dispatchers.IO) {
                     runCatching {
@@ -339,7 +354,6 @@ fun NotificationAppSelection(owner: NotificationMirrorController) {
                         onCheckedChange = { enabled ->
                             owner.preferences.setSelected(app.packageName, enabled)
                             selected = owner.preferences.selectedPackages()
-                            apps = sortNotificationAppChoices(apps, selected)
                             owner.selectionChanged()
                         },
                         modifier = Modifier.graphicsLayer(scaleX = 0.9f, scaleY = 0.9f),

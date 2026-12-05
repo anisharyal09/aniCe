@@ -10,6 +10,7 @@ import io.github.anisharyal09.anice.infrastructure.connections.ChannelMaintenanc
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
 import io.github.anisharyal09.anice.infrastructure.connections.FeatureHandler
 import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.session.Cbor
 import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
@@ -440,7 +441,7 @@ class PhoneAudioController internal constructor(
 
     private fun sendingStatus(request: PhoneAudioRequest): String =
         if (callActive) "Phone or voice call active — Android excludes call audio while sharing."
-        else "Sending this phone's audio to ${request.descriptor.peer.deviceName}."
+        else "Sending this phone's audio to ${request.descriptor.peer.displayName}."
 
     internal fun captureStopped(request: PhoneAudioRequest, cause: PhoneAudioStopCause) {
         if (current !== request) return

@@ -31,10 +31,13 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.anisharyal09.anice.features.session.ConnectionState
+import io.github.anisharyal09.anice.features.session.SessionViewModel
+import io.github.anisharyal09.anice.features.session.canConnectToPeer
+import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
 
 internal data class TransferReviewFile(val uri: Uri, val name: String, val size: Long?)
-private data class TransferReviewPeer(val deviceId: String, val fingerprint: String, val name: String)
 
 @Stable
 class TransferSendReview internal constructor(private val controller: TransferController) {
@@ -42,42 +45,50 @@ class TransferSendReview internal constructor(private val controller: TransferCo
         private set
     internal var resolving by mutableStateOf(false)
         private set
+    internal var tooManyFiles by mutableStateOf(false)
+        private set
     private var visible by mutableStateOf(false)
         private set
-    private var reviewedPeer by mutableStateOf<TransferReviewPeer?>(null)
+    private var reviewedPeer by mutableStateOf<DeviceIdentity?>(null)
         private set
     private var launchPicker: () -> Unit = {}
     private var selectionRevision = 0L
 
-    private fun currentPeer(): TransferReviewPeer? = controller.activeChannel?.descriptor?.peer?.let {
-        TransferReviewPeer(it.deviceId, it.fingerprint, it.displayName)
-    }
+    private fun currentPeer(): DeviceIdentity? = controller.activeChannel?.descriptor?.peer
+
+    private fun sameRecipient(target: DeviceIdentity?, peer: DeviceIdentity?): Boolean =
+        target != null && peer != null && target.deviceId == peer.deviceId &&
+            target.fingerprint == peer.fingerprint && target.publicKey == peer.publicKey
 
     internal fun installPicker(action: () -> Unit) { launchPicker = action }
 
-    fun chooseFiles() {
+    fun chooseFiles() = beginSelection(currentPeer())
+
+    private fun beginSelection(peer: DeviceIdentity?) {
         selectionRevision++
-        reviewedPeer = currentPeer()
+        reviewedPeer = peer
         files = emptyList()
         visible = false
         resolving = false
+        tooManyFiles = false
         // Ask for a faster route before opening the picker; the captured peer remains the review target.
         controller.beginPicker()
         launchPicker()
     }
 
-    internal fun selectionReturned(hasSelection: Boolean): Long? {
+    internal fun selectionReturned(fileCount: Int): Long? {
         controller.endPickerAfterReturn()
-        if (!hasSelection) { dismiss(); return null }
+        if (fileCount == 0) { dismiss(); return null }
         selectionRevision++
         visible = true
-        resolving = true
-        return selectionRevision
+        tooManyFiles = fileCount > 128
+        resolving = !tooManyFiles
+        return selectionRevision.takeUnless { tooManyFiles }
     }
 
     internal fun resolved(selection: List<TransferReviewFile>, revision: Long) {
         // Ignore metadata returned for a dismissed or replaced picker selection.
-        if (revision != selectionRevision || !visible) return
+        if (revision != selectionRevision || !visible || !resolving) return
         files = selection
         resolving = false
     }
@@ -86,9 +97,8 @@ class TransferSendReview internal constructor(private val controller: TransferCo
 
     private fun sendReviewedFiles() {
         val target = reviewedPeer ?: return
-        val current = currentPeer() ?: return
-        if (target.deviceId != current.deviceId || target.fingerprint != current.fingerprint) return
-        if (files.isEmpty() || files.size > 128) return
+        if (!sameRecipient(target, currentPeer())) return
+        if (controller.isBusy || !controller.peerConnected || !controller.peerCompatible || files.size !in 1..128) return
         controller.sendUris(files.map { it.uri }, target.deviceId, target.fingerprint)
         dismiss()
     }
@@ -97,25 +107,49 @@ class TransferSendReview internal constructor(private val controller: TransferCo
         selectionRevision++
         files = emptyList()
         resolving = false
+        tooManyFiles = false
         visible = false
         reviewedPeer = null
     }
 
     @Composable
-    fun ReviewDialog() {
+    fun ReviewDialog(session: SessionViewModel?, peers: List<PeerTrustRecord>) {
+        val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            session?.permissionReturned()
+        }
         if (!visible) return
         val activePeer = currentPeer()
         val target = reviewedPeer
-        val matches = target != null && activePeer?.deviceId == target.deviceId && activePeer.fingerprint == target.fingerprint
+        val matches = sameRecipient(target, activePeer)
+        val trusted = peers.any { it.active && sameRecipient(target, it.peer) }
         val identityReady = controller.peerConnected && controller.peerCompatible && activePeer != null
-        val totalSize = files.mapNotNull { it.size }.takeIf { it.size == files.size }?.sum()
+        val bleSelected = sameRecipient(target, session?.selected)
+        val lanSelected = sameRecipient(target, session?.lan?.selected)
+        val bleState = session?.state ?: ConnectionState.DISCONNECTED
+        val lanState = session?.lan?.state ?: ConnectionState.DISCONNECTED
+        val routeAvailable = canConnectToPeer(bleState, lanState, bleSelected, lanSelected)
+        val connecting = (bleSelected && bleState == ConnectionState.CONNECTING) ||
+            (lanSelected && lanState == ConnectionState.CONNECTING)
+        val failure = when {
+            bleSelected && bleState == ConnectionState.FAILED -> session?.status
+            lanSelected && lanState == ConnectionState.FAILED -> session?.lan?.status
+            else -> null
+        }?.takeIf { it.isNotBlank() }
+        val canReconnect = trusted && routeAvailable && !connecting
+        val totalSize = remember(files) {
+            runCatching {
+                files.fold<TransferReviewFile, Long?>(0L) { total, file ->
+                    if (total != null && file.size != null) Math.addExact(total, file.size) else null
+                }
+            }.getOrNull()
+        }
         AlertDialog(
             onDismissRequest = ::dismiss,
             properties = DialogProperties(usePlatformDefaultWidth = true),
             title = { Text("Review files") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(target?.let { "To ${it.name}" } ?: "No connected device was selected.")
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(target?.let { "To ${it.displayName}" } ?: "No connected device was selected.")
                     if (files.isNotEmpty()) {
                         Text(
                             "${files.size} file${if (files.size == 1) "" else "s"}" +
@@ -130,18 +164,41 @@ class TransferSendReview internal constructor(private val controller: TransferCo
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (resolving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (files.size > 128) Text("Choose no more than 128 files.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error)
-                    if (!identityReady) Text("Reconnect to the reviewed device before sending.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else if (!matches) Text("The connection changed. Review the current device before sending.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val feedback = when {
+                        tooManyFiles -> "Choose no more than 128 files."
+                        resolving -> null
+                        controller.isBusy -> "A transfer is already in progress. Wait for it to finish."
+                        !controller.peerConnected -> when {
+                            target == null -> "Connect to your Mac before choosing files."
+                            !trusted -> "This Mac is no longer trusted. Pair it again to send files."
+                            !routeAvailable -> "Disconnect your current Mac before reconnecting to this one."
+                            connecting -> "Reconnecting to ${target.displayName}…"
+                            else -> failure ?: "Reconnect to the reviewed device before sending."
+                        }
+                        !identityReady -> "File transfer is not ready on the current connection."
+                        !matches -> "The connection changed. Review the current device before sending."
+                        else -> null
+                    }
+                    feedback?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                        color = if (tooManyFiles || it == failure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             },
             confirmButton = {
                 when {
-                    resolving || files.isEmpty() || files.size > 128 -> TransferActionButton(onClick = {}, enabled = false, prominent = true) { Text("Preparing…") }
-                    !identityReady -> TransferActionButton(onClick = {}, enabled = false, prominent = true) { Text("Reconnect") }
+                    tooManyFiles -> TransferActionButton(onClick = { beginSelection(target) }, prominent = true) { Text("Choose fewer files") }
+                    resolving || files.isEmpty() || controller.isBusy -> Unit
+                    !controller.peerConnected && canReconnect && session != null && target != null ->
+                        TransferActionButton(
+                            onClick = {
+                                if (!controller.peerConnected) {
+                                    session.connectDevice(target)
+                                    val missing = session.missingPermissions()
+                                    if (missing.isNotEmpty()) permissions.launch(missing)
+                                }
+                            },
+                            prominent = true,
+                        ) { Text("Reconnect") }
+                    !identityReady -> Unit
                     !matches -> TransferActionButton(onClick = ::retargetToCurrentPeer, prominent = true) { Text("Review current device") }
                     else -> TransferActionButton(onClick = ::sendReviewedFiles, prominent = true) { Text("Send files") }
                 }
@@ -223,7 +280,7 @@ fun rememberSendFilesAction(controller: TransferController): TransferSendReview 
     val scope = rememberCoroutineScope()
     val review = remember(controller) { TransferSendReview(controller) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        val revision = review.selectionReturned(uris.isNotEmpty())
+        val revision = review.selectionReturned(uris.size)
         if (revision != null) scope.launch {
             val files = withContext(Dispatchers.IO) { uris.map { reviewFile(resolver, it) } }
             review.resolved(files, revision)
@@ -257,6 +314,7 @@ fun TransferView(
     peers: List<PeerTrustRecord> = emptyList(),
     open: (() -> Unit)? = null,
     overview: Boolean = false,
+    session: SessionViewModel? = null,
 ) {
     val context = LocalContext.current
     val sendFiles = rememberSendFilesAction(controller)
@@ -697,7 +755,7 @@ fun TransferView(
                 }
             }
         }
-        sendFiles.ReviewDialog()
+        sendFiles.ReviewDialog(session, peers)
     }
 }
 

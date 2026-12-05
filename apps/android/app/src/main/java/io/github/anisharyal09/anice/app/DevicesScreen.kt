@@ -75,7 +75,8 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                     nearbySetup = nearbySetup,
                     showRecentHeading = isResult || session.clipboard.recent != null || session.sms.threads?.isNotEmpty() == true,
                     attention = {
-                        if (incoming) TransferView(transfer, open = { navigation.openFeature(AppFeature.Files) }, overview = true)
+                        if (incoming) TransferView(transfer, peers = pairing.peers,
+                            open = { navigation.openFeature(AppFeature.Files) }, overview = true, session = session)
                     },
                     quickActions = {
                         if (pairing.peers.isNotEmpty()) {
@@ -164,7 +165,8 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                             if (navigation.mediaDetails) TextButton(onClick = { navigation.mediaDetails = false }) { Text("Done") }
                         }
                         if (!incoming && !isResult && (transfer.state !is TransferState.Idle || transfer.preparing))
-                            TransferView(transfer, open = { navigation.openFeature(AppFeature.Files) }, overview = true)
+                            TransferView(transfer, peers = pairing.peers,
+                                open = { navigation.openFeature(AppFeature.Files) }, overview = true, session = session)
                     },
                     recentActivity = {
                         if (isResult) {
@@ -226,7 +228,7 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                             onDiscoveryCheck = { navigation.destination = AppDestination.Devices; navigation.route = DeviceRoute.Discovery },
                             focusedPeer = navigation.focusedPeer, onFocusConsumed = { navigation.focusedPeer = null })
                     })
-                sendFiles.ReviewDialog()
+                sendFiles.ReviewDialog(session, pairing.peers)
             } else DevicesOverviewContent(pairing, session, navigation, identity)
         }
     }

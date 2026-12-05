@@ -39,6 +39,8 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Fixed
 
+- Keep file review actionable on both platforms: identify the recipient, reject oversized selections early, and make manual review requirements visible.
+- Describe automatic update checks in daily terms in both apps and the setup guide.
 - Show inline errors for oversized clipboard pastes and confirm copy and send actions in Clipboard History on both platforms.
 - Prevent duplicate approval or rejection of a Mac file offer while preparing its destination.
 - Remove completed PAKE server handles immediately after `Op 5` and recover cleanly from `STATES` mutex poisoning in `core/rust/pairing`.

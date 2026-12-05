@@ -41,6 +41,11 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Fixed
 
+- Reconnect from file review without dropping the selection, reject oversized batches before reading metadata, and mark flagged incoming offers **Review required**. Keep Android share progress and recovery bound to the original batch.
+- Keep Notification Sync app rows in place during selection, load icons as needed, and link blocked call permissions to App info.
+- Show connection failures on Home, expose Bluetooth and permission recovery in Devices, and show camera settings after a QR permission denial.
+- Restore the originating screen on About Back, preserve Live typing, and support two-finger right-clicks in Control Mac.
+- Use private nicknames on current-peer surfaces and treat Desk Deck selection reporting as a v7-or-newer feature.
 - Keep oversized clipboard pastes from clearing the editor, show history action feedback, and add an inline history opt-in.
 - Refresh headphone options as devices change, keep pending Phone Audio consent across rotation, and offer microphone permission recovery.
 - Honor the pairing reconnect choice for automatic LAN and later Bluetooth reconnection, including after app restart.

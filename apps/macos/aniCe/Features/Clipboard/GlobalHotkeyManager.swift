@@ -169,9 +169,15 @@ struct GlobalShortcut: Equatable {
       }
       if bindings[action] == nil { bindings[action] = action.defaultBinding }
     }
-    if binding(.tray) == binding(.floatingKey) {
-      bindings = Dictionary(uniqueKeysWithValues: GlobalShortcutAction.allCases.map { ($0, $0.defaultBinding) })
-      errors[.floatingKey] = "Saved shortcuts conflicted. Defaults restored for this session."
+    let actions = GlobalShortcutAction.allCases
+    let conflicts = actions.filter { action in
+      actions.contains { $0 != action && binding($0) == binding(action) }
+    }
+    if !conflicts.isEmpty {
+      bindings = Dictionary(uniqueKeysWithValues: actions.map { ($0, $0.defaultBinding) })
+      for action in conflicts {
+        errors[action] = "Saved shortcuts conflicted. Defaults restored for this session."
+      }
     }
   }
 
@@ -180,11 +186,12 @@ struct GlobalShortcut: Equatable {
 
   @discardableResult func set(_ value: GlobalShortcut, for action: GlobalShortcutAction) -> Bool {
     guard value.valid else { report(GlobalShortcut.recordingHint, for: action); return false }
-    guard !GlobalShortcutAction.allCases.contains(where: { $0 != action && binding($0) == value }) else {
-      report("That shortcut is already used by the other action.", for: action); return false
+    if let conflict = GlobalShortcutAction.allCases.first(where: { $0 != action && binding($0) == value }) {
+      report("That shortcut is already used by \(conflict.title).", for: action)
+      return false
     }
     guard install(action, value) else {
-      report("Shortcut unavailable. The previous binding is unchanged. Check other apps or preview copies.", for: action)
+      report("Shortcut unavailable. Your previous shortcut setting is unchanged. Check macOS Keyboard Shortcuts or other running apps.", for: action)
       return false
     }
     bindings[action] = value
@@ -360,7 +367,7 @@ final class GlobalHotkeyManager: @unchecked Sendable {
     let preferences = GlobalShortcutPreferences.shared
     for action in GlobalShortcutAction.allCases {
       if status != noErr || !replace(action, with: preferences.binding(action)) {
-        preferences.report("Shortcut unavailable. Check other apps or preview copies, then record or reset it.", for: action)
+        preferences.report("Shortcut unavailable. Check macOS Keyboard Shortcuts or other running apps, then record or reset it.", for: action)
       }
     }
   }

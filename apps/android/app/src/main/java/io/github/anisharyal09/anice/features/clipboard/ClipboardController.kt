@@ -265,7 +265,7 @@ class ClipboardController(
             }
             val begin = ClipboardMessage.of(3, Cbor.Text(epoch), Cbor.Integer(++revision), Cbor.Text(UUID.randomUUID().toString()), Cbor.Integer(mode), Cbor.Bool(sample.sensitive), Cbor.Integer(pair.first.size.toLong()), Cbor.Integer((pair.first.size + 3071L) / 3072), Cbor.Bytes(pair.second))
             val item = Outgoing(peer, begin, pair.first, minOf(now() + 30000, selectionDeadline ?: Long.MAX_VALUE), sample)
-            outgoing = item; status = "Sending to ${peer.deviceName}"; onLanRequired()
+            outgoing = item; status = "Sending to ${peer.displayName}"; onLanRequired()
             item.job = scope.launch { deliver(item) }; schedule()
         }
     }

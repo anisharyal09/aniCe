@@ -84,7 +84,7 @@ private object GuideCatalog {
             title = "Control Mac (from phone)",
             summary = "Use your phone screen and keyboard as a wireless Mac trackpad and keyboard.",
             iconRes = R.drawable.ic_laptop,
-            body = "Connect over Bluetooth, open phone Features → Control Mac and tap Start control. If access is blocked, open Settings → Permissions → Event Posting in aniCe on Mac.\n\nMove with one finger, tap to click, long-press and move to drag, or scroll with two fingers. Type with the phone keyboard; Live typing also sends text as you compose it. Clear only resets the phone editor. If you move the text cursor on Mac or change documents, stop and start control before typing again.",
+            body = "Connect over Bluetooth, open phone Features → Control Mac and tap Start control. If access is blocked, open Settings → Permissions → Event Posting in aniCe on Mac.\n\nMove with one finger, tap to click, or hold and move to drag. Move two fingers to scroll or tap with two fingers to right-click. Type with the phone keyboard; Live typing also sends text as you compose it. Clear only resets the phone editor. If you move the text cursor on Mac or change documents, stop and start control before typing again.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.ControlAndroidAndFloatingKey,
@@ -105,7 +105,7 @@ private object GuideCatalog {
             title = "Now Playing & audio output",
             summary = "Track details, artwork, player selection and supported playback and volume controls.",
             iconRes = R.drawable.ic_media_note,
-            body = "Open Features → Now Playing to control Mac playback. Home and the Mac menu bar also offer playback controls when available. Check Mac Playback setup if your player needs access. Artwork needs a local-network connection; audio stays on the Mac.\n\nOutput volume changes the Mac’s audio output; player volume changes only the selected player. Phone volume buttons can adjust supported Mac output while the playback panel is active. Phone notification and lock-screen controls need Android background connection setup.",
+            body = "Open Features → Now Playing to control Mac playback. Android Home, Mac Overview and the Mac menu bar also offer playback controls when available. Check Mac Playback setup if your player needs access. Artwork needs a local-network connection; audio stays on the Mac.\n\nOutput volume changes the Mac’s audio output; player volume changes only the selected player. Phone volume buttons can adjust supported Mac output while the playback panel is active. Phone notification and lock-screen controls need Android background connection setup.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.AudioSharing,

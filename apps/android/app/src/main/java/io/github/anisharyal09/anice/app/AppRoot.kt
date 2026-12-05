@@ -319,7 +319,8 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
             val incoming = session.transfer.state as? io.github.anisharyal09.anice.features.transfer.TransferState.IncomingOffer
             if (incoming != null && navigation.destination != AppDestination.Home &&
                 !(navigation.destination == AppDestination.Features && navigation.featurePanel == AppFeature.Files)) {
-                PendingRequestRow("Incoming files", "${incoming.batch.files.size} files from ${incoming.batch.peerName}") {
+                val count = incoming.batch.files.size
+                PendingRequestRow("Incoming files", "$count ${if (count == 1) "file" else "files"} from ${incoming.batch.peerName}") {
                     navigation.openFeature(AppFeature.Files)
                 }
             }

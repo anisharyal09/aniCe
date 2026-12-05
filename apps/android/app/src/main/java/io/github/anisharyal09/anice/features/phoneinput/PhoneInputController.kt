@@ -10,6 +10,7 @@ import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
 import io.github.anisharyal09.anice.infrastructure.connections.FeatureHandler
 import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.session.Cbor
 import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
@@ -438,13 +439,13 @@ class PhoneInputController(
                 activeSession = ActiveSession(request.id)
                 macInputSetupNeeded = false
                 state = PhoneInputState.ACTIVE
-                status = "Typing to ${request.peer.deviceName}."
+                status = "Typing to ${request.peer.displayName}."
             }
             1L -> { state = PhoneInputState.IDLE; status = "Your Mac is not ready to receive input yet." }
             2L -> {
                 state = PhoneInputState.IDLE
                 macInputSetupNeeded = true
-                status = "Allow aniCe in Device Control and Data Access on your Mac, then try again."
+                status = "On your Mac, allow aniCe in Privacy & Security → Accessibility (Device Control and Data Access on newer macOS), then try again."
             }
             else -> { state = PhoneInputState.IDLE; status = "Update aniCe on your Mac to enable phone typing." }
         }

@@ -132,6 +132,34 @@ class AppNavigationTest {
         assertEquals(AppDestination.Settings, restored.destination)
         assertEquals(SettingsRoute.Overview, restored.settingsRoute)
     }
+
+    @Test fun aboutBackRestoresTheOriginAndItsNestedRouteAfterRecreation() {
+        val scope = androidx.compose.runtime.saveable.SaverScope { true }
+        for (destination in AppDestination.primary) {
+            val state = AppNavigation(destination, DeviceRoute.Discovery, "mac-a", SettingsRoute.NotificationApps)
+            if (destination == AppDestination.Features) state.openFeature(AppFeature.Sms)
+            state.select(AppDestination.About, false)
+            state.select(AppDestination.About, false)
+            val restored = AppNavigation.saver.restore(with(AppNavigation.saver) { scope.save(state) }!!)!!
+            restored.back()
+            assertEquals(destination, restored.destination)
+            assertEquals(DeviceRoute.Discovery, restored.route)
+            assertEquals(SettingsRoute.NotificationApps, restored.settingsRoute)
+            assertEquals(if (destination == AppDestination.Features) AppFeature.Sms else null, restored.featurePanel)
+        }
+        val fromGuide = AppNavigation(AppDestination.Devices, DeviceRoute.Discovery)
+        fromGuide.openGuide(GuideTopic.Permissions)
+        fromGuide.select(AppDestination.About, false)
+        fromGuide.openGuide()
+        assertEquals(GuideTopic.Permissions, fromGuide.guideTopic)
+        fromGuide.back()
+        assertEquals(AppDestination.Devices, fromGuide.destination)
+        fromGuide.select(AppDestination.About, false)
+        fromGuide.openGuide()
+        fromGuide.select(AppDestination.About, false)
+        fromGuide.back()
+        assertEquals(AppDestination.Devices, fromGuide.destination)
+    }
     @Test fun unknownAppearanceDoesNotForceLightOrDark() {
         assertEquals(Appearance.System, Appearance.stored(null))
         assertEquals(Appearance.System, Appearance.stored("unknown"))

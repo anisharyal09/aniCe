@@ -27,6 +27,7 @@ import io.github.anisharyal09.anice.features.audiosharing.AudioSharingAudioWorke
 import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioCapture
 import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioCaptureControl
 import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioRequest
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -196,7 +197,7 @@ class PhoneAudioService : Service() {
             .setContentTitle(getString(R.string.phone_audio_notification_title))
             .setContentText(when (controller.state) {
                 2L -> if (controller.callActive) getString(R.string.phone_audio_call_excluded)
-                    else getString(R.string.phone_audio_notification_active, ticket.descriptor.peer.deviceName)
+                    else getString(R.string.phone_audio_notification_active, ticket.descriptor.peer.displayName)
                 4L -> getString(R.string.phone_audio_renewing)
                 else -> getString(R.string.phone_audio_preparing)
             })

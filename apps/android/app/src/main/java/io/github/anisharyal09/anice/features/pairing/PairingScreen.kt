@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
@@ -61,11 +62,19 @@ fun PairingScreen(model: PairingViewModel, automaticAvailable: Boolean = false,
         return
     }
     val context = LocalContext.current
+    val activity = LocalActivity.current
     var camera by remember { mutableStateOf(false) }
+    var cameraDenied by rememberSaveable { mutableStateOf(false) }
+    fun cameraAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) camera = false
+            if (event == Lifecycle.Event.ON_RESUME && cameraDenied && cameraAllowed()) {
+                cameraDenied = false
+                model.cameraPermissionRestored()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -76,7 +85,6 @@ fun PairingScreen(model: PairingViewModel, automaticAvailable: Boolean = false,
     val permission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             result ->
-            val activity = context as? android.app.Activity
             val permanent =
                 result.any {
                     !it.value && activity?.shouldShowRequestPermissionRationale(it.key) == false
@@ -93,7 +101,9 @@ fun PairingScreen(model: PairingViewModel, automaticAvailable: Boolean = false,
     val cameraPermission =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             camera = granted
-            if (!granted) model.cameraUnavailable()
+            cameraDenied = !granted
+            if (granted) model.cameraPermissionRestored()
+            else model.cameraUnavailable()
         }
     Column(
         Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState()).padding(24.dp),
@@ -196,10 +206,7 @@ fun PairingScreen(model: PairingViewModel, automaticAvailable: Boolean = false,
                     }
                 )
             }
-            if (!enterCode &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) !=
-                    PackageManager.PERMISSION_GRANTED
-            ) {
+            if (!enterCode && cameraDenied && !cameraAllowed()) {
                 TextButton(shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     onClick = {
                         context.startActivity(
@@ -233,9 +240,8 @@ fun PairingScreen(model: PairingViewModel, automaticAvailable: Boolean = false,
                     OutlinedButton(shape = MaterialTheme.shapes.small,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         onClick = {
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                                PackageManager.PERMISSION_GRANTED
-                            ) camera = true else cameraPermission.launch(Manifest.permission.CAMERA)
+                            if (cameraAllowed()) camera = true
+                            else cameraPermission.launch(Manifest.permission.CAMERA)
                         },
                     ) { Text("Scan QR code") }
                 }
