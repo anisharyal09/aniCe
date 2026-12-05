@@ -45,6 +45,8 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Keep the menu-bar companion header and footer clear of scrollable content, including when a disconnected phone has a paused transfer.
+- Let the saved device name expand its fingerprint and private nickname controls in Devices.
 - Label the picker’s next step **Review** and reject selections over 128 files before asking to send.
 - Highlight the active pinned feature, make interrupted-update banners dismissible, and open Updates directly from Review.
 - Give Devices a visible private-name editor, explain when Pause is unavailable, and show one fingerprint per details view.

@@ -254,9 +254,11 @@ struct MacPairingView: View {
       } else {
         VStack(spacing: 8) {
           ForEach(model.peers) { record in
-            HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
               Image(systemName: "phone")
                 .foregroundStyle(AniCePalette.accent(scheme))
+                .frame(height: 28)
+                .accessibilityHidden(true)
               DisclosureGroup {
                 Text("Device name: " + record.peer.knownDeviceName).font(.caption)
                 Text(record.peer.groupedFingerprint)
@@ -268,8 +270,10 @@ struct MacPairingView: View {
                 Text(model.displayedName(for: record.peer))
                   .font(.subheadline.weight(.medium))
                   .fixedSize(horizontal: false, vertical: true)
+                  .frame(minHeight: 28, alignment: .leading)
               }
-              Spacer()
+              .disclosureGroupStyle(ClickableDisclosureStyle())
+              .frame(maxWidth: .infinity, alignment: .leading)
               Button("Forget…") {
                 forgetPeer = record.peer
               }

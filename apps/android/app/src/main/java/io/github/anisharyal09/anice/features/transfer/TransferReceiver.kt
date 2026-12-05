@@ -141,7 +141,7 @@ private fun TransferController.rejectInvalidOffer(batchId: String, descriptor: C
     }
 }
 
-private val MANUAL_CONFIRMATION_EXTENSIONS = setOf(
+internal val MANUAL_CONFIRMATION_EXTENSIONS = setOf(
     "apk", "apks", "apkm", "xapk", "aab",
     "dmg", "pkg", "mpkg", "app",
     "exe", "msi", "deb", "rpm", "appimage",

@@ -373,6 +373,24 @@ extension View {
   }
 }
 
+struct TransferApprovalInfo: View {
+  static let title = "Files that need approval"
+  static let summary = "If any file has one of these extensions, the recipient must approve the whole batch, even with auto-receive on."
+  static let details = TransferBatch.manualConfirmationExtensions.sorted().map { ".\($0)" }.joined(separator: ", ")
+    + "\n\naniCe checks filenames only. It doesn’t inspect file contents or look inside archives."
+
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    DisclosureGroup(Self.title) {
+      Text(Self.summary + "\n\n" + Self.details)
+        .font(.caption)
+        .foregroundStyle(AniCePalette.secondaryText(scheme))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
 struct TransferView: View {
   let model: MacTransferModel
   var peers: [PeerTrustRecord] = []
@@ -436,6 +454,7 @@ struct TransferView: View {
         }
       }
       if !compact && !overview {
+        TransferApprovalInfo()
         DisclosureGroup("More settings", isExpanded: $controlsOpen) {
           VStack(alignment: .leading, spacing: 8) {
             TransferNotificationControls(preferences: model.notificationPreferences)

@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -47,6 +48,7 @@ import io.github.anisharyal09.anice.features.session.SessionViewModel
 import io.github.anisharyal09.anice.features.session.canConnectToPeer
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
+import io.github.anisharyal09.anice.ui.ExpandableHelpNote
 
 internal data class TransferReviewFile(val uri: Uri, val name: String, val size: Long?)
 
@@ -350,6 +352,13 @@ private fun reviewFile(resolver: ContentResolver, uri: Uri): TransferReviewFile 
         // Metadata is optional; transfer preparation still validates file access before sending.
     }
     return TransferReviewFile(uri, name, size)
+}
+
+internal object TransferApprovalInfo {
+    const val title = "Files that need approval"
+    const val summary = "If any file has one of these extensions, the recipient must approve the whole batch, even with auto-receive on."
+    val details = MANUAL_CONFIRMATION_EXTENSIONS.sorted().joinToString(", ") { ".$it" } +
+        "\n\naniCe checks filenames only. It doesn’t inspect file contents or look inside archives."
 }
 
 @Composable
@@ -780,6 +789,16 @@ fun TransferView(
             }
             if (!overview) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                var approvalInfoExpanded by rememberSaveable { mutableStateOf(false) }
+                ExpandableHelpNote(
+                    title = TransferApprovalInfo.title,
+                    summary = "When the recipient must review a transfer.",
+                    body = TransferApprovalInfo.summary + "\n\n" + TransferApprovalInfo.details,
+                    iconRes = R.drawable.ic_about,
+                    expanded = approvalInfoExpanded,
+                    highlighted = false,
+                    onToggle = { approvalInfoExpanded = !approvalInfoExpanded },
+                )
                 TransferAutoReceiveSettings(
                     controller.autoReceivePreferences,
                     peers,

@@ -28,7 +28,11 @@ With automatic LAN enabled, opening a new file picker or sending a new batch req
 
 Receives default to `~/Downloads/aniCe` on Mac and `Downloads/aniCe` on Android. Each platform can remember a supported local folder and reset to its default. Android uses pending MediaStore entries for the default and a validated document-tree grant for a custom folder; cloud-only providers are unsupported.
 
-Both platforms offer **Automatically receive files** per trusted sender. New pairings enable it on both sides. Existing peers keep their saved choice; no saved choice means off. The receiver captures automatic consent and the destination when a complete offer arrives. Batches containing a flagged filename extension (such as `.apk`, `.dmg`, `.pkg`, `.exe`, `.sh`, or `.mobileconfig`) always require manual approval; their alerts say **Review required**. The offer shows the save folder and an expandable file list with flagged files first. The check uses filenames and does not inspect file contents. After approval, the app verifies and saves the files. Removing trust clears the sender's consent.
+Both platforms offer **Automatically receive files** per trusted sender. New pairings enable it on both sides. Existing peers keep their saved choice; no saved choice means off. The receiver captures automatic consent and the destination when a complete offer arrives. If any file has an extension below, the recipient must approve the whole batch even with auto-receive on. Alerts say **Review required**, and the offer lists those files first.
+
+**Files that need approval** (also in **Features → Send files** and the Guide): `.aab`, `.action`, `.apk`, `.apkm`, `.apks`, `.app`, `.appimage`, `.applescript`, `.bash`, `.bat`, `.cmd`, `.com`, `.command`, `.deb`, `.dmg`, `.exe`, `.hta`, `.inf`, `.jar`, `.js`, `.jse`, `.lnk`, `.mobileconfig`, `.mpkg`, `.msi`, `.pif`, `.pkg`, `.ps1`, `.reg`, `.rpm`, `.scpt`, `.scr`, `.sh`, `.terminal`, `.vbe`, `.vbs`, `.workflow`, `.wsf`, `.xapk`, `.zsh`.
+
+The check is case-insensitive and uses filenames only. It does not inspect file contents or look inside archives. After approval, the app verifies and saves the files. Removing trust clears the sender's consent.
 
 On Android Home, a pending manual offer appears below the connected device summary and before Quick access. The file list and destination stay visible above the equal-width **Accept** and **Decline** actions.
 

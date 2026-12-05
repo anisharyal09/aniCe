@@ -93,6 +93,15 @@ class TransferPresentationTest {
                 }
                 click("Features")
                 click("Send files")
+                val approvalTitle = TransferApprovalInfo.title
+                val approvalDetails = TransferApprovalInfo.summary + "\n\n" + TransferApprovalInfo.details
+                val initialPage = awaitLabels(listOf(approvalTitle))
+                assertTrue(labels(initialPage, approvalDetails).isEmpty())
+                click(approvalTitle)
+                awaitLabels(listOf(approvalDetails))
+                click(approvalTitle)
+                idle()
+                assertTrue(labels(root(), approvalDetails).isEmpty())
                 click("Choose files")
                 awaitLabels(listOf("Review files", "rotation-review.txt", "To Reviewed Mac", "Send files"))
                 assertEquals(1, picker.hits)

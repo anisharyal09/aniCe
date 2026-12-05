@@ -39,7 +39,7 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Fixed
 
-- Keep file review actionable on both platforms: identify the recipient, reject oversized selections early, and make manual review requirements visible.
+- Keep file review actionable on both platforms: identify the recipient, reject oversized selections early, and list the extensions that require approval in **Send files** and the Guide.
 - Describe automatic update checks in daily terms in both apps and the setup guide.
 - Show inline errors for oversized clipboard pastes and confirm copy and send actions in Clipboard History on both platforms.
 - Prevent duplicate approval or rejection of a Mac file offer while preparing its destination.

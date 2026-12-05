@@ -272,7 +272,9 @@ import Network
     let reservation = SessionPeerReservation()
     let session = MacSessionModel(identity: service, adapter: radio, store: { trust }, peers: reservation)
     let lan = MacLanSessionModel(identity: service, peers: reservation, store: { trust })
-    let preferences = try XCTUnwrap(UserDefaults(suiteName: "anice.companion.visual." + UUID().uuidString))
+    let suite = "anice.companion.visual." + UUID().uuidString
+    let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { preferences.removePersistentDomain(forName: suite) }
     preferences.set(true, forKey: "media.showOnMac")
     var commands = 0
     let playback = MacPlaybackModel(preferences: preferences, requestSink: { _ in commands += 1; return true })
@@ -295,6 +297,9 @@ import Network
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     var renders = 0
     let phoneAudio = MacPhoneAudioModel(preferences: preferences)
+    func scrollView(in view: NSView) -> NSScrollView? {
+      view as? NSScrollView ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+    }
     for (index, name) in ["Pixel 9", "Alexandra’s Android phone for work and travel"].enumerated() {
       let key = P256.Signing.PrivateKey()
       let peer = try DeviceIdentity.decode(JSONSerialization.data(withJSONObject: [
@@ -309,40 +314,70 @@ import Network
       let transfer = MacTransferModel(), channel = MockSecuredChannel(peer: peer)
       transfer.available(channel)
       _ = await transfer.handle(try TransferMessage.capability().encode(), on: channel.descriptor)
-      for incoming in [false, true] {
-        if incoming {
+      for activity in ["idle", "offer", "paused"] {
+        if activity == "offer" {
           let offer = TransferMessage.offer(batch: UUID().uuidString.lowercased(), sliceIndex: 0,
             totalSlices: 1, totalFiles: 1, totalBytes: 0,
             files: [.array([.text(UUID().uuidString.lowercased()), .text("Trip notes.pdf"), .integer(0), .bytes(Data(SHA256.hash(data: Data())))])])
           _ = await transfer.handle(try offer.encode(), on: channel.descriptor)
           XCTAssertNotNil(transfer.pendingOffer)
+        } else if activity == "paused" {
+          session.state = "Disconnected"
+          session.allowing = true
+          transfer.dismiss()
+          transfer.retired(channel.descriptor)
+          let file = TransferFile(id: UUID(), name: "Trip video.mov", size: 1_024_000_000,
+            sha256: Data(repeating: 0, count: 32), localURL: nil)
+          let batch = TransferBatch(id: UUID(), files: [file], totalBytes: file.size, peerName: name)
+          transfer.receiving = false
+          transfer.state = .paused(batch: batch, fileIndex: 1, fileName: file.name, fileBytes: file.size / 2,
+            fileSize: file.size, totalBytes: file.size / 2, reason: "Local network connection lost", canResumeOverBle: false)
         }
+        preferences.set(activity == "paused" ? 1.2 : 1.0, forKey: "ui.fontScale")
+        preferences.set(activity == "paused" ? AppFeature.allCases.map(\.rawValue).joined(separator: ",")
+          : AppFeature.defaultPinnedToCompanion, forKey: "ui.companionPinnedFeatures")
         for scheme: ColorScheme in [.light, .dark] {
-          for showPlayback in [true, false] where showPlayback || (index == 0 && !incoming) {
-          let view = CompanionView(identity: IdentityViewModel(service: service), discovery: discovery,
-            pairing: pairing, session: session, lan: lan, audioSharing: MacAudioSharingModel(preferences: nil), phoneAudio: phoneAudio, connectionPause: MacConnectionPauseModel(), playback: showPlayback ? playback : quietPlayback, transfer: transfer, clipboard: MacClipboardModel(native: ClipboardNativeFake()),
-            keyboardTrackpad: keyboardTrackpad, floatingKeyboard: floatingKeyboard, phonePower: MacPhonePowerModel(), navigation: ConnectionNavigation(),
-            openMainWindow: { XCTFail("Rendering opened the main window") })
-            .environment(\.colorScheme, scheme)
-          let host = NSHostingView(rootView: view)
-          let size = host.fittingSize
-          XCTAssertEqual(size.width, 350, accuracy: 1)
-          XCTAssertGreaterThan(size.height, showPlayback ? 250 : 150)
-          XCTAssertLessThanOrEqual(size.height, 680)
-          host.frame = NSRect(origin: .zero, size: size)
-          host.layoutSubtreeIfNeeded()
-          let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-          host.cacheDisplay(in: host.bounds, to: bitmap)
-          let bytes = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-          XCTAssertGreaterThan(bytes.count, 1000)
-          try bytes.write(to: folder.appendingPathComponent("companion-\(index)-\(incoming ? "offer" : "idle")\(showPlayback ? "" : "-no-media")-\(scheme == .light ? "light" : "dark").png"))
-          renders += 1
+          for showPlayback in [true, false] where showPlayback || (index == 0 && activity == "idle") {
+            let view = CompanionView(identity: IdentityViewModel(service: service), discovery: discovery,
+              pairing: pairing, session: session, lan: lan, audioSharing: MacAudioSharingModel(preferences: nil),
+              phoneAudio: phoneAudio, connectionPause: MacConnectionPauseModel(), playback: showPlayback ? playback : quietPlayback,
+              transfer: transfer, clipboard: MacClipboardModel(native: ClipboardNativeFake()), keyboardTrackpad: keyboardTrackpad,
+              floatingKeyboard: floatingKeyboard, phonePower: MacPhonePowerModel(), navigation: ConnectionNavigation(),
+              openMainWindow: { XCTFail("Rendering opened the main window") })
+              .environment(\.colorScheme, scheme)
+              .defaultAppStorage(preferences)
+            let host = NSHostingView(rootView: view)
+            let size = host.fittingSize
+            XCTAssertEqual(size.width, 350, accuracy: 1)
+            XCTAssertGreaterThan(size.height, showPlayback ? 250 : 150)
+            XCTAssertLessThanOrEqual(size.height, CompanionView.maximumHeight)
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
+              backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            host.frame = NSRect(origin: .zero, size: size)
+            host.layoutSubtreeIfNeeded()
+            if activity == "paused" {
+              let scroll = try XCTUnwrap(scrollView(in: host))
+              let viewport = host.convert(scroll.contentView.bounds, from: scroll.contentView)
+              XCTAssertGreaterThan(viewport.minY, 32, "The footer must sit below the viewport")
+              XCTAssertLessThan(viewport.maxY, size.height - 32, "The header must sit above the viewport")
+              XCTAssertGreaterThan(try XCTUnwrap(scroll.documentView).bounds.height, viewport.height)
+            }
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let bytes = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            XCTAssertGreaterThan(bytes.count, 1000)
+            try bytes.write(to: folder.appendingPathComponent("companion-\(index)-\(activity)\(showPlayback ? "" : "-no-media")-\(scheme == .light ? "light" : "dark").png"))
+            renders += 1
           }
         }
       }
       transfer.retired(channel.descriptor)
+      session.allowing = false
     }
-    XCTAssertEqual(renders, 10)
+    XCTAssertEqual(renders, 14)
     XCTAssertFalse(radio.started)
     XCTAssertTrue(radio.sent.isEmpty)
     XCTAssertFalse(lan.allowing)

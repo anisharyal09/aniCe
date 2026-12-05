@@ -1390,6 +1390,39 @@ final class BetaUpdatePreferenceTests: XCTestCase {
     XCTAssertEqual(writes, 0)
   }
 
+  func testSavedDeviceNameClickTogglesItsDetails() async throws {
+    let service = IdentityService(storage: PairingMemoryIdentity(), deviceName: "Fixture Mac", tagPrefix: "saved-device.test.")
+    let model = MacPairingModel(identity: service, discovery: MacDiscoveryModel(),
+      makeStore: { throw SessionFailure.cancelled })
+    let peer = try DeviceIdentity(deviceId: UUID().uuidString.lowercased(), deviceName: "Saved phone",
+      publicKey: P256.Signing.PrivateKey().publicKey.x963Representation)
+    model.peers = [PeerTrustRecord(peer: peer, localFingerprint: "fixture", method: .qr,
+      pairedAt: Date(), transcriptHash: Data(repeating: 0, count: 32), active: true)]
+    var contentHeight: CGFloat = 0
+    let host = NSHostingView(rootView: MacPairingView(model: model, showPairingControls: false)
+      .fixedSize(horizontal: false, vertical: true)
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+      .padding(16).frame(width: 400, height: 320, alignment: .topLeading))
+    let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 400, height: 320),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.contentView = nil; window.close() }
+    try await settle(host)
+    let collapsedHeight = contentHeight
+    XCTAssertGreaterThan(collapsedHeight, 0)
+    // The name sits to the right of the chevron in the last, 28-point row.
+    let label = NSPoint(x: 72, y: 16 + collapsedHeight - 24)
+    try click(host, in: window, at: label)
+    try await settle(host)
+    XCTAssertGreaterThan(contentHeight, collapsedHeight + 40)
+    try click(host, in: window, at: label)
+    try await settle(host)
+    XCTAssertEqual(contentHeight, collapsedHeight, accuracy: 1)
+    XCTAssertEqual(model.peers.map(\.peer), [peer])
+  }
+
   @MainActor func testContextualGuideActionOpensCategorizedOfflineGuideWithoutInlineClutter() async throws {
     let name = "aniCe.GuideTests.\(UUID())"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
@@ -1439,6 +1472,8 @@ final class BetaUpdatePreferenceTests: XCTestCase {
       XCTAssertGreaterThan(inlineHost.bounds.height, 0)
       if uiInspectionAvailable(inlineHost, "inline Guide checks") {
         let inlineText = try recognizedText(inlineHost)
+        XCTAssertTrue(inlineText.contains(TransferApprovalInfo.title))
+        XCTAssertFalse(inlineText.contains(TransferApprovalInfo.details))
         XCTAssertFalse(inlineText.contains("How transfers work"))
         XCTAssertFalse(inlineText.contains("How Control Android works"))
       }
@@ -1499,6 +1534,9 @@ final class BetaUpdatePreferenceTests: XCTestCase {
       let guideDump = entries.map { "\($0.title)\n\($0.summary)\n\($0.body)" }.joined(separator: "\n")
       XCTAssertTrue(guideDump.contains("Open Link in Mac"))
       XCTAssertTrue(guideDump.contains("Send files & Edge Drop"))
+      let fileTopic = try XCTUnwrap(entries.first { $0.topic == .filesAndEdgeDrop })
+      XCTAssertTrue(fileTopic.body.contains(TransferApprovalInfo.summary))
+      XCTAssertTrue(fileTopic.body.contains(TransferApprovalInfo.details))
       XCTAssertTrue(guideDump.contains("without overwriting your Mac clipboard"))
       XCTAssertTrue(guideDump.contains("launches it directly"))
       XCTAssertTrue(guideDump.contains("Floating Key"))
