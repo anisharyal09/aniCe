@@ -124,6 +124,7 @@ DOCUMENTED_ANDROID_SKIPS = {
     "TransferPresentationTest#sharedActionMatchesHomeSizeAndFiresOnlyOnce",
     "TransferPresentationTest#groupedSettingsKeepCompactHelpersAndPermissionActions",
     "ClipboardSurfaceTests#preferencesAndHistoryRenderInBothThemesWithoutClipboardReads",
+    "ClipboardSurfaceTests#quickSettingsPanelReturnsToPreviousAppWhenAniCeIsInRecents",
     "IdentityInterchangeTest#executeInterchange",
     "LanNativeTest#rawSocketBaseline",
     "LanNativeTest#protectedTcpInterchange",

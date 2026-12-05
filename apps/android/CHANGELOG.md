@@ -41,6 +41,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Fixed
 
+- Open the Send to Mac Quick Settings panel without bringing the main app forward. Keep text shares with preview links on the clipboard path and forward only the selected attachments for file shares.
 - Keep selected files and their reviewed recipient through rotation and reconnects. Reject oversized batches before reading metadata, and mark flagged incoming offers **Review required**. Keep Android share progress and recovery bound to the original batch.
 - Keep Notification Sync app rows in place during selection, load icons as needed, and link blocked call permissions to App info.
 - Show connection failures on Home, expose Bluetooth and permission recovery in Devices, and show camera settings after a QR permission denial.

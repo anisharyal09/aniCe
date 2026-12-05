@@ -40,6 +40,37 @@ class SharedFileIntentTest {
             Intent.EXTRA_STREAM, ArrayList(List(129) { Uri.parse("content://example/$it") }))))
     }
 
+    @Test fun textPreviewUrisAreIgnoredAndOnlyFileAttachmentsAreForwarded() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val preview = Uri.parse("content://example/preview")
+        val file = Uri.parse("content://example/attachment")
+        val text = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "A shared link")
+            .apply { clipData = ClipData.newRawUri("Link preview", preview) }
+        assertFalse(isFileShare(text))
+        assertFalse(isFileShare(Intent(text).setAction(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_STREAM, file)))
+        assertTrue(isFileShare(Intent(Intent.ACTION_SEND).setType("image/png").apply { clipData = text.clipData }))
+
+        val files = Intent(text).putExtra(Intent.EXTRA_STREAM, file).apply {
+            data = preview
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        assertTrue(isFileShare(files))
+        val forwarded = fileShareIntent(context, files)
+        assertEquals(Intent.ACTION_SEND, forwarded.action)
+        assertEquals(listOf(file), sharedFileUris(forwarded))
+        assertNull(forwarded.data)
+        assertNull(forwarded.extras)
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            forwarded.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION))
+
+        val invalid = fileShareIntent(context, Intent(files).putExtra(Intent.EXTRA_STREAM, Uri.parse("file:///private/file")))
+        assertNull(invalid.clipData)
+        assertNull(sharedFileUris(invalid))
+        assertEquals(0, invalid.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
     @Test fun openingAnExistingWorkspaceKeepsTheDisconnectedShareOnBack() {
         val instrument = InstrumentationRegistry.getInstrumentation()
         val context = instrument.targetContext
@@ -71,18 +102,31 @@ class SharedFileIntentTest {
             }
             return null
         }
+        fun labels(node: AccessibilityNodeInfo?): List<String> = if (node == null) emptyList()
+            else listOfNotNull(node.text?.toString()) + (0 until node.childCount).flatMap { labels(node.getChild(it)) }
         fun control(label: String): AccessibilityNodeInfo {
             val deadline = SystemClock.uptimeMillis() + 5_000
             do {
                 findControl(root(), label)?.let { return it }
                 SystemClock.sleep(50)
             } while (SystemClock.uptimeMillis() < deadline)
-            fun labels(node: AccessibilityNodeInfo?): List<String> = if (node == null) emptyList()
-                else listOfNotNull(node.text?.toString()) + (0 until node.childCount).flatMap { labels(node.getChild(it)) }
             throw AssertionError("Missing action $label. Screen: ${labels(root())}")
         }
         try {
             requireNotNull(resolver.openOutputStream(file)).use { it.write(1) }
+            instrument.runOnMainSync {
+                main.startActivity(Intent(main, SendToMacActivity::class.java)
+                    .setAction(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "https://example.com/shared")
+                    .apply { clipData = ClipData.newRawUri("Link preview", file) })
+            }
+            val close = control("Close")
+            val linkActions = labels(root())
+            assertTrue(linkActions.containsAll(listOf("Open in Mac", "Send as clipboard")))
+            assertFalse(linkActions.contains("Send files to Mac"))
+            assertTrue(close.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            assertTrue(control("Favourites").isEnabled)
+
             instrument.runOnMainSync {
                 main.startActivity(Intent(main, SendToMacActivity::class.java)
                     .setAction(Intent.ACTION_SEND).setType("application/octet-stream")

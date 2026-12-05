@@ -60,6 +60,9 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <activity android:name=".features.clipboard.ClipboardTileActivity" android:exported="false"
+            android:taskAffinity="${applicationId}.clipboardTile" android:noHistory="true"
+            android:excludeFromRecents="true" android:theme="@style/Theme.AniCe.ClipboardAction" />
         <activity android:name=".features.transfer.ShareFilesActivity" android:exported="false"
             android:taskAffinity="${applicationId}.fileShare"
             android:excludeFromRecents="true" android:theme="@style/Theme.AniCe.ClipboardAction" />

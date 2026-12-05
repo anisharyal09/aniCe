@@ -2,6 +2,8 @@
 // Keeps launch-scoped file access alive while the existing sender owns the shared batch.
 package io.github.anisharyal09.anice.features.transfer
 
+import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -29,12 +31,39 @@ import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.theme.AniCeTheme
 import java.util.UUID
 
+internal fun isFileShare(intent: Intent): Boolean = try {
+    when (intent.action) {
+        Intent.ACTION_SEND_MULTIPLE -> true
+        Intent.ACTION_SEND -> {
+            // A plain-text share can carry a preview URI without attaching a file.
+            val hasPlainText = intent.type == "text/plain" && intent.hasExtra(Intent.EXTRA_TEXT)
+            intent.hasExtra(Intent.EXTRA_STREAM) || (!hasPlainText && intent.clipData?.let { clip ->
+                (0 until minOf(clip.itemCount, 129)).any { clip.getItemAt(it).uri != null }
+            } == true)
+        }
+        else -> false
+    }
+} catch (_: RuntimeException) { false }
+
+internal fun fileShareIntent(context: Context, source: Intent): Intent =
+    Intent(context, ShareFilesActivity::class.java).setAction(source.action).apply {
+        // The workspace's singleTask launch must leave the activity holding the URI grants intact.
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        sharedFileUris(source)?.let { files ->
+            clipData = ClipData.newRawUri("Shared files", files.first()).apply {
+                files.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                (source.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION))
+        }
+    }
+
 internal fun sharedFileUris(intent: Intent): List<Uri>? {
     return try {
-    if (intent.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) null
-    else {
+        val action = intent.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
         @Suppress("DEPRECATION")
-        val streams = if (intent.action == Intent.ACTION_SEND_MULTIPLE)
+        val streams = if (action == Intent.ACTION_SEND_MULTIPLE)
             intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
         else intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let(::listOf)
         val uris = streams ?: intent.clipData?.let { clip ->
@@ -42,8 +71,7 @@ internal fun sharedFileUris(intent: Intent): List<Uri>? {
             (0 until clip.itemCount).map { clip.getItemAt(it).uri ?: return null }
         }
         uris?.takeIf { it.size in 1..128 && it.all { uri -> uri.scheme == "content" && !uri.authority.isNullOrBlank() } }
-    }
-} catch (_: RuntimeException) { null }
+    } catch (_: RuntimeException) { null }
 }
 
 private class FileShareState : ViewModel() {
