@@ -53,6 +53,10 @@ class SharedFileIntentTest {
             put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
         }))
         val automation = instrument.uiAutomation
+        fun root(): AccessibilityNodeInfo? {
+            if (Build.VERSION.SDK_INT >= 34) automation.clearCache()
+            return automation.rootInActiveWindow
+        }
         fun findControl(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
             if (node == null) return null
             if (node.isVisibleToUser && node.text?.toString()?.contains(label) == true) {
@@ -70,12 +74,12 @@ class SharedFileIntentTest {
         fun control(label: String): AccessibilityNodeInfo {
             val deadline = SystemClock.uptimeMillis() + 5_000
             do {
-                findControl(automation.rootInActiveWindow, label)?.let { return it }
+                findControl(root(), label)?.let { return it }
                 SystemClock.sleep(50)
             } while (SystemClock.uptimeMillis() < deadline)
             fun labels(node: AccessibilityNodeInfo?): List<String> = if (node == null) emptyList()
                 else listOfNotNull(node.text?.toString()) + (0 until node.childCount).flatMap { labels(node.getChild(it)) }
-            throw AssertionError("Missing action $label. Screen: ${labels(automation.rootInActiveWindow)}")
+            throw AssertionError("Missing action $label. Screen: ${labels(root())}")
         }
         try {
             requireNotNull(resolver.openOutputStream(file)).use { it.write(1) }

@@ -34,6 +34,7 @@ import io.github.anisharyal09.anice.features.discovery.DiscoveryViewModel
 import io.github.anisharyal09.anice.features.pairing.PairingViewModel
 import io.github.anisharyal09.anice.features.pairing.completedPairingPeer
 import io.github.anisharyal09.anice.features.session.SessionViewModel
+import io.github.anisharyal09.anice.features.transfer.rememberSendFilesAction
 import io.github.anisharyal09.anice.features.backgroundprobe.rememberCompanionSetup
 import io.github.anisharyal09.anice.features.backgroundprobe.CompanionSetupEffects
 import io.github.anisharyal09.anice.features.backgroundprobe.CompanionSetupStatus
@@ -54,6 +55,7 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
             })
     }
     val context = LocalContext.current
+    val sendFiles = rememberSendFilesAction(session.transfer)
     val companionSetup = rememberCompanionSetup()
     CompanionSetupEffects(companionSetup)
     val fontScale = LocalDensity.current.fontScale
@@ -336,6 +338,7 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
                     when (destination) {
                         AppDestination.Home, AppDestination.Devices -> pageState.SaveableStateProvider("devices-" + navigation.route.name) {
                             DevicesScreen(pairing, discovery, session, navigation, nearbyOwner, automaticAfterPairing, { automaticAfterPairing=it }, identity = identity,
+                                onChooseFiles = sendFiles::chooseFiles,
                                 nearbySetup = {
                                     if (nearbyEligible && nearbyDiscovery != null)
                                         io.github.anisharyal09.anice.features.pairing.NearbySetupStatus(
@@ -357,15 +360,16 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
                                 })
                         }
                         AppDestination.Features -> FeaturesScreen(session, pairing.peers, navigation,
-                            trustedPeersLoaded = pairing.trustedPeersLoaded)
+                            trustedPeersLoaded = pairing.trustedPeersLoaded, onChooseFiles = sendFiles::chooseFiles)
                         AppDestination.Favourites -> FeaturesScreen(session, pairing.peers, navigation,
-                            favouritesOnly = true, trustedPeersLoaded = pairing.trustedPeersLoaded)
+                            favouritesOnly = true, trustedPeersLoaded = pairing.trustedPeersLoaded, onChooseFiles = sendFiles::chooseFiles)
                         AppDestination.About, AppDestination.Settings -> SettingsScreen(identity, snackbars, navigation, context, pairing.peers)
                     }
                 }
             }
         }
     }
+    sendFiles.ReviewDialog(session, pairing.peers)
 }
 
 private fun currentGuideTopic(navigation: AppNavigation): GuideTopic? {

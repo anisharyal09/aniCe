@@ -411,23 +411,37 @@ class TransferControllerTests {
     }
 
     @Test fun staleFileMetadataCannotFinishANewerOrDismissedReview() {
-        val review = TransferSendReview(TransferController(dispatcher = Dispatchers.Unconfined))
-        val first = review.selectionReturned(1)!!
-        review.dismiss()
-        val second = review.selectionReturned(128)!!
-        review.resolved(emptyList(), first)
-        assertTrue(review.resolving)
-        review.resolved(emptyList(), second)
-        assertFalse(review.resolving)
-        val dismissed = review.selectionReturned(1)!!
-        review.dismiss()
-        review.resolved(emptyList(), dismissed)
-        assertFalse(review.resolving)
-        assertNull(review.selectionReturned(129))
-        assertTrue(review.tooManyFiles)
-        assertFalse(review.resolving)
-        assertNotNull(review.selectionReturned(128))
-        assertFalse(review.tooManyFiles)
+        val owner = TransferController(dispatcher = Dispatchers.Unconfined)
+        owner.activeChannel = MockAndroidSecuredChannel()
+        val review = TransferSendReview(owner)
+        review.installPicker {}
+        assertNull("A picker result without a request must be ignored", review.selectionReturned(1))
+        try {
+            review.chooseFiles()
+            val first = review.selectionReturned(1)!!
+            review.dismiss()
+            review.chooseFiles()
+            val second = review.selectionReturned(128)!!
+            assertNull("A repeated result must not replace the active review", review.selectionReturned(1))
+            review.resolved(emptyList(), first)
+            assertTrue(review.resolving)
+            review.resolved(emptyList(), second)
+            assertFalse(review.resolving)
+            review.chooseFiles()
+            val dismissed = review.selectionReturned(1)!!
+            review.dismiss()
+            review.resolved(emptyList(), dismissed)
+            assertFalse(review.resolving)
+            review.chooseFiles()
+            assertNull(review.selectionReturned(129))
+            assertTrue(review.tooManyFiles)
+            assertFalse(review.resolving)
+            review.chooseFiles()
+            assertNotNull(review.selectionReturned(128))
+            assertFalse(review.tooManyFiles)
+        } finally {
+            owner.endPicker()
+        }
     }
 
     @Test fun outgoingPreparationFailureAfterAPreviousCompletionReportsTheNewBatch() = runBlocking {

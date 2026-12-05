@@ -1333,7 +1333,7 @@ class SettingsRefinementTests {
                                             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            TransferView(transfer)
+                                            TransferView(transfer, onChooseFiles = {})
                                             MediaView(media, compact = false, overview = false)
                                         }
                                     }

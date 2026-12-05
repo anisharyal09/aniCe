@@ -101,7 +101,7 @@ DOCUMENTED_ANDROID_SKIPS = {
     "AudioSharingDeviceRegressionTests#audioWorkerUsesOneNativeAudioPriorityThreadAndReleasesIt",
     "AudioSharingDeviceRegressionTests#platformPcmBufferQueryFitsTheBudgetWithoutOpeningAnAudioTrack",
     "AudioSharingDeviceRegressionTests#credentialConsentAndStopFenceWorkerAdmissionWithoutNativePlayback",
-    # Audio-free listening layouts require their isolated emulator-only UI package.
+    # Audio-free layouts and synthetic presentation fixtures require the emulator preview.
     "AudioSharingSurfaceTests#bufferChoicesReflowAcrossThemesWidthsAndTextScalesWithoutStartingAudio",
     "AudioSharingSurfaceTests#compactActionMatchesHomeAndCheckboxLabelTogglesOnlyOnce",
     # Synthetic approval/comparison surfaces are UI-preview emulator tests, not real-device consent.
@@ -115,6 +115,11 @@ DOCUMENTED_ANDROID_SKIPS = {
     "ComparisonPresentationTest#comparisonVisibilitySubscribesEvenWhenTheInitialMethodIsNotSas",
     "ComparisonPresentationTest#globalAndAddDeviceSurfacesRenderTheSameLiveCodeAcrossPhaseChanges",
     "HomeVisualReviewTest#nativePresentationStates",
+    "FeatureRowInteractionTests#messagesAppBarBackAndSystemBackCloseOnlyTheOpenConversation",
+    "DeskDeckSurfaceTests#twoFingerTapRightClicksButTwoFingerScrollDoesNot",
+    "SharedFileIntentTest#openingAnExistingWorkspaceKeepsTheDisconnectedShareOnBack",
+    "TransferPresentationTest#fileReviewKeepsItsFilesAndRecipientAcrossActivityRecreation",
+    "TransferPresentationTest#oversizedReviewOffersReselectionAndCannotSendToAReplacementMac",
     "TransferPresentationTest#transferStatesKeepOneOverviewHeadingAndAccessibleActions",
     "TransferPresentationTest#sharedActionMatchesHomeSizeAndFiresOnlyOnce",
     "TransferPresentationTest#groupedSettingsKeepCompactHelpersAndPermissionActions",

@@ -6,7 +6,7 @@ Transfer batches of 1–128 files between trusted Mac and Android devices over e
 
 Android **Home** and Mac **Overview** show file-send controls after at least one device is trusted. On a new installation, add a device first.
 
-On Mac, **Overview** and **Features → File transfer** accept drops; **Choose files** also opens the picker. Choose **Review** to check the selected files and recipient and then **Send files** to confirm. On Android, the picker review can reconnect to the selected Mac without losing the file selection. Both pickers reject selections over 128 files before sending. A Mac drop sends to the current compatible phone and pins that recipient.
+On Mac, **Overview** and **Features → File transfer** accept drops; **Choose files** also opens the picker. Choose **Review** to check the selected files and recipient and then **Send files** to confirm. On Android, the picker review keeps the selection and recipient through rotation and lets you reconnect to the selected Mac. Both pickers reject selections over 128 files before sending. A Mac drop sends to the current compatible phone and pins that recipient.
 
 The Mac picker confirmation is centered on the initiating display. The **Overview** File transfer heading keeps the same size through progress and results.
 

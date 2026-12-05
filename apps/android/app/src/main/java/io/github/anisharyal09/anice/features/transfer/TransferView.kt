@@ -5,8 +5,11 @@ import io.github.anisharyal09.anice.infrastructure.connections.displayName
 
 import android.text.format.Formatter
 import android.content.ContentResolver
+import android.content.ActivityNotFoundException
 import android.provider.OpenableColumns
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -28,7 +31,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.anisharyal09.anice.features.session.ConnectionState
@@ -40,7 +51,7 @@ import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
 internal data class TransferReviewFile(val uri: Uri, val name: String, val size: Long?)
 
 @Stable
-class TransferSendReview internal constructor(private val controller: TransferController) {
+internal class TransferSendReview(private val controller: TransferController) : ViewModel() {
     private var files by mutableStateOf<List<TransferReviewFile>>(emptyList())
         private set
     internal var resolving by mutableStateOf(false)
@@ -51,7 +62,9 @@ class TransferSendReview internal constructor(private val controller: TransferCo
         private set
     private var reviewedPeer by mutableStateOf<DeviceIdentity?>(null)
         private set
-    private var launchPicker: () -> Unit = {}
+    private var launchPicker: (() -> Unit)? = null
+    private var picking = false
+    private var metadata: Job? = null
     private var selectionRevision = 0L
 
     private fun currentPeer(): DeviceIdentity? = controller.activeChannel?.descriptor?.peer
@@ -60,23 +73,30 @@ class TransferSendReview internal constructor(private val controller: TransferCo
         target != null && peer != null && target.deviceId == peer.deviceId &&
             target.fingerprint == peer.fingerprint && target.publicKey == peer.publicKey
 
-    internal fun installPicker(action: () -> Unit) { launchPicker = action }
+    fun installPicker(action: (() -> Unit)?) { launchPicker = action }
 
     fun chooseFiles() = beginSelection(currentPeer())
 
     private fun beginSelection(peer: DeviceIdentity?) {
-        selectionRevision++
+        val picker = launchPicker ?: return
+        if (picking || peer == null) return
+        dismiss()
         reviewedPeer = peer
-        files = emptyList()
-        visible = false
-        resolving = false
-        tooManyFiles = false
-        // Ask for a faster route before opening the picker; the captured peer remains the review target.
+        picking = true
+        // The selected peer stays bound to the review across the native picker and activity recreation.
         controller.beginPicker()
-        launchPicker()
+        picker()
+    }
+
+    fun pickerUnavailable() {
+        picking = false
+        controller.endPicker()
+        dismiss()
     }
 
     internal fun selectionReturned(fileCount: Int): Long? {
+        if (!picking) return null
+        picking = false
         controller.endPickerAfterReturn()
         if (fileCount == 0) { dismiss(); return null }
         selectionRevision++
@@ -84,6 +104,16 @@ class TransferSendReview internal constructor(private val controller: TransferCo
         tooManyFiles = fileCount > 128
         resolving = !tooManyFiles
         return selectionRevision.takeUnless { tooManyFiles }
+    }
+
+    fun readSelection(uris: List<Uri>, resolver: ContentResolver) {
+        val revision = selectionReturned(uris.size) ?: return
+        metadata = viewModelScope.launch {
+            val selection = withContext(Dispatchers.IO) {
+                uris.map { uri -> ensureActive(); reviewFile(resolver, uri) }
+            }
+            resolved(selection, revision)
+        }
     }
 
     internal fun resolved(selection: List<TransferReviewFile>, revision: Long) {
@@ -105,11 +135,17 @@ class TransferSendReview internal constructor(private val controller: TransferCo
 
     fun dismiss() {
         selectionRevision++
+        metadata?.cancel()
+        metadata = null
         files = emptyList()
         resolving = false
         tooManyFiles = false
         visible = false
         reviewedPeer = null
+    }
+
+    override fun onCleared() {
+        if (picking) controller.endPicker()
     }
 
     @Composable
@@ -274,19 +310,27 @@ private fun TransferOfferFileList(batch: TransferBatch) {
 }
 
 @Composable
-fun rememberSendFilesAction(controller: TransferController): TransferSendReview {
+internal fun rememberSendFilesAction(controller: TransferController): TransferSendReview {
     val context = LocalContext.current
-    val resolver = context.contentResolver
-    val scope = rememberCoroutineScope()
-    val review = remember(controller) { TransferSendReview(controller) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        val revision = review.selectionReturned(uris.size)
-        if (revision != null) scope.launch {
-            val files = withContext(Dispatchers.IO) { uris.map { reviewFile(resolver, it) } }
-            review.resolved(files, revision)
-        }
+    val activity = requireNotNull(LocalActivity.current) as ViewModelStoreOwner
+    val review = remember(activity, controller) {
+        val factory = viewModelFactory { initializer { TransferSendReview(controller) } }
+        ViewModelProvider(activity, factory)[TransferSendReview::class.java]
     }
-    review.installPicker { launcher.launch(arrayOf("*/*")) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        review.readSelection(uris, context.applicationContext.contentResolver)
+    }
+    DisposableEffect(context, review, launcher) {
+        review.installPicker {
+            try {
+                launcher.launch(arrayOf("*/*"))
+            } catch (_: ActivityNotFoundException) {
+                review.pickerUnavailable()
+                Toast.makeText(context, "No file picker is available.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        onDispose { review.installPicker(null) }
+    }
     return review
 }
 
@@ -311,13 +355,12 @@ private fun reviewFile(resolver: ContentResolver, uri: Uri): TransferReviewFile 
 @Composable
 fun TransferView(
     controller: TransferController,
+    onChooseFiles: () -> Unit,
     peers: List<PeerTrustRecord> = emptyList(),
     open: (() -> Unit)? = null,
     overview: Boolean = false,
-    session: SessionViewModel? = null,
 ) {
     val context = LocalContext.current
-    val sendFiles = rememberSendFilesAction(controller)
 
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     Surface(
@@ -388,7 +431,7 @@ fun TransferView(
                     if (overview) {
                         TransferActionButton(
                             enabled = controller.peerConnected && controller.peerCompatible && !controller.preparing && controller.state is TransferState.Idle,
-                            onClick = sendFiles::chooseFiles,
+                            onClick = onChooseFiles,
                         ) {
                             Icon(painterResource(R.drawable.ic_file_send), contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -407,7 +450,7 @@ fun TransferView(
                             }
                             TransferActionButton(
                                 enabled = controller.peerConnected && controller.peerCompatible && !controller.preparing && controller.state is TransferState.Idle,
-                                onClick = sendFiles::chooseFiles,
+                                onClick = onChooseFiles,
                             ) {
                                 Text("Choose files")
                             }
@@ -709,14 +752,14 @@ fun TransferView(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TransferResultActions(controller, sendFiles, dismissLabel = "Done")
+                    TransferResultActions(controller, onChooseFiles, dismissLabel = "Done")
                 }
                 is TransferState.Rejected -> {
                     Text(
                         "Transfer declined by your Mac.",
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    TransferResultActions(controller, sendFiles)
+                    TransferResultActions(controller, onChooseFiles)
                 }
                 is TransferState.Failed -> {
                     Text(
@@ -724,7 +767,7 @@ fun TransferView(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error
                     )
-                    TransferResultActions(controller, sendFiles)
+                    TransferResultActions(controller, onChooseFiles)
                 }
                 is TransferState.Cancelled -> {
                     Text(
@@ -732,7 +775,7 @@ fun TransferView(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TransferResultActions(controller, sendFiles)
+                    TransferResultActions(controller, onChooseFiles)
                 }
             }
             if (!overview) {
@@ -755,15 +798,14 @@ fun TransferView(
                 }
             }
         }
-        sendFiles.ReviewDialog(session, peers)
     }
 }
 
 @Composable
-private fun TransferResultActions(controller: TransferController, sendFiles: TransferSendReview, dismissLabel: String = "Dismiss") {
+private fun TransferResultActions(controller: TransferController, onChooseFiles: () -> Unit, dismissLabel: String = "Dismiss") {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TransferActionButton(
-            onClick = sendFiles::chooseFiles,
+            onClick = onChooseFiles,
             enabled = controller.peerConnected && controller.peerCompatible && !controller.preparing && !controller.isBusy,
         ) {
             Icon(painterResource(R.drawable.ic_file_send), contentDescription = null, modifier = Modifier.size(18.dp))

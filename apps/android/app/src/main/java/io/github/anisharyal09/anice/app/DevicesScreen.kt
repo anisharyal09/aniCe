@@ -15,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.anisharyal09.anice.features.transfer.TransferState
 import io.github.anisharyal09.anice.features.transfer.TransferView
-import io.github.anisharyal09.anice.features.transfer.rememberSendFilesAction
 import io.github.anisharyal09.anice.features.clipboard.ClipboardSendButton
 import androidx.compose.ui.res.painterResource
 import io.github.anisharyal09.anice.R
@@ -40,6 +39,7 @@ import io.github.anisharyal09.anice.infrastructure.connections.CompanionProbe
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewModel, session: SessionViewModel, navigation: AppNavigation, nearbyOwner: CompanionProbe, automaticAfterPairing: Boolean, onAutomatic: (Boolean)->Unit, identity: DeviceIdentityViewModel,
+    onChooseFiles: () -> Unit,
     nearbySetup: @Composable () -> Unit = {}) {
     when (navigation.route) {
         DeviceRoute.Pairing -> {
@@ -70,19 +70,18 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                     is TransferState.Completed, is TransferState.Rejected, is TransferState.Failed, is TransferState.Cancelled -> true
                     else -> false
                 }
-                val sendFiles = rememberSendFilesAction(transfer)
                 HomeScreen(pairing.peers.isNotEmpty(), onPair = navigation::pair,
                     nearbySetup = nearbySetup,
                     showRecentHeading = isResult || session.clipboard.recent != null || session.sms.threads?.isNotEmpty() == true,
                     attention = {
-                        if (incoming) TransferView(transfer, peers = pairing.peers,
-                            open = { navigation.openFeature(AppFeature.Files) }, overview = true, session = session)
+                        if (incoming) TransferView(transfer, onChooseFiles,
+                            open = { navigation.openFeature(AppFeature.Files) }, overview = true)
                     },
                     quickActions = {
                         if (pairing.peers.isNotEmpty()) {
                             val favourites = AppFeature.favourites(navigation.favouriteFeatures)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = sendFiles::chooseFiles,
+                                OutlinedButton(onClick = onChooseFiles,
                                     enabled = transfer.peerConnected && transfer.peerCompatible && !transfer.preparing && !transfer.isBusy,
                                     shape = MaterialTheme.shapes.small,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -165,8 +164,8 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                             if (navigation.mediaDetails) TextButton(onClick = { navigation.mediaDetails = false }) { Text("Done") }
                         }
                         if (!incoming && !isResult && (transfer.state !is TransferState.Idle || transfer.preparing))
-                            TransferView(transfer, peers = pairing.peers,
-                                open = { navigation.openFeature(AppFeature.Files) }, overview = true, session = session)
+                            TransferView(transfer, onChooseFiles,
+                                open = { navigation.openFeature(AppFeature.Files) }, overview = true)
                     },
                     recentActivity = {
                         if (isResult) {
@@ -228,7 +227,6 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                             onDiscoveryCheck = { navigation.destination = AppDestination.Devices; navigation.route = DeviceRoute.Discovery },
                             focusedPeer = navigation.focusedPeer, onFocusConsumed = { navigation.focusedPeer = null })
                     })
-                sendFiles.ReviewDialog(session, pairing.peers)
             } else DevicesOverviewContent(pairing, session, navigation, identity)
         }
     }

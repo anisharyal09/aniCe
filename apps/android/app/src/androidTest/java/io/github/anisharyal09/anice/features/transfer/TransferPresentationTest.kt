@@ -2,7 +2,10 @@
 // Reviews transfer controls in disposable native fixtures without trust, radio or file operations.
 package io.github.anisharyal09.anice.features.transfer
 
+import android.app.Activity
+import android.app.Instrumentation
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -22,6 +25,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.anisharyal09.anice.MainActivity
@@ -55,6 +59,65 @@ class TransferPresentationTest {
         Layout(false, 0.8f, 280), Layout(true, 1.2f, 280),
         Layout(false, 1.2f, 600), Layout(true, 0.8f, 600),
     )
+
+    @Test fun fileReviewKeepsItsFilesAndRecipientAcrossActivityRecreation() {
+        requireDisposableReview()
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val owner = (runner.targetContext.applicationContext as AniCeApplication).transfer
+        val peer = DeviceIdentity("mac-a", "Reviewed Mac", "macos", "key-a", "fingerprint-a")
+        fun channel(recipient: DeviceIdentity) = object : SecuredChannel {
+            override val descriptor = ChannelDescriptor(recipient.fingerprint, "ble", recipient)
+            override suspend fun sendData(bytes: ByteArray) = error("Review must not send files")
+        }
+        val file = Uri.parse("content://io.github.anisharyal09.anice.test.files/rotation-review.txt")
+        val picker = runner.addMonitor(
+            IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                addDataType("*/*")
+            },
+            Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(file)),
+            true,
+        )
+        val requestLan = owner.onDemandLanConnection
+        try {
+            ActivityScenario.launch<MainActivity>(Intent(runner.targetContext, MainActivity::class.java)).use { scenario ->
+                scenario.onActivity {
+                    owner.onDemandLanConnection = null
+                    owner.activeChannel = channel(peer)
+                    owner.peerConnected = true
+                    owner.peerCompatible = true
+                }
+                fun click(label: String) {
+                    val page = awaitLabels(listOf(label))
+                    assertTrue(clickable(labels(page, label).single())!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                }
+                click("Features")
+                click("Send files")
+                click("Choose files")
+                awaitLabels(listOf("Review files", "rotation-review.txt", "To Reviewed Mac", "Send files"))
+                assertEquals(1, picker.hits)
+
+                scenario.recreate()
+                scenario.onActivity {
+                    owner.activeChannel = channel(peer.copy(
+                        deviceName = "Replacement Mac", publicKey = "key-b", fingerprint = "fingerprint-b",
+                    ))
+                }
+                val review = awaitLabels(listOf("Review files", "rotation-review.txt", "To Reviewed Mac", "Review current device"))
+                assertTrue(labels(review, "Send files").isEmpty())
+                assertEquals("Recreation must not open the picker again", 1, picker.hits)
+            }
+        } finally {
+            runner.removeMonitor(picker)
+            runner.runOnMainSync {
+                owner.onDemandLanConnection = requestLan
+                owner.endPicker()
+                owner.activeChannel = null
+                owner.peerConnected = false
+                owner.peerCompatible = false
+            }
+        }
+    }
 
     @Test fun oversizedReviewOffersReselectionAndCannotSendToAReplacementMac() {
         requireDisposableReview()
@@ -128,7 +191,7 @@ class TransferPresentationTest {
                     owner.peerCompatible = true
                     activity.setContent {
                         Fixture(layout) {
-                            key(revision.intValue) { TransferView(owner, open = {}, overview = true) }
+                            key(revision.intValue) { TransferView(owner, onChooseFiles = {}, open = {}, overview = true) }
                         }
                     }
                 }
