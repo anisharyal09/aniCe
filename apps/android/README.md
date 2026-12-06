@@ -15,7 +15,7 @@ Latest release: **1.0.0 · build 1000099**. See [installation and updates](../..
 - **Now Playing** brings Mac track details, album artwork, player selection and supported transport/volume controls to Home and the full player. Phone volume buttons can adjust supported Mac output; notification and lock-screen controls require eligible background ownership. Artwork travels over LAN, and audio stays on the Mac. See [playback and background limits](../../docs/features/NOW_PLAYING.md).
 - **[Audio Sharing](../../docs/features/AUDIO_SHARING.md)** (Experimental) plays Mac audio on your phone or shares eligible phone audio with your Mac over the local network.
 - **Share → Send to Mac** accepts supported files, literal text and links. Compatible text-selection menus also expose Send to Mac. A single HTTP(S) link offers Open in Mac when supported; other applications decide whether the selection action is visible.
-- **Clipboard → Share → More options** offers setup for the Send to Mac Quick Settings tile. The tile opens a focused capture panel; it cannot read the clipboard continuously in the background. Automatic sharing and saved local history are separate, default-off preferences.
+- **Settings → Clipboard** and **Clipboard → Share → More options** offer setup for the Send to Mac Quick Settings tile. The tile opens a focused capture panel; it cannot read the clipboard continuously in the background. Automatic sharing and saved local history are separate, default-off preferences.
 - **Settings → Notification sync** configures Notification Access, selected source apps, incoming-call controls and optional caller ID. **Settings → Do Not Disturb** enables phone-to-Mac sync after the Mac Shortcuts are configured. Desk Deck's DND button is a separate Mac-local action.
 - **Settings → Permissions → Find Phone notifications** offers local incoming-alert recovery without gating Find Mac. Find Phone ringing and Stop remain available independently of the panel, subject to native permission and connection limits.
 
@@ -38,6 +38,7 @@ app/
         nowplaying/                 Playback, codecs, artwork and native media presentation
         notifications/              Notification listener, SIM call state/control, app selection and wire relay
         phoneinput/                 Remote Mac keyboard, text reconciliation and trackpad controls
+        privatelistening/           Audio Sharing (Mac-to-phone and phone-to-Mac LAN audio)
         sms/                        SMS store, event assembler, sender, controller, receiver and panel
         transfer/                   Transfer controller, destination naming, storage worker, rate metrics, UI and service
       infrastructure/

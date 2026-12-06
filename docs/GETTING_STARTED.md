@@ -5,7 +5,7 @@
 
 Download builds from [GitHub Releases](https://github.com/anisharyal09/aniCe/releases) or install on Mac with Homebrew (`brew install anisharyal09/tap/anice`). See [installation and permissions](FIRST_INSTALL_GUIDE.md) for OS prompts, or [development setup](../CONTRIBUTING.md) to build from source.
 
-- **Mac:** Apple Silicon and macOS 14.2 or newer (the `beta.4` download runs on macOS 14+). Extract `aniCe-mac.zip`, move `aniCe.app` to Applications, and open it. Current builds are self-signed (without Apple notarization), so macOS may ask for approval in **System Settings → Privacy & Security** — do not disable Gatekeeper globally.
+- **Mac:** Apple Silicon and macOS 14.2 or newer. Extract `aniCe-mac.zip`, move `aniCe.app` to Applications, and open it. Current builds are self-signed (without Apple notarization), so macOS may ask for approval in **System Settings → Privacy & Security** — do not disable Gatekeeper globally.
 - **Android:** Android 10 or newer. Open `aniCe-android.apk` and allow installation from your browser or file manager. Development builds use a different signing key and cannot update in place with a release APK (uninstalling clears local app data and pairings).
 
 ## Pair your devices

@@ -27,7 +27,7 @@ Messages, notification mirroring and Find Device use the existing trusted connec
 
 ```text
 aniCe/
-  Assets.xcassets/             aniCe development app icon, based on Android launcher artwork
+  Assets.xcassets/             aniCe app icon, based on Android launcher artwork
   App/                         Assembly, navigation, window and companion
   Features/                    Identity, discovery, pairing and session presentation
     AudioSharing/              Mac/phone LAN audio capture, playback, packetizer and views

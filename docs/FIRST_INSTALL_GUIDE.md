@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Installation and permissions
 
-Install aniCe on an Android 10+ phone and an Apple Silicon Mac running macOS 14.2+ (the beta.4 download runs on macOS 14+). Download `aniCe-android.apk` and `aniCe-mac.zip` from the [official releases](https://github.com/anisharyal09/aniCe/releases).
+Install aniCe on an Android 10+ phone and an Apple Silicon Mac running macOS 14.2+. Download `aniCe-android.apk` and `aniCe-mac.zip` from the [official releases](https://github.com/anisharyal09/aniCe/releases).
 
 BLE/LAN feature data stays on the local peer connection and uses authenticated encrypted sessions. Mac-to-Android HID uses system Bluetooth instead. Update checks and downloads contact GitHub; aniCe has no account, relay or telemetry service.
 

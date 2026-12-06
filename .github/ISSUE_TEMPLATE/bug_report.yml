@@ -22,7 +22,7 @@ body:
     id: os-version
     attributes:
       label: Operating system
-      placeholder: "Android 16 or macOS 27.1"
+      placeholder: "Android 16 or macOS 26"
     validations:
       required: true
   - type: textarea
