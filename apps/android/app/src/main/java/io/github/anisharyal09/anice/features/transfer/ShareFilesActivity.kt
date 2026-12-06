@@ -2,6 +2,8 @@
 // Keeps launch-scoped file access alive while the existing sender owns the shared batch.
 package io.github.anisharyal09.anice.features.transfer
 
+import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -25,14 +27,43 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.github.anisharyal09.anice.AniCeApplication
 import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.R
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.theme.AniCeTheme
+import java.util.UUID
+
+internal fun isFileShare(intent: Intent): Boolean = try {
+    when (intent.action) {
+        Intent.ACTION_SEND_MULTIPLE -> true
+        Intent.ACTION_SEND -> {
+            // A plain-text share can carry a preview URI without attaching a file.
+            val hasPlainText = intent.type == "text/plain" && intent.hasExtra(Intent.EXTRA_TEXT)
+            intent.hasExtra(Intent.EXTRA_STREAM) || (!hasPlainText && intent.clipData?.let { clip ->
+                (0 until minOf(clip.itemCount, 129)).any { clip.getItemAt(it).uri != null }
+            } == true)
+        }
+        else -> false
+    }
+} catch (_: RuntimeException) { false }
+
+internal fun fileShareIntent(context: Context, source: Intent): Intent =
+    Intent(context, ShareFilesActivity::class.java).setAction(source.action).apply {
+        // The workspace's singleTask launch must leave the activity holding the URI grants intact.
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        sharedFileUris(source)?.let { files ->
+            clipData = ClipData.newRawUri("Shared files", files.first()).apply {
+                files.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                (source.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION))
+        }
+    }
 
 internal fun sharedFileUris(intent: Intent): List<Uri>? {
     return try {
-    if (intent.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)) null
-    else {
+        val action = intent.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
         @Suppress("DEPRECATION")
-        val streams = if (intent.action == Intent.ACTION_SEND_MULTIPLE)
+        val streams = if (action == Intent.ACTION_SEND_MULTIPLE)
             intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
         else intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let(::listOf)
         val uris = streams ?: intent.clipData?.let { clip ->
@@ -40,41 +71,36 @@ internal fun sharedFileUris(intent: Intent): List<Uri>? {
             (0 until clip.itemCount).map { clip.getItemAt(it).uri ?: return null }
         }
         uris?.takeIf { it.size in 1..128 && it.all { uri -> uri.scheme == "content" && !uri.authority.isNullOrBlank() } }
-    }
-} catch (_: RuntimeException) { null }
+    } catch (_: RuntimeException) { null }
 }
 
 private class FileShareState : ViewModel() {
     var initialized = false
+    var attempted = false
     var urls: List<Uri>? = null
-    var started by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var peerName by mutableStateOf("")
-    private var epoch: java.util.UUID? = null
-    private var batch: String? = null
+    private var batch by mutableStateOf<String?>(null)
+    val started: Boolean get() = batch != null
 
-    fun owns(owner: TransferController): Boolean {
-        if (!started) return false
-        if (batch == null && owner.epoch == epoch) batch = owner.currentBatch?.id
-        return batch?.let { owner.currentBatch?.id == it } ?: (owner.epoch == epoch)
-    }
-    fun isActive(owner: TransferController): Boolean = owns(owner) && owner.isBusy
+    fun isActive(owner: TransferController): Boolean =
+        owner.isBusy && matches(owner.currentBatch?.id ?: owner.pendingOutgoingBatchId)
     fun send(owner: TransferController) {
         if (started) return
         val files = urls ?: return
         if (owner.isBusy) { message = "A transfer is already in progress. Try again when it finishes."; return }
         val peer = owner.activeChannel?.descriptor?.peer
         if (!owner.peerConnected || !owner.peerCompatible || peer?.platform != "macos") {
-            message = "Connect your Mac in aniCe, then tap Retry."; return
+            message = "Connect your Mac in aniCe. Use Back to return here, then tap Retry."; return
         }
-        peerName = peer.deviceName
-        epoch = owner.epoch
-        started = true
+        peerName = peer.displayName
+        val id = UUID.randomUUID().toString()
+        batch = id
         message = null
-        owner.sendUris(files, peer.deviceId, peer.fingerprint)
+        owner.sendUrisFlow(files, peer.deviceId, peer.fingerprint, batchId = id)
     }
-    fun matches(batchId: String): Boolean = batch == batchId
-    fun cancel(owner: TransferController) { if (owns(owner) && owner.isBusy) owner.cancelTransfer() }
+    fun matches(batchId: String?): Boolean = batch != null && batch == batchId
+    fun cancel(owner: TransferController) { if (isActive(owner)) owner.cancelTransfer() }
 }
 
 class ShareFilesActivity : ComponentActivity() {
@@ -97,7 +123,12 @@ class ShareFilesActivity : ComponentActivity() {
         })
         setContent { AniCeTheme {
             val owner = app.transfer
-            LaunchedEffect(Unit) { share.send(owner) }
+            LaunchedEffect(Unit) {
+                if (!share.attempted) {
+                    share.attempted = true
+                    share.send(owner)
+                }
+            }
             val active = share.isActive(owner)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -121,7 +152,9 @@ class ShareFilesActivity : ComponentActivity() {
                     }
                     HorizontalDivider()
                     when {
-                        active -> ShareTransferProgress(owner)
+                        active -> ShareTransferProgress(owner) {
+                            if (share.isActive(owner)) owner.resumeOverBluetooth()
+                        }
                         !share.started -> {
                             Text(share.message ?: "Preparing share…", style = MaterialTheme.typography.bodyMedium)
                             if (share.urls != null) {
@@ -132,9 +165,9 @@ class ShareFilesActivity : ComponentActivity() {
                             TransferActionButton(
                                 onClick = {
                                     startActivity(Intent(this@ShareFilesActivity, MainActivity::class.java))
-                                    finish()
                                 },
                             ) { Text("Open aniCe") }
+                            TransferActionButton(onClick = { finish() }) { Text("Close") }
                         }
                         else -> ShareTransferResult(share, owner)
                     }
@@ -169,7 +202,7 @@ class ShareFilesActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ShareTransferProgress(controller: TransferController) {
+private fun ShareTransferProgress(controller: TransferController, resumeOverBluetooth: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     if (controller.usingBluetooth && controller.state !is TransferState.IncomingOffer) TransferRouteNotice(controller)
     when (val state = controller.state) {
@@ -199,6 +232,11 @@ private fun ShareTransferProgress(controller: TransferController) {
                 if (total > 0) LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                 Text("${Formatter.formatFileSize(context, state.totalBytes)} of ${Formatter.formatFileSize(context, total)} · ${state.reason}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (state.canResumeOverBle) {
+                    TransferActionButton(onClick = resumeOverBluetooth, prominent = true) {
+                        Text("Continue over Bluetooth")
+                    }
+                }
             }
         }
         is TransferState.WaitingForPeerApproval -> {
@@ -219,17 +257,23 @@ private fun ShareTransferProgress(controller: TransferController) {
 
 @Composable
 private fun ShareTransferResult(share: FileShareState, controller: TransferController) {
+    val ended = "Transfer ended. Check aniCe for the result."
     when (val state = controller.state) {
         is TransferState.Completed -> Text(
-            if (share.matches(state.batchId)) "Files sent to ${share.peerName}." else "Transfer ended. Check aniCe for the result.",
+            if (share.matches(state.batchId)) "Files sent to ${share.peerName}." else ended,
             style = MaterialTheme.typography.bodyMedium,
         )
         is TransferState.Rejected -> Text(
-            if (share.matches(state.batchId)) "The Mac declined the files." else "Transfer ended. Check aniCe for the result.",
+            if (share.matches(state.batchId)) "The Mac declined the files." else ended,
             style = MaterialTheme.typography.bodyMedium,
         )
-        is TransferState.Failed -> Text(state.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        TransferState.Cancelled -> Text("Transfer cancelled.", style = MaterialTheme.typography.bodyMedium)
-        else -> Text("Transfer ended. Check aniCe for the result.", style = MaterialTheme.typography.bodyMedium)
+        is TransferState.Failed -> if (share.matches(controller.lastOutgoingResultId)) {
+            Text(state.reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        } else Text(ended, style = MaterialTheme.typography.bodyMedium)
+        TransferState.Cancelled -> Text(
+            if (share.matches(controller.lastOutgoingResultId)) "Transfer cancelled." else ended,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        else -> Text(ended, style = MaterialTheme.typography.bodyMedium)
     }
 }

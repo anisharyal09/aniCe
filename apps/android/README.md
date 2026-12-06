@@ -88,25 +88,14 @@ APK: `apps/android/app/build/outputs/apk/debug/app-debug.apk`. Installation uses
 
 For app-store distribution without in-app self-updates (`storeRelease` strips `REQUEST_INSTALL_PACKAGES`, `RECEIVE_BOOT_COMPLETED`, and update components and disables update UI/scheduling), run `./gradlew assembleStoreRelease` with the same signing variables as `assembleRelease` (`ANICE_ANDROID_KEYSTORE`, `ANICE_ANDROID_STORE_PASSWORD`, `ANICE_ANDROID_KEY_ALIAS`, `ANICE_ANDROID_KEY_PASSWORD`). Unsigned packaging is rejected. CI uploads `aniCe-android-store.apk` as the separate `store-android` workflow artifact (not a GitHub Release asset); when a store preserves the signing certificate, users can switch in place between direct and store installs.
 
-For an isolated emulator preview, run from the repository root:
+To run **aniCe Preview** on a phone or emulator, select its serial explicitly:
 
 ```sh
 ./scripts/dev.sh android --preview --serial emulator-5554
+./scripts/dev.sh android --preview --serial DEVICE_SERIAL
 ```
 
-UI preview mode verifies the target is an emulator and the APK package is `io.github.anisharyal09.anice.preview` before installing. **aniCe Preview** has its own app data and Keystore identity; it does not replace the normal aniCe package. Preview builds are Debug-only.
-
-For an isolated transfer preview on an explicitly selected test phone, run:
-
-```sh
-./scripts/dev.sh android --transfer-preview --serial DEVICE_SERIAL
-```
-
-This builds **aniCe Transfer Preview** as `io.github.anisharyal09.anice.preview.transfer`, verifies the package ID and installs alongside the normal aniCe app. It never uninstalls or replaces production; remember that a fresh package starts with its own data and permissions.
-
-The transfer preview contains the native manual and automatic connection controls. Pair it with the isolated Mac preview and grant its own Bluetooth permissions/system companion association; the normal app's identity, trust and connection setup are not shared. Nearby, QR/PIN and explicit Auto connect use the same single-Mac approval from the normal app, without a separate setup activity or broad device-management chooser.
-
-Run only one branch's Transfer Preview at a time on each platform: branch copies share the preview identity, trust and preferences. New file actions can request enabled LAN after transport Disconnect; other feature demand retains the normal Disconnect gate. Connection Pause and native eligibility always apply.
+The script verifies the Debug APK's `io.github.anisharyal09.anice.preview` package before installing and restarts that app. The preview has its own data, Keystore identity and permissions. For physical pairing, use **aniCe Preview** on both devices and quit or disconnect other aniCe copies that are using Bluetooth.
 
 For the strict aggregate gate, run from the repository root:
 
@@ -117,11 +106,11 @@ python3 scripts/verify-suite.py fast --android --vector-python .venv/bin/python
 python3 scripts/verify-suite.py device --serial DEVICE_SERIAL
 ```
 
-`--only android` is the PR-time lane: it executes JVM unit tests, lint, and compiles instrumentation test sources (`assembleDebugAndroidTest`). `--only connected` runs the connected instrumentation suite against an authorized physical device or emulator. Emulator runs use the isolated UI-preview package; physical runs can replace the normal Debug installation, so choose a dedicated test phone and an explicit serial.
+`--only android` is the PR-time lane: it executes JVM unit tests, lint, and compiles instrumentation test sources (`assembleDebugAndroidTest`). `--only connected` runs the connected instrumentation suite against an authorized physical device or emulator. The emulator lane uses aniCe Preview; physical runs can replace the normal Debug installation, so choose a dedicated test phone and an explicit serial.
 
 The suite parses JUnit reports and rejects failures, missing/truncated results and unexpected skips. Native tests can require device setup or explicit instrumentation arguments.
 
-Comparison/approval presentation fixtures are deliberately UI-preview emulator tests; their mutations cannot approve a real pairing or native association. Typed injected presentation replaces compiler-field reflection, while post-trust one-shot candidate handoff has hardware-free JVM coverage. On physical runs, documented fixture skips are printed and do not satisfy the passing-test floor; `--strict-skips` rejects them. Use the [physical pairing checklist](../../docs/PROXIMITY_PAIRING_TESTING.md) for real discovery, consent, routing to one Mac and lifecycle acceptance.
+Comparison and approval presentation fixtures run only in aniCe Preview on an emulator; they cannot approve a real pairing or native association. Typed injected presentation replaces compiler-field reflection, while post-trust one-shot candidate handoff has hardware-free JVM coverage. On physical runs, documented fixture skips are printed and do not satisfy the passing-test floor; `--strict-skips` rejects them. Use the [physical pairing checklist](../../docs/PROXIMITY_PAIRING_TESTING.md) for real discovery, consent, routing to one Mac and lifecycle acceptance.
 
 Minimum API 29; compile/target API 36. Gradle uses JDK 21; Kotlin/Java target JVM 17. Key protection is reported from the actual device.
 

@@ -363,15 +363,21 @@ internal class TransferDestinationPreferences(private val context: Context) {
 
 internal data class TransferReceiveDestinationSelection(val tree: Uri?, val modes: Int)
 
-/** Auto-receive consent is local to one trusted peer; new pairings opt in while legacy peers stay unchanged. */
-class TransferAutoReceivePreferences(private val storage: SharedPreferences? = null) {
+/** Auto-receive consent is local to one trusted peer; defaults on when backed by storage unless opted out. */
+class TransferAutoReceivePreferences(
+    private val storage: SharedPreferences? = null,
+    private val defaultEnabled: Boolean = storage != null,
+) {
     private val values = mutableMapOf<String, Boolean>()
     private val prefix = "transfer.autoReceive."
     var revision by mutableIntStateOf(0)
         private set
 
     fun key(peer: DeviceIdentity) = prefix + peer.deviceId + ":" + peer.fingerprint
-    fun enabled(peer: DeviceIdentity) = values[key(peer)] ?: storage?.getBoolean(key(peer), false) ?: false
+    fun enabled(peer: DeviceIdentity): Boolean {
+        val k = key(peer)
+        return values[k] ?: if (storage?.contains(k) == true) storage.getBoolean(k, defaultEnabled) else defaultEnabled
+    }
 
     fun set(peer: DeviceIdentity, enabled: Boolean) {
         val key = key(peer)

@@ -14,30 +14,34 @@ import UserNotifications
   init(storage: UserDefaults? = nil) {
     self.storage = storage
     enabled = storage?.object(forKey: "transfer.offerNotifications") as? Bool ?? true
-    sound = storage?.object(forKey: "transfer.sound") as? Bool ?? true
+    sound = storage?.object(forKey: "transfer.sound") as? Bool ?? false
   }
 }
 
 /// Local consent to receive future batches from a specific trusted identity.
 @Observable @MainActor final class TransferAutoReceivePreferences {
   private let storage: UserDefaults?
+  private let defaultEnabled: Bool
   private static let keyPrefix = "transfer.autoReceive."
-  private(set) var enabledKeys: Set<String>
+  private var overrides: [String: Bool]
 
-  init(storage: UserDefaults? = nil) {
+  init(storage: UserDefaults? = nil, defaultEnabled: Bool? = nil) {
     self.storage = storage
-    enabledKeys = Set(storage?.dictionaryRepresentation().compactMap { entry in
-      entry.key.hasPrefix(Self.keyPrefix) && (entry.value as? Bool == true) ? entry.key : nil
-    } ?? [])
+    self.defaultEnabled = defaultEnabled ?? (storage != nil)
+    var loaded: [String: Bool] = [:]
+    for (key, value) in storage?.dictionaryRepresentation() ?? [:] where key.hasPrefix(Self.keyPrefix) {
+      if let bool = value as? Bool { loaded[key] = bool }
+    }
+    overrides = loaded
   }
 
   func enabled(for peer: DeviceIdentity) -> Bool {
-    enabledKeys.contains(key(peer))
+    overrides[key(peer)] ?? defaultEnabled
   }
 
   func setEnabled(_ enabled: Bool, for peer: DeviceIdentity) {
     let key = key(peer)
-    if enabled { enabledKeys.insert(key) } else { enabledKeys.remove(key) }
+    overrides[key] = enabled
     // Keep opt-outs explicit so changing the default never affects an existing peer.
     storage?.set(enabled, forKey: key)
   }
@@ -47,12 +51,12 @@ import UserNotifications
   func prune(_ peers: [DeviceIdentity]) {
     let keep = Set(peers.map(key))
     for storedKey in storedKeys.subtracting(keep) { storage?.removeObject(forKey: storedKey) }
-    enabledKeys.formIntersection(keep)
+    overrides = overrides.filter { keep.contains($0.key) }
   }
 
   func clear() {
     for storedKey in storedKeys { storage?.removeObject(forKey: storedKey) }
-    enabledKeys.removeAll()
+    overrides.removeAll()
   }
 
   private var storedKeys: Set<String> {

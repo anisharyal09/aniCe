@@ -3,6 +3,7 @@
 package io.github.anisharyal09.anice.features.phoneinput
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
 
+import android.content.Context
 import android.content.Context.INPUT_METHOD_SERVICE
 import android.graphics.Color
 import android.graphics.Typeface
@@ -58,13 +59,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -97,7 +101,8 @@ fun PhoneInputView(
     var editor by remember { mutableStateOf<PhoneInputEditor?>(null) }
     var fullScreenEditor by remember { mutableStateOf<PhoneInputEditor?>(null) }
     var localStatus by remember { mutableStateOf("") }
-    var liveTyping by remember { mutableStateOf(false) }
+    val typingPreferences = remember(context) { context.getSharedPreferences("phone_input", Context.MODE_PRIVATE) }
+    var liveTyping by remember(typingPreferences) { mutableStateOf(typingPreferences.getBoolean("live_typing", false)) }
     var fullTrackpad by remember { mutableStateOf(false) }
     var openKeyboardAfterStart by remember { mutableStateOf(false) }
     var previouslyActive by remember { mutableStateOf(false) }
@@ -374,7 +379,10 @@ fun PhoneInputView(
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .toggleable(value = liveTyping, role = Role.Checkbox, onValueChange = { liveTyping = it })
+                            .toggleable(value = liveTyping, role = Role.Checkbox, onValueChange = {
+                                liveTyping = it
+                                typingPreferences.edit().putBoolean("live_typing", it).apply()
+                            })
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -649,6 +657,7 @@ internal fun PhoneInputTrackpad(
     val touchSlop = viewConfiguration.touchSlop
     val longPressTimeout = viewConfiguration.longPressTimeoutMillis
     var isDraggingVisual by remember { mutableStateOf(false) }
+    fun click(button: Int): Boolean = owner.sendPointerButtons(button) && owner.sendPointerButtons(0)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -715,6 +724,7 @@ internal fun PhoneInputTrackpad(
                     .semantics {
                         contentDescription = "Trackpad for the connected Mac"
                         stateDescription = if (enabled) "Active" else "Inactive"
+                        if (enabled) customActions = listOf(CustomAccessibilityAction("Right-click") { click(2) })
                     }
                     .pointerInput(owner, enabled, touchSlop, longPressTimeout) {
                         // Leave events to the page's scroll container until the Mac session is active.
@@ -724,11 +734,15 @@ internal fun PhoneInputTrackpad(
                             down.consume()
                             var lastPosition = down.position
                             var lastCentroid: Offset? = null
+                            var scrollOrigin: Offset? = null
+                            var scrolling = false
                             var moved = false
                             var sentMovement = false
                             var multiplePointers = false
                             var dragging = false
                             var longPressTriggered = false
+                            var canRightClick = true
+                            val fingerStarts = mutableMapOf(down.id to down.position)
                             try {
                                 while (true) {
                                     val remainingLongPress =
@@ -753,14 +767,29 @@ internal fun PhoneInputTrackpad(
                                     }
 
                                     val pressed = event.changes.filter { it.pressed }
+                                    if (event.changes.any { it.isConsumed }) break
+                                    if (canRightClick) {
+                                        for (change in event.changes) {
+                                            val start = fingerStarts[change.id]
+                                            if (start == null && change.pressed && fingerStarts.size < 2) {
+                                                fingerStarts[change.id] = change.position
+                                            } else if (start == null || (change.position - start).getDistance() > touchSlop) {
+                                                canRightClick = false
+                                                break
+                                            }
+                                        }
+                                    }
                                     if (pressed.isEmpty()) {
+                                        val lifted = event.changes.any { it.changedToUp() }
                                         event.changes.forEach { it.consume() }
                                         if (dragging) {
                                             owner.sendPointerButtons(0)
+                                            dragging = false
                                             isDraggingVisual = false
-                                        } else if (!multiplePointers && !moved && !longPressTriggered) {
-                                            owner.sendPointerButtons(1)
-                                            owner.sendPointerButtons(0)
+                                        } else if (lifted && !longPressTriggered && !moved) {
+                                            if (!multiplePointers) click(1)
+                                            else if (canRightClick && !scrolling && fingerStarts.size == 2 &&
+                                                event.changes.maxOf { it.uptimeMillis } - down.uptimeMillis < longPressTimeout) click(2)
                                         }
                                         break
                                     }
@@ -772,13 +801,20 @@ internal fun PhoneInputTrackpad(
                                             isDraggingVisual = false
                                         }
                                         multiplePointers = true
-                                        val center = pressed.fold(Offset.Zero) { total, change -> total + change.position } /
-                                            pressed.size.toFloat()
-                                        lastCentroid?.let { previous ->
-                                            val delta = center - previous
-                                            owner.sendScroll((-delta.x).roundToInt(), (-delta.y).roundToInt())
+                                        if (pressed.size == 2) {
+                                            val center = (pressed[0].position + pressed[1].position) / 2f
+                                            val origin = scrollOrigin ?: center.also { scrollOrigin = it }
+                                            val total = center - origin
+                                            if (scrolling || total.getDistance() > touchSlop) {
+                                                val delta = if (scrolling) center - (lastCentroid ?: center) else total
+                                                owner.sendScroll((-delta.x).roundToInt(), (-delta.y).roundToInt())
+                                                scrolling = true
+                                            }
+                                            lastCentroid = center
+                                        } else {
+                                            scrollOrigin = null
+                                            lastCentroid = null
                                         }
-                                        lastCentroid = center
                                     } else if (!multiplePointers) {
                                         val change = pressed.first()
                                         val position = change.position
@@ -795,6 +831,9 @@ internal fun PhoneInputTrackpad(
                                             sentMovement = true
                                         }
                                         lastPosition = position
+                                    } else {
+                                        scrollOrigin = null
+                                        lastCentroid = null
                                     }
                                     event.changes.forEach { it.consume() }
                                 }
@@ -823,7 +862,7 @@ internal fun PhoneInputTrackpad(
                 }
             }
             Text(
-                "Hold & slide to drag · 2-finger scroll",
+                "Hold & slide to drag · 2 fingers to scroll · 2-finger tap to right-click",
                 style = MaterialTheme.typography.bodySmall,
                 color = colorScheme.onSurfaceVariant,
             )

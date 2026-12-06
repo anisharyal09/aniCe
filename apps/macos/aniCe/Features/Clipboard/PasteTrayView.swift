@@ -54,6 +54,12 @@ enum PasteTrayKeyboard {
     .union(CharacterSet(charactersIn: "\u{F700}"..."\u{F8FF}")).inverted
 }
 
+enum PasteTrayLayout {
+  static func isNarrow(_ width: CGFloat) -> Bool { width <= 650 }
+  static func columns(_ width: CGFloat) -> Int { isNarrow(width) ? 1 : 3 }
+  static func collapsedHeight(_ width: CGFloat) -> CGFloat { isNarrow(width) ? 318 : 292 }
+}
+
 enum PasteTrayFilter: String, CaseIterable, Identifiable {
   case all = "All", pinned = "Pinned", mac = "Mac", phone = "Phone"
   var id: String { rawValue }
@@ -152,12 +158,12 @@ struct PasteTrayView: View {
     entries.firstIndex { $0.id == selected?.id } ?? 0
   }
   private var columns: [GridItem] {
-    Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+    Array(repeating: GridItem(.flexible(), spacing: 10), count: PasteTrayLayout.columns(width))
   }
-  private var isNarrow: Bool { width <= 650 }
+  private var isNarrow: Bool { PasteTrayLayout.isNarrow(width) }
   private var cardHeight: CGFloat { isNarrow ? 145 : 149 }
   private var contentHeight: CGFloat { isNarrow ? 154 : 156 }
-  private var collapsedHeight: CGFloat { isNarrow ? 318 : 292 }
+  private var collapsedHeight: CGFloat { PasteTrayLayout.collapsedHeight(width) }
 
   var body: some View {
     VStack(spacing: 8) {
@@ -222,12 +228,12 @@ struct PasteTrayView: View {
     .onKeyPress(.upArrow) {
       guard !historyConsent.isPresented, !previewing else { return .ignored }
       let isShift = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? NSEvent.modifierFlags.contains(.shift)
-      move(width <= 540 ? -1 : -3, extend: isShift); return .handled
+      move(-PasteTrayLayout.columns(width), extend: isShift); return .handled
     }
     .onKeyPress(.downArrow) {
       guard !historyConsent.isPresented, !previewing else { return .ignored }
       let isShift = NSApp.currentEvent?.modifierFlags.contains(.shift) ?? NSEvent.modifierFlags.contains(.shift)
-      move(width <= 540 ? 1 : 3, extend: isShift); return .handled
+      move(PasteTrayLayout.columns(width), extend: isShift); return .handled
     }
     .onKeyPress(.leftArrow) {
       guard !historyConsent.isPresented, focus != .search else { return .ignored }
@@ -310,6 +316,15 @@ struct PasteTrayView: View {
       TextField("Find a clip…", text: $query)
         .textFieldStyle(.plain).focused($focus, equals: .search)
         .accessibilityLabel("Search clipboard history")
+        .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
+          guard !historyConsent.isPresented, !previewing else { return .ignored }
+          switch press.key {
+          case .upArrow: move(-1, extend: press.modifiers.contains(.shift))
+          case .downArrow: move(1, extend: press.modifiers.contains(.shift))
+          default: return .ignored
+          }
+          return .handled
+        }
         .onSubmit { copySelection() }
       if !query.isEmpty {
         Button { query = ""; focus = .search } label: { Image(systemName: "xmark.circle.fill") }
@@ -350,7 +365,9 @@ struct PasteTrayView: View {
 
   private var footer: some View {
     HStack(spacing: 10) {
-      if isNarrow {
+      if focus == .search {
+        Text(isNarrow ? "↑ ↓ · ↵ · Esc" : "↑ ↓ Select · ↵ Copy · Esc Exit search")
+      } else if isNarrow {
         Text(selectedIDs.count > 1 ? "\(selectedIDs.count) selected" : "← → · Space · ↵ · ⌫")
       } else {
         Text(selectedIDs.count > 1 ? "\(selectedIDs.count) selected" : "← → Select · Space Preview · ↵ Copy · ⌫ Delete")
@@ -408,7 +425,7 @@ struct PasteTrayView: View {
               ForEach(entries, content: trayCard)
             }.padding(2)
           }
-          .scrollIndicators(.hidden)
+          .scrollIndicators(.visible)
           .onChange(of: pivotID ?? selected?.id) { _, id in
             if let id {
               withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { proxy.scrollTo(id, anchor: .center) }
@@ -522,7 +539,6 @@ struct PasteTrayView: View {
   /// Moves selection by delta; if extend is true (Shift key held), expands selection range.
   private func move(_ delta: Int, extend: Bool = false) {
     guard !entries.isEmpty else { return }
-    focus = .tray
     let currentIdx = selectedIndex
     let nextIdx = min(max(currentIdx + delta, 0), entries.count - 1)
     let nextEntry = entries[nextIdx]

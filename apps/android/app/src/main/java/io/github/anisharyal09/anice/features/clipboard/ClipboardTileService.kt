@@ -31,7 +31,7 @@ class ClipboardTileService : TileService() {
     @Suppress("DEPRECATION") // The PendingIntent overload was introduced in API 34.
     @SuppressLint("StartActivityAndCollapseDeprecated") // The Intent overload is used only on API 29–33.
     private fun openSheet() {
-        val intent = SendToMacActivity.clipboardIntent(this)
+        val intent = ClipboardTileActivity.clipboardIntent(this)
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         } else startActivityAndCollapse(intent)

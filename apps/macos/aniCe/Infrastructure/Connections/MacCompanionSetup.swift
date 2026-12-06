@@ -53,14 +53,20 @@ struct CompanionSetupMessage: Equatable {
     var capable = false
     init(_ channel: any SecuredChannel) { self.channel = channel }
   }
-  private let advertising: (@MainActor (Bool) -> Bool)
+  private let advertising: @MainActor (Bool) async -> Bool
+  private let stopAdvertising: @MainActor () -> Void
   private let wait: @Sendable () async throws -> Void
   private var link: Link?
   private var expiry: Task<Void, Never>?
   private var window: String?
-  init(advertising: @escaping @MainActor (Bool) -> Bool,
+  private var pendingWindow: String?
+  private var pendingStart: Task<Bool, Never>?
+  private var windowGeneration: UInt64 = 0
+  init(advertising: @escaping @MainActor (Bool) async -> Bool,
+    stopAdvertising: @escaping @MainActor () -> Void,
     wait: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(60)) }) {
     self.advertising = advertising
+    self.stopAdvertising = stopAdvertising
     self.wait = wait
   }
   func available(_ channel: any SecuredChannel) {
@@ -115,26 +121,56 @@ struct CompanionSetupMessage: Equatable {
         finishWindow()
         available = true
       } else if window == descriptor.instance { available = true }
-      else {
-        available = advertising(true)
-        if available {
-          window = descriptor.instance
-          let wait = self.wait
-          expiry = Task {
-            do { try await wait() } catch { return }
-            guard !Task.isCancelled, self.window == descriptor.instance else { return }
-            self.finishWindow()
-          }
+      else if pendingWindow == descriptor.instance, let inFlight = pendingStart {
+        let generation = windowGeneration
+        let started = await inFlight.value
+        guard link === current, generation == windowGeneration else { return .discarded }
+        if started { activateWindow(descriptor.instance, generation: generation) }
+        available = started
+      } else {
+        if window != nil || pendingWindow != nil { finishWindow() }
+        let generation = windowGeneration
+        pendingWindow = descriptor.instance
+        let startTask = Task { await advertising(true) }
+        pendingStart = startTask
+        let started = await startTask.value
+        if generation == windowGeneration {
+          pendingStart = nil
+          pendingWindow = nil
+        }
+        if !started {
+          available = false
+        } else if link !== current || generation != windowGeneration {
+          // finishWindow() already stopped advertising when the link retired or the window was cancelled.
+          return .discarded
+        } else {
+          activateWindow(descriptor.instance, generation: generation)
+          available = true
         }
       }
       try await current.channel.sendData(CompanionSetupMessage(kind: 3, available: available).encode())
       return .handled
     } catch { return .discarded }
   }
+  private func activateWindow(_ instance: String, generation: UInt64) {
+    guard window == nil, generation == windowGeneration else { return }
+    window = instance
+    let wait = self.wait
+    expiry = Task {
+      do { try await wait() } catch { return }
+      guard !Task.isCancelled, self.window == instance,
+        self.windowGeneration == generation else { return }
+      self.finishWindow()
+    }
+  }
   private func finishWindow() {
+    windowGeneration &+= 1
     expiry?.cancel()
     expiry = nil
-    if window != nil { _ = advertising(false) }
+    pendingStart = nil
+    let hadActive = window != nil || pendingWindow != nil
     window = nil
+    pendingWindow = nil
+    if hadActive { stopAdvertising() }
   }
 }

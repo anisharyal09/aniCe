@@ -321,13 +321,13 @@ import OSLog
       do { try await engine.receive(data) } catch {
         guard self.generation == operation else { return }
         Self.logger.notice("pairing_receive_failed generation=\(operation) reason=\(String(describing: error), privacy: .public)")
+        if error is IdentityError {
+          self.fail("Couldn’t use this Mac’s signing key. Unlock the Mac, allow Keychain access if asked, then start pairing again.")
+          return
+        }
         if self.method == .sas {
           self.endNearbyAttempt((error as? PairingFailure) == .cancelled
             ? "Pairing dismissed." : "Pairing was interrupted. Start a fresh comparison.")
-          return
-        }
-        if error is IdentityError {
-          self.fail("Identity access failed. Allow Keychain access, then start a fresh invitation.")
           return
         }
         // Authentication/framing failures retire one channel, not the invitation.

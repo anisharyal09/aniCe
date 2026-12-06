@@ -60,7 +60,7 @@ class HomeVisualReviewTest {
                     "disconnected",
                     false,
                     ConnectionState.DISCONNECTED,
-                    "Open Allow connections on your Mac, then connect here.",
+                    "Choose Connect on your Mac, then connect here.",
                 ),
                 Review("connecting", true, ConnectionState.CONNECTING, "Finding your trusted Mac…"),
                 Review("failed", true, ConnectionState.FAILED, "Turn on Bluetooth, then retry."),

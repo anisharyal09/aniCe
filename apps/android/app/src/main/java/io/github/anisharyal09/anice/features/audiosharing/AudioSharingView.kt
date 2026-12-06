@@ -2,8 +2,11 @@
 // Presents credential-scoped receiving consent and explicit headphone confirmation without remotely opening setup UI.
 package io.github.anisharyal09.anice.features.audiosharing
 
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -22,6 +25,7 @@ import io.github.anisharyal09.anice.AniCeApplication
 import io.github.anisharyal09.anice.R
 import io.github.anisharyal09.anice.infrastructure.connections.ConnectionState
 import io.github.anisharyal09.anice.infrastructure.connections.LanSessionController
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.AniCeActionButton
 import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
 
@@ -98,22 +102,31 @@ private fun ListeningLanSetupSection(
 @Composable
 private fun MacAudioReceivingView(controller: AudioSharingController, app: AniCeApplication) {
     val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(AudioManager::class.java) }
     var revision by remember { mutableIntStateOf(0) }
     var confirmationError by remember { mutableStateOf(false) }
     var moreOptions by rememberSaveable { mutableStateOf(false) }
     var speakerConfirmation by remember {
         mutableStateOf<io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity?>(null)
     }
-    val outputs = remember(revision) {
-        context.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .map { ListeningRoute(it.type, it.address.orEmpty(), it.productName.toString()) }
+    DisposableEffect(manager) {
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) { revision++ }
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) { revision++ }
+        }
+        manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        onDispose { manager.unregisterAudioDeviceCallback(callback) }
     }
+    val outputs = remember(manager, revision) { manager.viewOutputs() }
     val confirmedRoutes = remember(revision) { app.listeningConfirmedRoutes() }
     val hasHeadphones = outputs.any { AudioSharingRoutes.privateOutput(it, confirmedRoutes) }
+    val routesNeedingConfirmation = outputs.mapNotNull { route ->
+        route.confirmationKey?.takeIf { it !in confirmedRoutes }?.let { it to route }
+    }.distinctBy { it.first }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(R.string.listening_from_mac), style = MaterialTheme.typography.titleSmall)
-            controller.peer?.deviceName?.let { ListeningNote(it) }
+            controller.peer?.displayName?.let { ListeningNote(it) }
         }
         Text(controller.status, style = MaterialTheme.typography.bodyMedium)
         if (controller.active) {
@@ -145,6 +158,24 @@ private fun MacAudioReceivingView(controller: AudioSharingController, app: AniCe
         if (!controller.busy && !hasHeadphones && !controller.speakerFallbackEnabled) {
             ListeningNote(stringResource(R.string.listening_headphone_hint))
         }
+        if (!controller.busy) {
+            for ((key, route) in routesNeedingConfirmation) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(route.label, style = MaterialTheme.typography.bodyMedium)
+                    AniCeActionButton(onClick = {
+                        if (manager.viewOutputs().none { it.confirmationKey == key }) {
+                            revision++
+                            return@AniCeActionButton
+                        }
+                        val storage = context.getSharedPreferences("private_listening_routes", android.content.Context.MODE_PRIVATE)
+                        confirmationError = !storage.edit().putStringSet("headphones",
+                            app.listeningConfirmedRoutes() + key).commit()
+                        if (!confirmationError) revision++
+                    }) { Text(stringResource(R.string.listening_confirm_route)) }
+                }
+            }
+            if (confirmationError) ListeningNote(stringResource(R.string.listening_confirmation_failed))
+        }
         val optionsState = stringResource(if (moreOptions) R.string.listening_options_expanded else R.string.listening_options_collapsed)
         TextButton(onClick = { moreOptions = !moreOptions }, shape = MaterialTheme.shapes.small,
             contentPadding = PaddingValues(0.dp),
@@ -154,28 +185,14 @@ private fun MacAudioReceivingView(controller: AudioSharingController, app: AniCe
         if (moreOptions) {
             if (!controller.busy) {
                 Column(Modifier.fillMaxWidth().padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (route in outputs.filter {
-                        it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-                            it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY
-                    }) {
-                        val key = route.confirmationKey
+                    for (route in outputs.filter { it.requiresConfirmation &&
+                        (it.confirmationKey == null || it.confirmationKey in confirmedRoutes) }) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(route.label, style = MaterialTheme.typography.bodyMedium)
-                            when {
-                                key == null -> ListeningNote(stringResource(R.string.listening_cannot_confirm))
-                                key in confirmedRoutes -> ListeningNote(stringResource(R.string.listening_confirmed))
-                                else -> AniCeActionButton(onClick = {
-                                    val storage = context.getSharedPreferences("private_listening_routes", android.content.Context.MODE_PRIVATE)
-                                    confirmationError = !storage.edit().putStringSet("headphones",
-                                        app.listeningConfirmedRoutes() + key).commit()
-                                    if (!confirmationError) revision++
-                                }) {
-                                    Text(stringResource(R.string.listening_confirm_route))
-                                }
-                            }
+                            ListeningNote(stringResource(if (route.confirmationKey == null)
+                                R.string.listening_cannot_confirm else R.string.listening_confirmed))
                         }
                     }
-                    if (confirmationError) ListeningNote(stringResource(R.string.listening_confirmation_failed))
                     AniCeActionButton(onClick = { revision++ }) {
                         Text(stringResource(R.string.listening_refresh_outputs))
                     }
@@ -185,6 +202,9 @@ private fun MacAudioReceivingView(controller: AudioSharingController, app: AniCe
         }
     }
 }
+
+private fun AudioManager.viewOutputs(): List<ListeningRoute> = getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+    .map { ListeningRoute(it.type, it.address.orEmpty(), it.productName.toString()) }
 
 @Composable
 internal fun ListeningNote(text: String) {

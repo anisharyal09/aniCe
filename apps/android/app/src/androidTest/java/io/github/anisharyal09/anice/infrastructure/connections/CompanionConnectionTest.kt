@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.runtime.MutableState
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,11 +14,37 @@ import io.github.anisharyal09.anice.AniCeApplication
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CompanionConnectionTest {
+    @Test fun pairingOptOutFollowsTheCredentialAndExplicitOptInClearsIt() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue("Use an isolated emulator preview", Build.HARDWARE in setOf("ranchu", "goldfish") &&
+            context.packageName == "io.github.anisharyal09.anice.preview")
+        withContext(Dispatchers.Main) {
+            val settings = context.getSharedPreferences("companion_feasibility", Context.MODE_PRIVATE)
+            val key = "foreground_reconnect_off"
+            val previous = settings.getStringSet(key, null)?.toSet()
+            try {
+                val owner = CompanionProbe.get(context)
+                val peer = DeviceIdentity("fixture", "Test Mac", "macos", "key", "fingerprint")
+                val renamed = peer.copy(deviceName = "Renamed Mac")
+                val replacement = peer.copy(fingerprint = "other")
+                owner.savePairingReconnectChoice(peer, false, listOf(peer))
+                assertFalse(owner.allowsForegroundReconnect(renamed))
+                assertTrue(owner.allowsForegroundReconnect(replacement))
+                assertTrue(settings.getStringSet(key, emptySet()).orEmpty().contains("fixture:fingerprint"))
+                owner.savePairingReconnectChoice(renamed, true, listOf(renamed))
+                assertTrue(owner.allowsForegroundReconnect(peer))
+            } finally {
+                check(settings.edit().putStringSet(key, previous).commit())
+            }
+        }
+    }
+
     private class Fixture {
         val peer = DeviceIdentity("fixture", "Verified Mac", "macos", "key", "fingerprint")
         val app = AniCeApplication()

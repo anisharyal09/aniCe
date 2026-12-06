@@ -413,16 +413,16 @@ enum ClipboardTypingValidationError: Error, Equatable {
       if trustedPeers.isEmpty { return "Pair a trusted Android phone" }
       return "Choose a trusted phone"
     }
-    return switch phase {
-    case .connecting: "Bluetooth HID · connecting · \(targetPeer.deviceName)"
-    case .connectedIdle: "Bluetooth HID · idle · \(targetPeer.deviceName)"
-    case .controlling: "Bluetooth HID · active · \(targetPeer.deviceName)"
-    case .suspended: "Bluetooth HID · paused · \(targetPeer.deviceName)"
-    case .disconnecting: "Bluetooth HID · closing · \(targetPeer.deviceName)"
-    case .failed: "Bluetooth HID · failed · \(targetPeer.deviceName)"
-    case .disconnected, .setupNeeded:
-      targetAddress == nil ? "Bluetooth HID · link device · \(targetPeer.deviceName)" : "Bluetooth HID · offline · \(targetPeer.deviceName)"
+    let state = switch phase {
+    case .connecting: "Connecting"
+    case .connectedIdle: "Ready"
+    case .controlling: "Controlling"
+    case .suspended: "Paused"
+    case .disconnecting: "Disconnecting"
+    case .failed: "Connection failed"
+    case .disconnected, .setupNeeded: targetAddress == nil ? "Link this phone" : "Offline"
     }
+    return "\(state) · \(targetPeer.displayName)"
   }
 
   func updateTargets(_ peers: [DeviceIdentity], connectedPeerIDs: Set<String>, peerContextID: String?, connectedBLEPeerID: String? = nil) {

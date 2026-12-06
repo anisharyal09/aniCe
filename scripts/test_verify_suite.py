@@ -79,7 +79,7 @@ class JunitGateTests(unittest.TestCase):
         self.assertEqual(declared, {prefix + name for name in names})
         results = [suite.TestResult("pkg.OrdinaryTest", "runs", "passed", "")]
         results += [suite.TestResult("pkg.AudioSharingDeviceRegressionTests", name, "skipped",
-                                    "Requires the isolated Transfer Preview") for name in sorted(names)]
+                                    "Requires aniCe Preview") for name in sorted(names)]
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             report = suite.validate_results(results, "fixture", minimum=1,

@@ -13,12 +13,12 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 - Share eligible phone playback with one-time Android capture consent.
   Sharing stops if consent is revoked. The notification shows the destination
   or explains that call audio is excluded, and offers Stop.
-- Add inline LAN setup, a playback buffer readout, and opt-in Transfer Preview
-  timing diagnostics for capture and sending.
+- Add inline LAN setup, a playback buffer readout, and opt-in audio timing diagnostics in aniCe Preview.
 - Add active Audio Sharing (both directions) live status/Stop controls on Home, an on-demand screen-capture row in Settings → Permissions, and a Share aniCe action in About.
 
 ### Changed
 
+- Install and relaunch aniCe Preview on an explicitly selected phone or emulator after verifying the APK's isolated package.
 - Require explicit confirmation for incoming file batches containing executable, installer, script, or configuration filename extensions even when **Automatically receive files** is enabled, with full expandable file review.
 - Add a **Website** row (`https://anisharyal09.github.io/web-anice`) in About, point **Share aniCe** to it, and show an Android 13+ **Allow restricted settings** hint with an **App info** shortcut for blocked Notification Access.
 - Streamline **Control Mac**'s **Type on Mac** bar, keep composing text silent across editors until committed, add a **Start control** action in full-screen trackpad mode, and add tactile feedback with clearer hold-to-drag hints.
@@ -41,6 +41,22 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Fixed
 
+- Enable **Automatically receive files** and Desk Deck **Open Mac trackpad for selection** by default, add **Transfer notifications** to Settings → Permissions, tighten **Send files** top spacing, balance Settings permission button heights, and align Mac reconnect prompts to **Connect**.
+- Match unbonded Macs in Auto connect's BLE service filter (without public-only address scan filtering) while still verifying the pinned Mac address on approval, add a Location hint on discovery timeout, and refresh Android's Bluetooth cache automatically once on `GATT status 242`.
+- Reconcile Phone Audio capture consent state if invalidated externally or after process restoration, and preserve a specific Guide topic when returning from About.
+- Open the Send to Mac Quick Settings panel without bringing the main app forward. Keep text shares with preview links on the clipboard path and forward only the selected attachments for file shares.
+- Keep selected files and their reviewed recipient through rotation and reconnects. Reject oversized batches before reading metadata, and mark flagged incoming offers **Review required**. Keep Android share progress and recovery bound to the original batch.
+- Keep Notification Sync app rows in place during selection, load icons as needed, and link blocked call permissions to App info.
+- Show connection failures on Home, expose Bluetooth and permission recovery in Devices, and show camera settings after a QR permission denial.
+- Restore the originating screen on About Back, preserve Live typing, and support two-finger right-clicks in Control Mac.
+- Use private nicknames on current-peer surfaces and treat Desk Deck selection reporting as a v7-or-newer feature.
+- Keep oversized clipboard pastes from clearing the editor, show history action feedback, and add an inline history opt-in.
+- Refresh headphone options as devices change, keep pending Phone Audio consent across rotation, and offer microphone permission recovery.
+- Honor the pairing reconnect choice for automatic LAN and later Bluetooth reconnection, including after app restart.
+- Preserve shared files while opening aniCe to connect, and offer **Continue over Bluetooth** for eligible paused shares.
+- Show failed or unconfirmed sends in the affected Messages conversation, and return to Conversations from either Back control.
+- Let Control Mac retry a cancelled or unanswered start on the same Bluetooth connection.
+- Expose identity reset directly in This device instead of behind **Advanced**, and explain private nicknames from both the device row and **Trust and saved devices**.
 - Show dates alongside times in Clipboard history and activity cards.
 - Request high BLE connection priority during active GATT bursts (relaxing to balanced when idle), reduce SMS live ACK/retry delays, deliver mirrored alerts before source-icon packets with cached app labels, batch SMS canonical-address and unread-count queries per page, add session-local seen tracking and day headers in Messages, and cache `DateFormat` instances.
 - Catch `IllegalStateException` (`ForegroundServiceStartNotAllowedException`) in `TransferService` and cancel stale clipboard-prune jobs on an app-owned `SupervisorJob` scope in `AniCeApplication.invalidateSessions()`.
@@ -164,7 +180,7 @@ Application release v0.9.0-beta.3, build 90023.
 - Use the shared checkbox row, matching Connection's padding, and explicit confirmation for beta updates; group available/busy status with a minimal trailing check action and reflow at narrow widths or larger text without an extra divider.
 - Rename the About contact row to Reach out, with the label leading and the name/social actions kept together at the trailing edge, including larger text sizes.
 - Open a user-reviewed GitHub report form with app and OS versions from About.
-- Add Debug-only UI and transfer preview packages with isolated app data; UI previews remain emulator-only and transfer previews verify their package before installing on a selected test phone.
+- Add an isolated Debug preview package and verify its identity before installation.
 - Restore Android app entry points, Share/Quick Settings guidance, permission distinctions and background-connection limits in the platform README.
 - **Navigation & Icons:** Outlined icons for inactive bottom destinations and filled icons for the active destination.
 - **Reordering:** Long-press context menu to reorder Features and Favourites.

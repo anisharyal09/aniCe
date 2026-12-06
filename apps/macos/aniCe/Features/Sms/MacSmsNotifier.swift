@@ -9,7 +9,6 @@ import UserNotifications
 // Narrow seam over UNUserNotificationCenter so SMS delivery and startup cleanup are testable.
 protocol SmsNotificationCenter: AnyObject {
   func settings(completionHandler: @escaping @Sendable (SmsNotificationAccess) -> Void)
-  func requestAuthorization(options: UNAuthorizationOptions, completionHandler: @escaping @Sendable (Bool, Error?) -> Void)
   func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)?)
   func deliveredIdentifiers(completionHandler: @escaping @Sendable ([String]) -> Void)
   func pendingIdentifiers(completionHandler: @escaping @Sendable ([String]) -> Void)
@@ -89,14 +88,11 @@ extension UNUserNotificationCenter: SmsNotificationCenter {
   private(set) var status = ""
   private var access: SmsNotificationAccess = .notDetermined
   private var startupCleanup: Task<Void, Never>?
-  private var authorizationPending = false
-  private var authorizationWaiters: [CheckedContinuation<Void, Never>] = []
   private var generations: [String: Int] = [:]
   private var inFlight: [String: UUID] = [:]
   private var completions: [String: CheckedContinuation<Bool, Never>] = [:]
   private var addTimeouts: [String: Task<Void, Never>] = [:]
   private var pendingPeers: [String: String] = [:]
-  private var hasRequestedAuth = false
   private var identifiers: [String: String] = [:]
   private var targets: [String: Target] = [:]
 
@@ -104,8 +100,6 @@ extension UNUserNotificationCenter: SmsNotificationCenter {
     self.preferences = preferences
     self.center = center
     super.init()
-    // Ask at launch so the first live message is never swallowed by the authorization prompt.
-    requestAuthIfNeeded()
     Task { await refreshSettings() }
     // Finish the previous process's cleanup before admitting any new notification identifier.
     startupCleanup = Task { @MainActor in
@@ -139,9 +133,9 @@ extension UNUserNotificationCenter: SmsNotificationCenter {
     self.access = access
     switch access {
     case .authorized: status = ""
-    case .denied: status = "Notifications are turned off for aniCe in System Settings"
-    case .alertsDisabled: status = "Notification alerts are disabled for aniCe in System Settings"
-    case .notDetermined: status = "Allow notifications to receive SMS alerts"
+    case .denied: status = "Messages alerts are off. Allow aniCe notifications in System Settings."
+    case .alertsDisabled: status = "Messages alerts are off. Enable aniCe alerts in System Settings."
+    case .notDetermined: status = "Messages alerts are off. Allow notifications in aniCe Settings → Permissions."
     }
   }
 
@@ -166,8 +160,6 @@ extension UNUserNotificationCenter: SmsNotificationCenter {
       }
     }
     await startupCleanup?.value
-    requestAuthIfNeeded()
-    if authorizationPending { await withCheckedContinuation { authorizationWaiters.append($0) } }
     await refreshSettings()
     guard generations[note.peerKey, default: 0] == generation, inFlight[note.identifier] == token else { return .cancelled }
     guard preferences.notifications(note.peerKey) else { return .muted }
@@ -175,7 +167,7 @@ extension UNUserNotificationCenter: SmsNotificationCenter {
     case .authorized: break
     case .denied: return .denied
     case .alertsDisabled: return .alertsDisabled
-    case .notDetermined: return .failed
+    case .notDetermined: return .denied
     }
     let content = UNMutableNotificationContent()
     content.title = note.failure ? "Reply not confirmed" : note.address
@@ -265,18 +257,4 @@ extension UNUserNotificationCenter: SmsNotificationCenter {
 
   func clearAll() { for identifier in Set(identifiers.keys).union(inFlight.keys) { clear(identifier: identifier) } }
 
-  private func requestAuthIfNeeded() {
-    guard !hasRequestedAuth else { return }
-    hasRequestedAuth = true
-    authorizationPending = true
-    center.requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
-      Task { @MainActor in
-        guard let self else { return }
-        self.authorizationPending = false
-        let waiting = self.authorizationWaiters; self.authorizationWaiters.removeAll()
-        waiting.forEach { $0.resume() }
-        await self.refreshSettings()
-      }
-    }
-  }
 }

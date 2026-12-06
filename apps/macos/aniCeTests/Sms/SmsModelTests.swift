@@ -711,7 +711,7 @@ final class SmsModelTests: XCTestCase {
     let request = try XCTUnwrap(try lastSent(channel, 5))
     let failed = await model.handle(try records(10, [.text(request.text(0)), .integer(1), .integer(999), .text("sms:1")]), on: channel.descriptor)
     XCTAssertEqual(failed, .handled)
-    XCTAssertEqual(model.status(peer), "Allow SMS access on your phone to read messages")
+    XCTAssertEqual(model.status(peer), "On your phone, open aniCe → Messages and allow SMS access to read messages.")
     XCTAssertFalse(model.more(peer, address: "+15551234567"))
     model.requestMessages(peer, address: "+15551234567")
     await until("retry request") { self.sent(channel, 5).count == 2 }
@@ -777,7 +777,7 @@ final class SmsModelTests: XCTestCase {
     await until("thread request") { self.sent(channel, 2).count == 1 }
     let request = try XCTUnwrap(try lastSent(channel, 2))
     _ = await handle(model, try records(4, [.text(request.text(0)), .integer(1), .integer(0), .text("")]), channel)
-    XCTAssertEqual(model.status(peer), "Allow SMS access on your phone to read conversations")
+    XCTAssertEqual(model.status(peer), "On your phone, open aniCe → Messages and allow SMS access to see conversations.")
     model.requestThreads(peer)
     await until("thread retry") { self.sent(channel, 2).count == 2 }
     let retry = try XCTUnwrap(try lastSent(channel, 2))
@@ -1197,7 +1197,7 @@ final class SmsModelTests: XCTestCase {
     let spy = SmsNotifierSpy(), clock = SmsClock(), model = make(spy, clock)
     let channel = MockSecuredChannel(transport: "lan")
     let peer = try await ready(model, channel)
-    let expected: [(Int64, String, Bool)] = [(1, "Allow SMS on your phone to send replies", true),
+    let expected: [(Int64, String, Bool)] = [(1, "On your phone, open aniCe → Messages and allow SMS access to reply.", true),
                                              (5, "Not confirmed; it may have been sent", true),
                                              (6, "The reply was rejected", false)]
     var alertCount = 0
@@ -1818,7 +1818,7 @@ final class SmsModelTests: XCTestCase {
     XCTAssertEqual(staleDone, .discarded)
     XCTAssertTrue(model.searchResults(peer).isEmpty)
     // Failure codes each report a status and add nothing.
-    let codes: [(Int64, String)] = [(1, "Allow SMS access on your phone to search messages"),
+    let codes: [(Int64, String)] = [(1, "On your phone, open aniCe → Messages and allow SMS access to search."),
       (4, "Search could not complete on the phone"), (5, "Search is unavailable"),
       (6, "The search query was rejected")]
     for (index, row) in codes.enumerated() {

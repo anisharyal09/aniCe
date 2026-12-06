@@ -305,7 +305,7 @@ class SettingsRefinementTests {
                         click(label)
                         assertTrue(automatic.value)
                         assertEquals(2, changes.get())
-                        awaitLabel("On launch when due; daily at 7:30 PM NPT.")
+                        awaitLabel("Checks once daily and on launch when due.")
                         assertNull(find(root(), "Nepal time"))
                     } finally {
                         runner.runOnMainSync { activity.finish() }
@@ -348,7 +348,7 @@ class SettingsRefinementTests {
             assertTrue(drawn.await(10, TimeUnit.SECONDS))
             idle()
             click("More options")
-            awaitLabel("On launch when due; daily at 7:30 PM NPT.")
+            awaitLabel("Checks once daily and on launch when due.")
             runner.runOnMainSync { scale.floatValue = 2f }
             idle()
             capture("automatic-updates-reflow-dark-200")
@@ -363,7 +363,7 @@ class SettingsRefinementTests {
             runner.runOnMainSync { scale.floatValue = 1.2f; direction.value = LayoutDirection.Rtl }
             assertTrue("The RTL settings fixture did not draw", rtlDrawn.await(10, TimeUnit.SECONDS))
             idle()
-            awaitLabel("On launch when due; daily at 7:30 PM NPT.")
+            awaitLabel("Checks once daily and on launch when due.")
             awaitLabel("More options")
             awaitLabel("Check for updates")
             val rtlTree = root()
@@ -647,6 +647,7 @@ class SettingsRefinementTests {
                 awaitLabel("Try beta updates?")
                 pressBack()
                 awaitNoLabel("Try beta updates?")
+                awaitLabel("Get early builds and help test aniCe.")
                 assertFalse(beta.value)
                 assertEquals(0, enables.get())
                 click("Include beta releases")
@@ -1184,16 +1185,16 @@ class SettingsRefinementTests {
                     }
                     assertTrue(drawn.await(10, TimeUnit.SECONDS))
                     idle()
-                    reveal("Reach out")
-                    assertNotNull(find(root(), "Reach out"))
-                    assertNull(find(root(), "Developer"))
-                    val contact = bounds(find(root(), "Reach out"))
-                    val profile = bounds(clickable(find(root(), "@anisharyal09")))
-                    val x = bounds(clickable(find(root(), "X profile")))
-                    val linkedIn = bounds(clickable(find(root(), "LinkedIn profile")))
-                    val row = bounds(clickable(find(root(), "License")))
-                    val email = bounds(clickable(find(root(), "Email")))
-                    val github = bounds(clickable(find(root(), "GitHub form")))
+                    val page = reveal("License", "Report an issue", "GitHub form", "Email",
+                        "Reach out", "@anisharyal09", "X profile", "LinkedIn profile")
+                    assertNull(find(page, "Developer"))
+                    val contact = bounds(find(page, "Reach out"))
+                    val profile = bounds(clickable(find(page, "@anisharyal09")))
+                    val x = bounds(clickable(find(page, "X profile")))
+                    val linkedIn = bounds(clickable(find(page, "LinkedIn profile")))
+                    val row = bounds(clickable(find(page, "License")))
+                    val email = bounds(clickable(find(page, "Email")))
+                    val github = bounds(clickable(find(page, "GitHub form")))
                     assertTrue("GitHub and Email have independent targets", github.right <= email.left)
                     assertEquals("Email stays beside the issue form",
                         github.centerY().toFloat(), email.centerY().toFloat(), 3 * activity.resources.displayMetrics.density)
@@ -1241,10 +1242,11 @@ class SettingsRefinementTests {
                     click("Email")
                     assertEquals(listOf(IssueReport.emailUrl), opened)
                     opened.clear()
-                    reveal("Star aniCe on GitHub")
-                    val support = bounds(clickable(find(root(), "Support aniCe")))
-                    val star = bounds(clickable(find(root(), "Star aniCe on GitHub")))
                     val density = activity.resources.displayMetrics.density
+                    val footer = reveal("Support aniCe", "Star aniCe on GitHub",
+                        minimumHeight = (48 * density).toInt())
+                    val support = bounds(clickable(find(footer, "Support aniCe")))
+                    val star = bounds(clickable(find(footer, "Star aniCe on GitHub")))
                     assertTrue(support.height() >= (48 * density).toInt())
                     assertTrue(star.height() >= (48 * density).toInt())
                     assertEquals("Support and star links share the About content center",
@@ -1253,8 +1255,8 @@ class SettingsRefinementTests {
                     assertTrue("The quiet reminder stays below support without overlapping its target",
                         support.bottom <= star.top)
                     assertTrue("The complete star text remains inside the viewport",
-                        star.left >= bounds(root()).left && star.right <= bounds(root()).right &&
-                            star.bottom <= bounds(root()).bottom)
+                        star.left >= bounds(footer).left && star.right <= bounds(footer).right &&
+                            star.bottom <= bounds(footer).bottom)
                     assertTrue("Rendering About never opens support or GitHub automatically", opened.isEmpty())
                     capture("about-footer-${if (dark) "dark" else "light"}-${(scale * 100).toInt()}-${width.value.toInt()}")
                     click("Star aniCe on GitHub")
@@ -1333,7 +1335,7 @@ class SettingsRefinementTests {
                                             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            TransferView(transfer)
+                                            TransferView(transfer, onChooseFiles = {})
                                             MediaView(media, compact = false, overview = false)
                                         }
                                     }
@@ -1517,15 +1519,19 @@ class SettingsRefinementTests {
         assertTrue(action!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
         idle()
     }
-    private fun reveal(label: String) {
+    private fun reveal(vararg labels: String, minimumHeight: Int = 1): AccessibilityNodeInfo {
         repeat(6) {
-            val node = find(root(), label)
-            if (node != null && node.isVisibleToUser && !bounds(node).isEmpty) return
-            val scroll = scrollable(root())
+            val page = root()
+            if (page != null && labels.all { label ->
+                    val node = find(page, label)
+                    val target = clickable(node) ?: node
+                    target != null && target.isVisibleToUser && bounds(target).height() >= minimumHeight
+                }) return page
+            val scroll = scrollable(page)
             assertNotNull("Missing About scroll container", scroll)
             val area = bounds(scroll)
-            val startY = area.top + area.height() * 3 / 4
-            val endY = area.top + area.height() / 4
+            val startY = area.top + area.height() * 2 / 3
+            val endY = startY - area.height() / 4
             val command = "input swipe ${area.centerX()} $startY ${area.centerX()} $endY 300"
             ParcelFileDescriptor.AutoCloseInputStream(
                 InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
@@ -1533,7 +1539,7 @@ class SettingsRefinementTests {
             idle()
         }
         capture("about-footer-reveal-failure")
-        fail("Could not reveal $label: target=${find(root(), label)?.let { bounds(it) }}, viewport=${bounds(root())}")
+        error("Could not reveal ${labels.joinToString()} within ${bounds(root())}")
     }
     private fun pressBack() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation

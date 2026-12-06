@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.ui.theme.AniCeTheme
 import io.github.anisharyal09.anice.ui.AniCeSegmentedControl
@@ -180,11 +182,69 @@ class ClipboardSurfaceTests {
         assertTrue(service.metaData.getBoolean(TileService.META_DATA_ACTIVE_TILE))
         val handlers = context.packageManager.queryIntentServices(Intent(TileService.ACTION_QS_TILE).setPackage(context.packageName), 0)
         assertEquals(listOf(component.className), handlers.map { it.serviceInfo.name })
-        val launch = SendToMacActivity.clipboardIntent(context)
-        assertEquals(ComponentName(context, SendToMacActivity::class.java), launch.component)
+        val launch = ClipboardTileActivity.clipboardIntent(context)
+        val panel = ComponentName(context, ClipboardTileActivity::class.java)
+        assertEquals(panel, launch.component)
+        val activity = context.packageManager.getActivityInfo(panel, 0)
+        val workspace = context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
+        assertFalse(activity.exported)
+        assertNotEquals(workspace.taskAffinity, activity.taskAffinity)
         assertEquals("io.github.anisharyal09.anice.action.SEND_CLIPBOARD", launch.action)
         assertTrue(launch.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertNull(launch.extras); assertNull(launch.clipData); assertNull(launch.data)
+    }
+
+    @Test fun quickSettingsPanelReturnsToPreviousAppWhenAniCeIsInRecents() {
+        assumeEmulator()
+        assumeTrue("Exercises the Android 14+ PendingIntent tile launch", Build.VERSION.SDK_INT >= 34)
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val context = runner.targetContext
+        val automation = runner.uiAutomation
+        val tile = ComponentName(context, ClipboardTileService::class.java)
+        fun shell(command: String): String =
+            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+                .use { it.bufferedReader().readText() }
+        val alreadyAdded = shell("settings get secure sysui_qs_tiles").trim().split(',').any {
+            it.startsWith("custom(") && ComponentName.unflattenFromString(it.removePrefix("custom(").removeSuffix(")")) == tile
+        }
+        val main = runner.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val monitor = ActivityLifecycleMonitorRegistry.getInstance()
+        fun awaitWindow(packageName: String) {
+            val deadline = SystemClock.uptimeMillis() + 5_000
+            while (SystemClock.uptimeMillis() < deadline) {
+                if (root()?.packageName?.toString() == packageName) return
+                SystemClock.sleep(50)
+            }
+            fail("Expected the active window for $packageName, found ${root()?.packageName}")
+        }
+        try {
+            awaitAction("Favourites")
+            if (!alreadyAdded) shell("cmd statusbar add-tile ${tile.flattenToString()}")
+            shell("am start -W -a android.settings.SETTINGS")
+            awaitWindow("com.android.settings")
+            shell("cmd statusbar expand-settings")
+            awaitWindow("com.android.systemui")
+            shell("cmd statusbar click-tile ${tile.flattenToString()}")
+            awaitWindow(context.packageName)
+            awaitAction("Close")
+            runner.runOnMainSync {
+                val resumed = monitor.getActivitiesInStage(Stage.RESUMED)
+                val panel = resumed.filterIsInstance<ClipboardTileActivity>().single()
+                assertFalse(resumed.contains(main))
+                assertTrue(panel.isTaskRoot)
+                assertNotEquals(main.taskId, panel.taskId)
+            }
+            shell("input keyevent KEYCODE_BACK")
+            awaitWindow("com.android.settings")
+        } finally {
+            shell("cmd statusbar collapse")
+            if (!alreadyAdded) shell("cmd statusbar remove-tile ${tile.flattenToString()}")
+            runner.runOnMainSync {
+                monitor.getActivitiesInStage(Stage.RESUMED).filterIsInstance<ClipboardTileActivity>().forEach { it.finish() }
+                main.finish()
+            }
+        }
     }
 
     @Suppress("DEPRECATION") // Boolean checked-state access remains available on API 29–35.

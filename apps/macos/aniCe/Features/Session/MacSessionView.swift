@@ -223,7 +223,7 @@ struct MacSessionView: View {
   private var presentation: ConnectionPresentation {
     ConnectionPresentation(bluetooth: ownsBluetooth ? model.state : "Disconnected", lan: ownsLan ? lan.state : "Disconnected",
       bluetoothAllowing: ownsBluetooth && model.allowing, lanAllowing: ownsLan && lan.allowing,
-      automatic: ownsBluetooth && model.waitingAutomatically,
+      automatic: ownsBluetooth && model.automaticArmed,
       paused: (ownsBluetooth && model.connectionPauseStatus != nil) || peerPauseStatus != nil)
   }
 
@@ -276,7 +276,7 @@ struct MacSessionView: View {
     case .disconnect:
       if let peer { disconnectDevice(peer) } else { disconnectSelectedDevice() }
     case .cancel:
-      // Cancel ends only this attempt; the automatic preference stays armed.
+      // Cancel stops this attempt and pauses Auto connect until the user chooses Connect.
       model.cancelAttempt()
       lan.cancelAttempt()
     case .stop:
@@ -335,7 +335,7 @@ struct MacSessionView: View {
         let pauseText = pauseStatus(for: peer)
         let state = ConnectionPresentation(bluetooth: bluetoothOwned ? model.state : "Disconnected",
           lan: ownsLan ? lan.state : "Disconnected", bluetoothAllowing: bluetoothOwned && model.allowing,
-          lanAllowing: ownsLan && lan.allowing, automatic: bluetoothOwned && model.waitingAutomatically,
+          lanAllowing: ownsLan && lan.allowing, automatic: bluetoothOwned && model.automaticArmed,
           paused: pauseText != nil)
         let statusText = (bluetoothOwned ? model.connectionPauseStatus : nil)
           ?? (ownsLan && lan.verifyingConnection
@@ -424,6 +424,9 @@ struct MacSessionView: View {
     }
     .buttonStyle(AniCeButtonStyle())
     .disabled(!peerAvailable || (!model.automatic && model.connectionPauseStatus == nil))
+    .help(!peerAvailable ? "Another phone is using this connection." :
+      model.connectionPauseStatus != nil ? "Resume Auto connect." :
+      model.automatic ? "Pause Auto connect." : "Turn on Auto connect to pause it.")
     .popover(isPresented: $showCustomPause, arrowEdge: .bottom) {
       customPausePopover
     }
@@ -518,6 +521,14 @@ struct MacSessionView: View {
       HStack(spacing: 16) {
         Image(systemName: "iphone").font(.system(size: 24)).foregroundStyle(AniCePalette.secondaryText(scheme)).accessibilityHidden(true)
         overviewName
+        if let peer = device, let onRenamePeer {
+          Button { onRenamePeer(peer) } label: {
+            Image(systemName: "pencil").frame(width: 24, height: 24)
+          }
+          .buttonStyle(AniCeHoverButtonStyle())
+          .accessibilityLabel("Edit name on this Mac")
+          .help("Edit this phone’s private nickname")
+        }
         pauseMenu
         if !presentation.connected {
           Button(presentation.action.rawValue) { perform(presentation.action, peer: device) }
@@ -595,24 +606,29 @@ struct MacSessionView: View {
     connect: @escaping () -> Void, cancel: @escaping () -> Void, disconnect: @escaping () -> Void) -> some View {
     let inProgress = active || state == "Connecting"
     let label = state == "Secured" ? "Disconnect" : (inProgress ? "Cancel" : "Connect")
+    let status = verifying ? "Checking connection…" : connectionStateLabel(state)
     let action = Button(label, action: state == "Secured" ? disconnect : (inProgress ? cancel : connect))
       .buttonStyle(AniCeButtonStyle()).disabled(!inProgress && !enabled)
     return ViewThatFits(in: .horizontal) {
       HStack(spacing: 12) {
         Label(name, systemImage: symbol).fixedSize(horizontal: true, vertical: false)
         Spacer(minLength: 8)
-        Text(verifying ? "Checking connection…" : state).font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme)).fixedSize(horizontal: true, vertical: false)
+        Text(status).font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme)).fixedSize(horizontal: true, vertical: false)
         action.fixedSize()
       }
       VStack(alignment: .leading, spacing: 8) {
         Label(name, systemImage: symbol)
         HStack {
-          Text(verifying ? "Checking connection…" : state).font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
+          Text(status).font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
           Spacer(minLength: 8)
           action
         }
       }
     }.padding(.vertical, 10)
+  }
+
+  private func connectionStateLabel(_ state: String) -> String {
+    state == "Secured" ? "Connected" : state
   }
 
   private var detailContent: some View {
@@ -631,8 +647,8 @@ struct MacSessionView: View {
         if device != nil { Text("Trusted device") }
       }.font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
       VStack(spacing: 14) {
-        HStack { Text("Bluetooth"); Spacer(); Text(ownsBluetooth ? model.state : "In use by another phone").foregroundStyle(AniCePalette.secondaryText(scheme)) }
-        HStack { Text("Local network"); Spacer(); Text(ownsLan ? (lan.verifyingConnection ? "Checking connection…" : lan.state) : "In use by another phone").foregroundStyle(AniCePalette.secondaryText(scheme)) }
+        HStack { Text("Bluetooth"); Spacer(); Text(ownsBluetooth ? connectionStateLabel(model.state) : "In use by another phone").foregroundStyle(AniCePalette.secondaryText(scheme)) }
+        HStack { Text("Local network"); Spacer(); Text(ownsLan ? (lan.verifyingConnection ? "Checking connection…" : connectionStateLabel(lan.state)) : "In use by another phone").foregroundStyle(AniCePalette.secondaryText(scheme)) }
       }.font(.callout)
       HStack(spacing: 12) {
         automaticControl
@@ -641,6 +657,7 @@ struct MacSessionView: View {
       }
       if let device {
         VStack(alignment: .leading, spacing: 10) {
+          Text("Device name: \(device.knownDeviceName)").font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
           Text("Security fingerprint").font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
           Text(device.fingerprint).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true).padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -670,19 +687,14 @@ struct MacSessionView: View {
           }
         }.disabled(model.allowing || lan.allowing)
       }
-      if let device {
-        DisclosureGroup("Security") {
-          Text(device.fingerprint).font(.caption.monospaced()).textSelection(.enabled)
-        }
-      }
       Divider()
-      Text("Bluetooth · " + (ownsBluetooth ? (model.state == "Secured" ? "Connected" : model.state) : "Connected to another phone")).font(.subheadline.weight(.medium))
+      Text("Bluetooth · " + (ownsBluetooth ? connectionStateLabel(model.state) : "Connected to another phone")).font(.subheadline.weight(.medium))
       Text(ownsBluetooth ? model.status : "Open the connected phone to manage its Bluetooth session.").font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
       if model.allowing {
         Button(model.state == "Secured" ? "Disconnect Bluetooth" : "Stop allowing Bluetooth", action: model.disconnect).disabled(!ownsBluetooth)
       } else { Button("Allow Bluetooth connections") { model.selectedPeer = device; connectionPause.clear(); model.allowExplicit() }.disabled(!peerAvailable) }
       Divider()
-      Text("Local network · " + (ownsLan ? (lan.state == "Secured" ? "Connected" : lan.state) : "Connected to another phone")).font(.subheadline.weight(.medium))
+      Text("Local network · " + (ownsLan ? connectionStateLabel(lan.state) : "Connected to another phone")).font(.subheadline.weight(.medium))
       Text(ownsLan ? lan.status : "Open the connected phone to manage its local-network session.").font(.callout).foregroundStyle(AniCePalette.secondaryText(scheme))
       if lan.allowing {
         Button(lan.state == "Secured" ? "Disconnect local network" : "Stop allowing local network", action: lan.disconnect).disabled(!ownsLan)

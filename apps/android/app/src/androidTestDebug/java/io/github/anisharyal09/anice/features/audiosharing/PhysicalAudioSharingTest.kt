@@ -45,7 +45,7 @@ class PhysicalAudioSharingTest {
         val run = InstrumentationRegistry.getArguments().getString("physicalPrivateListening")
         assumeTrue("Requires an explicitly authorized physical listening run", run != null)
         require(UUID.fromString(run).toString() == run)
-        require(runner.targetContext.packageName == "io.github.anisharyal09.anice.preview.transfer")
+        require(runner.targetContext.packageName == "io.github.anisharyal09.anice.preview")
         val parent = File(runner.targetContext.filesDir, "audio-sharing-physical")
         check(parent.isDirectory || parent.mkdir())
         check(!Files.isSymbolicLink(parent.toPath()))

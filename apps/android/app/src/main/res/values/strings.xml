@@ -10,6 +10,7 @@
     <string name="fingerprint">Fingerprint</string>
     <string name="identity_description">Your local identity stays the same until you reset it.</string>
     <string name="fingerprint_description">A public fingerprint of this device’s signing key.</string>
+    <string name="reset_identity_heading">Reset device identity</string>
     <string name="reset_identity_description">Creates a new identity. Existing pairings become invalid; you will need to pair your devices again.</string>
     <string name="key_protection">Key protection</string>
     <string name="copy_field">Copy %1$s</string>

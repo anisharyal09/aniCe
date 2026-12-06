@@ -34,6 +34,7 @@ fun FeaturesScreen(
     session: io.github.anisharyal09.anice.features.session.SessionViewModel,
     peers: List<PeerTrustRecord>,
     navigation: AppNavigation,
+    onChooseFiles: () -> Unit,
     favouritesOnly: Boolean = false,
     trustedPeersLoaded: Boolean = false,
 ) {
@@ -49,7 +50,8 @@ fun FeaturesScreen(
             if (panel == AppFeature.Playback) io.github.anisharyal09.anice.features.nowplaying.MediaView(session.media)
             else if (panel == AppFeature.Clipboard) io.github.anisharyal09.anice.features.clipboard.ClipboardView(
                 session.clipboard, peers, openSettings = { navigation.openSettings("Clipboard") })
-            else io.github.anisharyal09.anice.features.transfer.TransferView(session.transfer, peers = peers)
+            else io.github.anisharyal09.anice.features.transfer.TransferView(
+                session.transfer, onChooseFiles, peers = peers)
         }
     } else if (!favouritesOnly && panel == AppFeature.AudioSharing) {
         val trustedMacs = peers.filter { it.active && it.peer.platform == "macos" }.map { it.peer }

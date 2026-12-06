@@ -17,6 +17,8 @@ Shared contract changes and compatibility implications, grouped by application v
 
 ### Changed
 
+- Confirm Mac Core Bluetooth advertising before acknowledging Companion Setup v1 within the two-second budget, and document the Android BLE service-UUID scan filter with pinned-address verification on approval.
+- Keep a pending Phone Audio consent request bound to its original channel across Android activity recreation.
 - Document verified Android speaker fallback, adaptive buffering, and
   transfer pacing without changing wire bytes.
 - Document bounded background sending and Mac render queues. Retained LAN

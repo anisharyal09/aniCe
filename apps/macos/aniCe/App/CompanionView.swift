@@ -4,6 +4,8 @@ import AppKit
 import SwiftUI
 
 struct CompanionView: View {
+  static let maximumHeight: CGFloat = 520
+
   let identity: IdentityViewModel
   let discovery: MacDiscoveryModel
   let pairing: MacPairingModel
@@ -37,6 +39,7 @@ struct CompanionView: View {
           .menuStyle(.borderlessButton).aniCeControlFeedback()
           .menuIndicator(.hidden).fixedSize().accessibilityLabel("More options")
       }
+      .fixedSize(horizontal: false, vertical: true)
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           deviceContent
@@ -59,11 +62,14 @@ struct CompanionView: View {
             }
           }
         }
-      }.fixedSize(horizontal: false, vertical: true).frame(maxHeight: 520)
-      footer
+      }
+      footer.fixedSize(horizontal: false, vertical: true)
     }
     .padding(16)
     .frame(width: 350)
+    // Bound the actual scroll viewport between the header and footer.
+    .frame(maxHeight: Self.maximumHeight)
+    .fixedSize(horizontal: false, vertical: true)
     .background(CompanionMaterialBackground())
     .tint(AniCePalette.primaryText(colorScheme))
     .aniCeAppearance()

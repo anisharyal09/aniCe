@@ -29,7 +29,7 @@ fun AutomaticConnectionToggle(
     checked: Boolean,
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    label: String = "Connect automatically",
+    label: String = "Auto connect",
     description: String? = null,
     compact: Boolean = false,
     descriptionBottomPadding: Dp? = null,

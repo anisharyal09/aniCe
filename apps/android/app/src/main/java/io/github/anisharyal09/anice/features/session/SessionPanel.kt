@@ -7,6 +7,9 @@ import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
 import io.github.anisharyal09.anice.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import io.github.anisharyal09.anice.features.backgroundprobe.hasConnectionSetup
 import io.github.anisharyal09.anice.features.backgroundprobe.rememberCompanionSetup
 import io.github.anisharyal09.anice.features.backgroundprobe.CompanionSetupCopy
@@ -44,6 +47,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.anisharyal09.anice.infrastructure.connections.BluetoothSetupProblem
 import io.github.anisharyal09.anice.infrastructure.connections.CompanionProbe
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
 
@@ -60,7 +67,18 @@ fun SessionPanel(model: SessionViewModel, peers: List<PeerTrustRecord>, onDiscov
     var customPauseHours by rememberSaveable { mutableStateOf("1") }
     var customPauseMinutes by rememberSaveable { mutableStateOf("0") }
     val nearby = CompanionProbe.get(context)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var bluetoothProblem by remember(model) { mutableStateOf(model.bluetoothSetupProblem()) }
+    DisposableEffect(lifecycle, model) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) bluetoothProblem = model.bluetoothSetupProblem()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(model.bluetoothRadioRevision, model.state, model.status) { bluetoothProblem = model.bluetoothSetupProblem() }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        bluetoothProblem = model.bluetoothSetupProblem()
         model.permissionReturned()
     }
     val lan = model.lan
@@ -118,6 +136,16 @@ fun SessionPanel(model: SessionViewModel, peers: List<PeerTrustRecord>, onDiscov
                     automaticNotice?.takeIf { it.first == record.peer.deviceId }?.second
                         ?: pauseStatus ?: peerPauseStatus ?: summary.text
                 } else pauseStatus ?: peerPauseStatus ?: summary.text
+                val setupProblem = bluetoothProblem.takeIf { canUsePeer &&
+                    (bleState == ConnectionState.FAILED || bleState == ConnectionState.DISCONNECTED) }
+                val bluetoothFeedback = setupProblem?.let {
+                    when (it) {
+                        BluetoothSetupProblem.PERMISSION -> "Allow ${if (android.os.Build.VERSION.SDK_INT >= 31) "Nearby devices" else "Location"} access to use Bluetooth."
+                        BluetoothSetupProblem.BLUETOOTH_OFF -> "Bluetooth is off on this phone."
+                        BluetoothSetupProblem.LOCATION_OFF -> "Turn on location services to find your Mac over Bluetooth."
+                        BluetoothSetupProblem.UNAVAILABLE -> "Bluetooth is unavailable on this phone."
+                    }
+                }
                 val feedback = buildList {
                     if (checkingLan) add("Local network: Checking connection…")
                     if (bleSelected && bleState != ConnectionState.SECURED && model.status.isNotBlank())
@@ -163,7 +191,12 @@ fun SessionPanel(model: SessionViewModel, peers: List<PeerTrustRecord>, onDiscov
                 } else null
                 Column(Modifier.fillMaxWidth().padding(vertical = if (compact || flatDeviceLayout) 0.dp else 8.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else if (flatDeviceLayout) 4.dp else 8.dp)) {
                 DeviceSessionCard(record.peer.displayName, summary.state,
-                    if (compact) "" else feedback, canUsePeer, { connect(record) }, model::disconnect,
+                    if (compact) when {
+                        summary.state == ConnectionState.SECURED -> ""
+                        bleState == ConnectionState.FAILED && bleSelected -> bluetoothFeedback ?: model.status
+                        lanState == ConnectionState.FAILED && lanSelected -> lan.status
+                        else -> bluetoothFeedback.orEmpty()
+                    } else feedback, canUsePeer, { connect(record) }, model::disconnect,
                     onConnectionDetails = { if (compact) onOpenDevice(record.peer.deviceId) else { diagnostics = false; showEvents = false; details = if (details == record.peer.deviceId + ":" + record.peer.fingerprint) null else record.peer.deviceId + ":" + record.peer.fingerprint } },
                     summary = summaryText, action = summary.action,
                         detailsExpanded = detailRecord?.peer?.deviceId == record.peer.deviceId, compact = compact,
@@ -211,10 +244,21 @@ fun SessionPanel(model: SessionViewModel, peers: List<PeerTrustRecord>, onDiscov
                 }
                 if (!compact) {
                     HorizontalDivider()
-                    TransportDetails("Bluetooth", bleState, if (bleSelected) model.status else "",
+                    TransportDetails("Bluetooth", bleState, bluetoothFeedback ?: if (bleSelected) model.status else "",
                         canConnect = canUsePeer,
                         onConnect = { connectBluetooth(record) }, onDisconnect = model::disconnectBluetooth,
                         onCancel = model::cancelBluetoothAttempt)
+                    val settingsAction = when (setupProblem) {
+                        BluetoothSetupProblem.PERMISSION -> "Open app settings" to Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                        BluetoothSetupProblem.BLUETOOTH_OFF -> "Bluetooth settings" to Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+                        BluetoothSetupProblem.LOCATION_OFF -> "Location settings" to Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                        else -> null
+                    }
+                    if (settingsAction != null) TextButton(
+                        onClick = { context.startActivity(settingsAction.second) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(settingsAction.first) }
                     if (flatDeviceLayout) HorizontalDivider()
                     TransportDetails("Local network", lanState, if (lanSelected) lan.status else "",
                         canConnect = canUsePeer,
@@ -485,6 +529,9 @@ fun DeviceSessionCard(name: String, state: ConnectionState, status: String,
                     modifier = Modifier.defaultMinSize(minHeight = 32.dp)) { Text(action) }
             }
         }
+        if (status.isNotBlank()) Text(status,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall, color = statusColor)
         return
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -538,7 +585,7 @@ private fun ConnectionStatusLine(
         val label = if (state == ConnectionState.SECURED) {
             if (summary.startsWith("Paused")) summary else "Connected"
         } else summary
-        Text(label, style = MaterialTheme.typography.bodySmall, color = color,
+        Text(label, modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, color = color,
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if (bluetoothConnected) Icon(painterResource(R.drawable.ic_bluetooth), contentDescription = "Bluetooth connected",
             tint = color, modifier = Modifier.size(13.dp))

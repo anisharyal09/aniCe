@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Coordinates opt-in local physical-preview tests through existing feature owners, without recording audio or changing trust.
-#if DEBUG && ANICE_TRANSFER_PREVIEW
+#if DEBUG && ANICE_PREVIEW
 import AppKit
 import Foundation
 
@@ -14,7 +14,7 @@ import Foundation
 
   init?(listening: MacAudioSharingModel, transfer: MacTransferModel,
     connectionState: @escaping () -> String, connect: @escaping () -> Bool) {
-    guard Bundle.main.bundleIdentifier == MacAppStorage.transferPreviewBundleIdentifier,
+    guard Bundle.main.bundleIdentifier == MacAppStorage.previewBundleIdentifier,
       let run = ProcessInfo.processInfo.environment["ANICE_PRIVATE_LISTENING_PHYSICAL"],
       let uuid = UUID(uuidString: run), uuid.uuidString.lowercased() == run else { return nil }
     self.listening = listening

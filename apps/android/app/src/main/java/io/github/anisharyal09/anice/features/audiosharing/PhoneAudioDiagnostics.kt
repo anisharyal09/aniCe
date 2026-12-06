@@ -189,6 +189,6 @@ internal class PhoneAudioDiagnostics(
         const val REPORT_INTERVAL_NS = 1_000_000_000L
         const val MAX_DURATION_NS = 600_000_000_000L
         fun allowed(debuggable: Boolean, packageName: String, requested: Boolean): Boolean =
-            debuggable && packageName == "io.github.anisharyal09.anice.preview.transfer" && requested
+            debuggable && packageName == "io.github.anisharyal09.anice.preview" && requested
     }
 }

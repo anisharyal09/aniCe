@@ -685,7 +685,7 @@ extension MacTransferModel {
 }
 
 extension TransferBatch {
-  private static let manualConfirmationExtensions: Set<String> = [
+  static let manualConfirmationExtensions: Set<String> = [
     "apk", "apks", "apkm", "xapk", "aab",
     "dmg", "pkg", "mpkg", "app",
     "exe", "msi", "deb", "rpm", "appimage",

@@ -19,7 +19,7 @@ Shared product changes, repository structure, documentation and development conv
 - Play Mac audio through Android headphones or the phone speaker, with local
   volume and Balanced or Lower delay buffering. Share eligible phone playback
   to the Mac with one-time Android capture consent.
-- Add opt-in Transfer Preview diagnostics for capture, sending and playback.
+- Add opt-in audio diagnostics for capture, sending and playback.
 
 ### Changed
 
@@ -34,11 +34,19 @@ Shared product changes, repository structure, documentation and development conv
 - Select native CI, dependency review and CodeQL work by changed inputs while preserving an always-reported merge gate and exact-commit release evidence. Share Cargo downloads across compatible jobs.
 - Skip redundant nightly Android emulator runs after successful verification, retain full weekly checks, and run the physical device lab on demand.
 - Cache Gradle downloads in the CodeQL Android job through `setup-java`, consistent with CI and Runtime.
-- Scope `scripts/dev.sh` relaunch quitting to the current build and add `ANICE_KEEP_RUNNING` to launch beside a running copy.
+- Use one isolated **aniCe Preview** per platform for UI and physical testing. The Mac launcher replaces other running preview copies.
 - Add repository status badges and link the roadmap from `README.md` and `DOCS.md`.
 
 ### Fixed
 
+- Enable **Automatically receive files** by default for trusted peers on both platforms (with Mac transfer notification sound off by default), default Desk Deck **Open Mac trackpad for selection** on, start Mac Desk Deck **Approved apps** empty, and show a vertical scrollbar in Mac Paste Tray.
+- Toggle Mac Auto connect off on manual Disconnect or Cancel and restore it on Connect (matching Android), align Mac/Android `"Connect"` wording, and add Android **Transfer notifications** to Settings → Permissions with balanced button sizing.
+- Fix Android Auto connect device lookup on unbonded phones (omitting public-only BLE address scan filtering while keeping exact pinned-address verification), harden Mac companion setup advertising confirmation and cancellation, and refresh Android's Bluetooth GATT cache automatically once on `GATT status 242`.
+- Keep Paste Tray search arrow navigation linear across columns, reconcile Android Phone Audio capture consent state if invalidated externally, and preserve Guide topic routing from About.
+- Keep file review actionable on both platforms: identify the recipient, reject oversized selections early, and list the extensions that require approval in **Send files** and the Guide.
+- Clarify private-nickname editing, phone-speaker playback, and Messages permission guidance in the offline Guide and Messages panel.
+- Describe automatic update checks in daily terms in both apps and the setup guide.
+- Show inline errors for oversized clipboard pastes and confirm copy and send actions in Clipboard History on both platforms.
 - Prevent duplicate approval or rejection of a Mac file offer while preparing its destination.
 - Remove completed PAKE server handles immediately after `Op 5` and recover cleanly from `STATES` mutex poisoning in `core/rust/pairing`.
 - Use `WIFI_MODE_FULL_LOW_LATENCY` for Audio Sharing Wi-Fi locks on all supported Android versions.
@@ -81,7 +89,7 @@ Application release v0.9.0-beta.4, build 90024.
 - Speed up foreground nearby discovery and add bounded trusted reconnect attempts; retain explicit stop/verification boundaries and wait through Mac pairing handoff.
 - Open first-pair comparison directly for one nearby Mac, make native auto-reconnect approval device-specific, and add direct Devices name editors with a smaller native Mac comparison card.
 - Request Android discovery permission once on first unpaired launch, retain clear denial recovery on Home, and pin immediate Bluetooth handoff to the just-verified Mac.
-- Clarify shared LAN demand gates, file-only Disconnect recovery and single-owner Transfer Preview usage across architecture and setup documentation.
+- Clarify shared LAN demand gates, file-only Disconnect recovery and preview ownership across architecture and setup documentation.
 - Document reusable Home action sizing, single-row transfer navigation and compact grouped Settings spacing.
 - Preserve elapsed background LAN idle deadlines through socket replacement and lock/app handoffs; request enabled LAN for new local file actions and clarify Bluetooth fallback.
 - Shorten LAN peer-loss detection without changing BLE liveness, and fix queued-envelope and picker/MTU handoffs that can interrupt a healthy Bluetooth transfer.
@@ -141,7 +149,7 @@ Application release v0.9.0-beta.3, build 90023.
 - Reuse near-black Dock artwork for packaged/default app icons while keeping Mac Dock and Android launcher variants tied to system Light/Dark appearance.
 - Refine Mac window and sidebar sizing while preserving native resizing and window restoration.
 - Refine native beta opt-in confirmation, Android Updates spacing, About contact/report actions and Mac Settings readability; highlight window-free sharing and clarify Bluetooth HID setup.
-- Add isolated Mac, emulator UI and transfer-preview modes without replacing production app installations or their storage.
+- Add isolated development previews without replacing production app installations or their storage.
 - Restore grouped README features, the native technical foundation and repository overview; clarify Now Playing, actionable notifications and the maintainer-beta-to-public-release sequence while retaining setup, privacy, recovery and platform limits.
 - Require successful CI for the exact main commit before release signing, verify both draft assets, and leave final publication to the maintainer. Extend ownership review to release scripts and Android update code.
 - Consolidate installation and update guidance, correct architecture/security claims, remove public maintainer/UX audit notes, and organize changelogs under Added, Changed and Fixed while retaining development history.

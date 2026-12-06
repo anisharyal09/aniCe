@@ -211,16 +211,16 @@ final class TransferModelTests: XCTestCase {
     let peer = try androidPeer()
     let replacementIdentity = try androidPeer(deviceId: peer.deviceId)
 
-    XCTAssertFalse(preferences.enabled(for: peer))
-    preferences.setEnabled(true, for: peer)
-    XCTAssertTrue(TransferAutoReceivePreferences(storage: defaults).enabled(for: peer))
-    XCTAssertFalse(preferences.enabled(for: replacementIdentity))
+    XCTAssertTrue(preferences.enabled(for: peer))
+    preferences.setEnabled(false, for: peer)
+    XCTAssertFalse(TransferAutoReceivePreferences(storage: defaults).enabled(for: peer))
+    XCTAssertTrue(preferences.enabled(for: replacementIdentity))
 
     preferences.prune([replacementIdentity])
-    XCTAssertFalse(preferences.enabled(for: peer))
-    preferences.setEnabled(true, for: replacementIdentity)
+    XCTAssertTrue(preferences.enabled(for: peer))
+    preferences.setEnabled(false, for: replacementIdentity)
     preferences.clear()
-    XCTAssertFalse(preferences.enabled(for: replacementIdentity))
+    XCTAssertTrue(preferences.enabled(for: replacementIdentity))
   }
 
   func testConsentedAndroidOfferIsAcceptedToTheCapturedDestination() async throws {

@@ -84,8 +84,9 @@ class TransferNotification(
         val operationId = UUID.fromString(offer.batch.id).toString()
         val files = "${offer.batch.files.size} file${if (offer.batch.files.size == 1) "" else "s"}"
         val title = if (needsApp) "Open aniCe to receive" else "Incoming files from ${offer.batch.peerName}"
-        val body = if (needsApp) "$files from ${offer.batch.peerName}"
-            else "${files} (${Formatter.formatFileSize(context, offer.batch.totalBytes)})"
+        val summary = if (needsApp) "$files from ${offer.batch.peerName}"
+            else "$files (${Formatter.formatFileSize(context, offer.batch.totalBytes)})"
+        val body = if (offer.batch.requiresManualConfirmation()) "$summary · Review required" else summary
         val notice = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_file_send)
             .setContentTitle(title)

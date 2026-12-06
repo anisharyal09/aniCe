@@ -28,8 +28,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AudioSharingDeviceRegressionTests {
     private fun previewContext() = InstrumentationRegistry.getInstrumentation().targetContext.also {
-        assumeTrue("Requires the explicitly selected isolated Transfer Preview",
-            it.packageName == "io.github.anisharyal09.anice.preview.transfer")
+        assumeTrue("Requires aniCe Preview",
+            it.packageName == "io.github.anisharyal09.anice.preview")
     }
 
     @Suppress("DEPRECATION")

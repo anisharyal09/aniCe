@@ -818,16 +818,19 @@ import OSLog
     allowing = false
     registered = false
     scheduleAutomatic()
-    let old = connection
+    guard let old = connection else {
+      end()
+      return
+    }
     let op = generation
     state = "Disconnected"
     status = "Disconnecting local network…"
     Task {
-      try? await old?.disconnect()
+      try? await old.disconnect()
       if op == generation { end() }
     }
     Task {
-      try? await Task.sleep(for: .seconds(2))
+      try? await Task.sleep(for: .milliseconds(500))
       if op == generation { end() }
     }
   }

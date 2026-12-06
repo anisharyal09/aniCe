@@ -59,7 +59,7 @@ struct MacPhoneAudioDiagnosticReport {
   }
 
   static func allowed(debuggable: Bool, bundleIdentifier: String, requested: Bool) -> Bool {
-    debuggable && bundleIdentifier == "io.github.anisharyal09.anice.preview.transfer" && requested
+    debuggable && bundleIdentifier == MacAppStorage.previewBundleIdentifier && requested
   }
 
   static var runtimeEnabled: Bool {

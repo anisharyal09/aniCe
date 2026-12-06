@@ -13,14 +13,9 @@ private final class SpySmsNotificationCenter: SmsNotificationCenter, @unchecked 
   var removedPending: [[String]] = []
   var access: SmsNotificationAccess = .authorized
   var error: Error?
-  var authRequests = 0
   var holdAdd = false
   var pendingAdds: [(@Sendable (Error?) -> Void)] = []
   func settings(completionHandler: @escaping @Sendable (SmsNotificationAccess) -> Void) { completionHandler(access) }
-  func requestAuthorization(options: UNAuthorizationOptions, completionHandler: @escaping @Sendable (Bool, Error?) -> Void) {
-    authRequests += 1
-    completionHandler(true, nil)
-  }
   func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)?) {
     added.append(request)
     if holdAdd, let completionHandler { pendingAdds.append(completionHandler) }
@@ -74,7 +69,6 @@ final class SmsNotifierTests: XCTestCase {
     XCTAssertEqual(center.added[0].content.subtitle, "Pixel 9")
     XCTAssertTrue(center.added[0].content.threadIdentifier.hasPrefix("anice-sms-thread-"))
     XCTAssertFalse(center.added[0].content.threadIdentifier.contains("+15551234567"))
-    XCTAssertEqual(center.authRequests, 1)
     try exportNotificationReview(center.added[0], category: MacSmsNotifier.notificationCategory, name: "sms-live")
     prefs.set(peer, false)
     await notifier.post(note(peer, body: "Secret", identifier: smsNotificationPrefix + "sms:2"))
@@ -101,7 +95,7 @@ final class SmsNotifierTests: XCTestCase {
     center.access = .denied
     let denied = await notifier.post(note(peer, identifier: "anice-sms-denied"))
     XCTAssertEqual(denied, .denied)
-    XCTAssertTrue(notifier.status.contains("turned off"))
+    XCTAssertTrue(notifier.status.contains("Allow aniCe notifications"))
     center.access = .alertsDisabled
     let disabled = await notifier.post(note(peer, identifier: "anice-sms-disabled"))
     XCTAssertEqual(disabled, .alertsDisabled)
@@ -122,14 +116,18 @@ final class SmsNotifierTests: XCTestCase {
     XCTAssertEqual(center.removedDelivered, [[smsNotificationPrefix + "two"]])
   }
 
-  @MainActor func testAuthorizationIsRequestedAtLaunchNotOnTheFirstMessage() async throws {
+  @MainActor func testMessagesWaitForAuthorizationFromPermissionsSettings() async throws {
     let center = SpySmsNotificationCenter(), peer = phone()
+    center.access = .notDetermined
     let notifier = MacSmsNotifier(preferences: preferences(), center: center)
-    XCTAssertEqual(center.authRequests, 1)
-    await notifier.post(note(peer))
-    await notifier.post(note(peer, identifier: smsNotificationPrefix + "sms:2"))
-    XCTAssertEqual(center.added.count, 2)
-    XCTAssertEqual(center.authRequests, 1)
+    let outcome = await notifier.post(note(peer))
+    XCTAssertEqual(outcome, .denied)
+    XCTAssertTrue(center.added.isEmpty)
+    XCTAssertTrue(notifier.status.contains("Settings → Permissions"))
+    center.access = .authorized
+    let next = await notifier.post(note(peer, identifier: smsNotificationPrefix + "sms:2"))
+    XCTAssertEqual(next, .submitted)
+    XCTAssertEqual(center.added.count, 1)
   }
 
   @MainActor func testDuplicateIdentifiersNeverPostTwice() async throws {

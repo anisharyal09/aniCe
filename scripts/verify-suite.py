@@ -95,18 +95,20 @@ VECTOR_CHECKS = (
 DOCUMENTED_ANDROID_SKIPS = {
     "PhysicalAudioSharingTest#repeatedNativeHeadphonePreparationReportsActualThresholdAndProgress",
     "PhysicalAudioSharingTest#authenticatedListeningRoundUsesRealServiceAndExistingConsent",
-    # These selected non-playback checks require the isolated Transfer Preview;
-    # ordinary connected lanes intentionally use another installed app identity.
+    # These non-playback checks use aniCe Preview; normal-package connected runs skip them.
     "AudioSharingDeviceRegressionTests#installedListeningServiceIsPrivateAndMediaPlaybackScoped",
     "AudioSharingDeviceRegressionTests#audioWorkerUsesOneNativeAudioPriorityThreadAndReleasesIt",
     "AudioSharingDeviceRegressionTests#platformPcmBufferQueryFitsTheBudgetWithoutOpeningAnAudioTrack",
     "AudioSharingDeviceRegressionTests#credentialConsentAndStopFenceWorkerAdmissionWithoutNativePlayback",
-    # Audio-free listening layouts require their isolated emulator-only UI package.
+    # Audio-free layouts and synthetic presentation fixtures require the emulator preview.
     "AudioSharingSurfaceTests#bufferChoicesReflowAcrossThemesWidthsAndTextScalesWithoutStartingAudio",
     "AudioSharingSurfaceTests#compactActionMatchesHomeAndCheckboxLabelTogglesOnlyOnce",
     # Synthetic approval/comparison surfaces are UI-preview emulator tests, not real-device consent.
     "CompanionApprovalRequestTest#enrollmentAlwaysUsesSingleDeviceApprovalForThePinnedMac",
     "CompanionSetupPresentationTest#rotationRetainsOneApprovalAndCancelFencesItsLateResult",
+    "CompanionSetupPresentationTest#failedAttemptRetiresTheChooserSoRetryIsNotFenced",
+    "CompanionSetupPresentationTest#nativeTimeoutOffersRetryButDenialDismissesSetup",
+    "CompanionSetupPresentationTest#failedAttemptRetiresTheChooserSoRetryIsNotFenced",
     "CompanionSetupPresentationTest#aReplacementOwnerDoesNotRepeatAnInterruptedApproval",
     "CompanionSetupPresentationTest#everyEntryPointUsesOneCredentialAndBackgroundOrDismissalCannotRestartIt",
     "CompanionSetupPresentationTest#quietResumeIsCancelledWhenPresentationStopsWithoutShowingACard",
@@ -115,10 +117,16 @@ DOCUMENTED_ANDROID_SKIPS = {
     "ComparisonPresentationTest#comparisonVisibilitySubscribesEvenWhenTheInitialMethodIsNotSas",
     "ComparisonPresentationTest#globalAndAddDeviceSurfacesRenderTheSameLiveCodeAcrossPhaseChanges",
     "HomeVisualReviewTest#nativePresentationStates",
+    "FeatureRowInteractionTests#messagesAppBarBackAndSystemBackCloseOnlyTheOpenConversation",
+    "DeskDeckSurfaceTests#twoFingerTapRightClicksButTwoFingerScrollDoesNot",
+    "SharedFileIntentTest#openingAnExistingWorkspaceKeepsTheDisconnectedShareOnBack",
+    "TransferPresentationTest#fileReviewKeepsItsFilesAndRecipientAcrossActivityRecreation",
+    "TransferPresentationTest#oversizedReviewOffersReselectionAndCannotSendToAReplacementMac",
     "TransferPresentationTest#transferStatesKeepOneOverviewHeadingAndAccessibleActions",
     "TransferPresentationTest#sharedActionMatchesHomeSizeAndFiresOnlyOnce",
     "TransferPresentationTest#groupedSettingsKeepCompactHelpersAndPermissionActions",
     "ClipboardSurfaceTests#preferencesAndHistoryRenderInBothThemesWithoutClipboardReads",
+    "ClipboardSurfaceTests#quickSettingsPanelReturnsToPreviousAppWhenAniCeIsInRecents",
     "IdentityInterchangeTest#executeInterchange",
     "LanNativeTest#rawSocketBaseline",
     "LanNativeTest#protectedTcpInterchange",

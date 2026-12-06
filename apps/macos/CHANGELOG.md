@@ -12,7 +12,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
   preparation and Start/Stop controls. **Also play through Mac speakers** is
   off by default.
 - Play eligible phone audio with per-device receiving consent, off by default.
-- Add opt-in packet arrival and playback diagnostics in the Transfer Preview.
+- Add opt-in packet arrival and playback diagnostics in aniCe Preview.
 - Add default-on combined keyboard/pointer control in armed native pads, with a saved exclusive-mode fallback, release on mode changes and Caps Lock transition tracking from each activation.
 - Protect pinned clips from ordinary deletion, add local history Undo/Redo that respects current capacity and preserves newer captures, and add a separate persistent history pause with custom duration.
 - Add independent sidebar feature pins, wrapping Overview/companion shortcuts and a quiet companion support link.
@@ -45,6 +45,23 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Enable **Automatically receive files** by default (keeping transfer notification sound off by default), toggle **Auto connect** off on manual **Disconnect** or **Cancel** and restore it on **Connect**, start Desk Deck **Approved apps** empty, show a vertical scrollbar in Paste Tray, and align `"Connect"` status copy.
+- Confirm Core Bluetooth advertising before acknowledging Android companion setup requests, coalesce duplicate setup windows, and fence stale cancel/retire teardowns without interrupting unrelated session advertising.
+- Keep Paste Tray search `↑`/`↓` navigation linear across columns so items in columns 2 and 3 remain keyboard-selectable.
+- Sign aniCe Preview with Apple Development for repeat Keychain access and show signing-key recovery when nearby pairing cannot authenticate.
+- Keep the menu-bar companion header and footer clear of scrollable content, including when a disconnected phone has a paused transfer.
+- Let the saved device name expand its fingerprint and private nickname controls in Devices.
+- Label the picker’s next step **Review** and reject selections over 128 files before asking to send.
+- Highlight the active pinned feature, make interrupted-update banners dismissible, and open Updates directly from Review.
+- Give Devices a visible private-name editor, explain when Pause is unavailable, and show one fingerprint per details view.
+- Match shortcut collision checks across all three actions and identify the device in Forget confirmation.
+- Keep Quick Paste Tray search focused during arrow navigation; show oversized-paste errors, history action feedback, and an inline history opt-in.
+- Separate pausing automatic clipboard sends from pausing local history and allow direct entry of history pause durations.
+- Reuse the initial Audio Sharing preparation after a normal stop and show actionable audio errors.
+- Request Messages notification permission through Settings instead of on launch or receipt, keep the guidance inline in Messages, and point SMS access errors to **aniCe → Messages** on the phone.
+- Expose identity reset directly in This device instead of behind **Advanced**.
+- Reopen the main window when reviewing a file offer or opening a Messages notification.
+- Show missing Screen Recording access under Settings → All, and label the identity's current storage as **Login Keychain**.
 - Serialize incoming file offer decisions so a second click cannot start another receive or replace the staging file.
 - Include dates on older Messages timestamps (and years on prior-year items), show dates alongside times in Clipboard activity, Clipboard history, and the Quick Paste Tray, and align Clipboard activity origin labels and history metadata.
 - Update `PairingTests` after `Op 5` server-handle consumption and update the `FeaturesView` guide footer label check in `NavigationAppearanceTests`.
@@ -159,7 +176,7 @@ Application release v0.9.0-beta.3, build 90023.
 - Require confirmation before enabling beta updates and use compact, scalable text across Settings, including embedded feature preferences.
 - Use Reach out for About contacts, keep the name/social actions together at the trailing edge, and open a user-reviewed GitHub report form with app and OS versions.
 - Clarify aniCe trust versus system Bluetooth pairing in Control Android setup and device selection.
-- Add isolated UI and transfer-preview bundles with separate identity/runtime storage and native feature/lifecycle controls; the transfer preview keeps notification permissions realistic without touching production updates.
+- Add an isolated preview bundle with separate identity, permissions and runtime storage.
 - Separate Desk Deck wire validation, native system access, Shortcut execution and device-power reporting from its session model without changing behavior.
 - Restore Mac companion, input, clipboard, file-transfer and setup entry points in the platform README, with links to their detailed limits.
 - **Menu Bar Companion & Quick Paste Tray:** Reorganized into a clean 2x2 grid with instant access to Clipboard Tray (`⌥⌘V`), Control Android, and transport status.

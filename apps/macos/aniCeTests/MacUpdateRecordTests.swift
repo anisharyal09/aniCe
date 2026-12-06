@@ -68,6 +68,18 @@ final class MacUpdateRecordTests: XCTestCase {
     }
   }
 
+  @MainActor func testDismissingTheRecoveryBannerDoesNotEraseTheUpdatesExplanation() {
+    let model = MacUpdateModel(automaticLifecycleEnabled: false, clearNotification: {})
+    model.showStartupRecovery("The previous update did not complete.")
+    XCTAssertFalse(model.recoveryBannerDismissed)
+    model.dismissRecoveryBanner()
+    model.showStartupRecovery(nil)
+    XCTAssertTrue(model.recoveryBannerDismissed)
+    XCTAssertEqual(model.recoveryMessage, "The previous update did not complete.")
+    model.showStartupRecovery("A later update did not complete.")
+    XCTAssertFalse(model.recoveryBannerDismissed)
+  }
+
   func testRollbackMarksFailureBeforeRelaunchingTheRestoredBundle() throws {
     let fixture = try recoveryFixture(.installed)
     defer { try? FileManager.default.removeItem(at: fixture.root) }

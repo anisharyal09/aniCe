@@ -1007,6 +1007,25 @@ class SmsControllerTests {
         assertTrue(h.owner.conversation.isEmpty())
     }
 
+    @Test fun failedSendStaysWithItsDraftWhenAnotherConversationOpens() = runBlocking {
+        val h = Harness(coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+        val draftKey = "local|42"
+        h.owner.saveDraft(draftKey, "hello")
+        h.sender.outcome = SmsSendOutcome(5, "", 0)
+        h.sender.pause = CompletableDeferred()
+        h.owner.select("42")
+        val send = h.owner.send("+1555", "hello", draftKey = draftKey)
+        until { h.sender.bodies.size == 1 }
+        h.owner.select("43")
+        h.sender.pause!!.complete(Unit)
+        send.completion.await()
+        assertEquals("Not confirmed; it may have been sent", h.owner.draftSendError(draftKey))
+        assertNull(h.owner.draftSendError("local|43"))
+        assertEquals("hello", h.owner.draft(draftKey))
+        h.owner.saveDraft(draftKey, "")
+        assertNull(h.owner.draftSendError(draftKey))
+    }
+
     @Test fun aSendWithoutAProviderIdResolvesThroughOneDelayedRecheck() = runBlocking {
         val h = Harness(coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
         val lan = Channel()

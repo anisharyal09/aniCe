@@ -1173,6 +1173,47 @@ final class ClipboardTests: XCTestCase {
     }
   }
 
+  @MainActor func testPausingAutomaticSendingKeepsLocalHistoryRunning() async throws {
+    let h = ClipboardHarness(), channel = ClipboardChannel()
+    try await h.ready(channel)
+    defer { h.owner.invalidate() }
+    h.owner.history.setEnabled(true)
+    try await until { h.owner.history.collecting }
+    h.native.sample = ClipboardSample(text: "baseline", excluded: true, token: "1")
+    h.owner.setAutomatic(true)
+    h.owner.pause(for: .minutes11)
+
+    h.native.sample = ClipboardSample(text: "only in history", token: "2")
+    try XCTUnwrap(h.native.observer)()
+    try await until { h.owner.history.entries.first?.text == "only in history" }
+    XCTAssertFalse(h.owner.busy)
+    h.owner.resume()
+    try XCTUnwrap(h.native.observer)()
+    XCTAssertFalse(h.owner.busy)
+    XCTAssertFalse(channel.sent.contains { $0.kind == 3 })
+  }
+
+  @MainActor func testHistorySendFeedbackStaysBoundToTheOriginalRow() async throws {
+    let h = ClipboardHarness(), channel = ClipboardChannel()
+    try await h.ready(channel)
+    defer { h.owner.invalidate() }
+    let first = ClipboardHistoryEntry(id: "first", text: "one", origin: "mac", timestamp: Date(), credential: nil)
+    let second = ClipboardHistoryEntry(id: "second", text: "two", origin: "mac", timestamp: Date(), credential: nil)
+    h.owner.sendHistory(first)
+    try await until { channel.sent.contains { $0.kind == 5 } }
+    h.owner.sendHistory(second)
+    XCTAssertEqual(h.owner.historySendFeedback?.entryID, first.id)
+    XCTAssertNil(h.owner.historySendFeedback?.result)
+    h.owner.retired(channel.descriptor)
+    XCTAssertEqual(h.owner.historySendFeedback?.entryID, first.id)
+    XCTAssertEqual(h.owner.historySendFeedback?.result, "Delivery unconfirmed")
+  }
+
+  func testTrayNavigationMatchesItsLayoutAtTheNarrowBreakpoint() {
+    for width in [540.0, 541.0, 650.0] { XCTAssertEqual(PasteTrayLayout.columns(width), 1) }
+    XCTAssertEqual(PasteTrayLayout.columns(651), 3)
+  }
+
   @MainActor func testPauseDropsQueuedAutomaticCopyButPreservesManualSend() async throws {
     let h = ClipboardHarness(), c = ClipboardChannel()
     try await h.ready(c)

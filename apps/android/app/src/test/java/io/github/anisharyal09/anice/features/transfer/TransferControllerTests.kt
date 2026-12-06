@@ -13,6 +13,7 @@ import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
 import io.github.anisharyal09.anice.infrastructure.session.SessionDataAdmission
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -30,6 +31,7 @@ import org.junit.Test
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import kotlin.coroutines.ContinuationInterceptor
 
 class MockAndroidSecuredChannel(
     instance: String = "test-token",
@@ -273,6 +275,12 @@ class TransferControllerTests {
         preferences.set(replacementIdentity, true)
         preferences.clear()
         assertFalse(preferences.enabled(replacementIdentity))
+
+        val storageBacked = TransferAutoReceivePreferences(storage = null, defaultEnabled = true)
+        assertTrue(storageBacked.enabled(peer))
+        storageBacked.set(peer, false)
+        assertFalse(storageBacked.enabled(peer))
+        assertTrue(storageBacked.enabled(replacementIdentity))
         owner.dismiss()
     }
 
@@ -409,18 +417,56 @@ class TransferControllerTests {
     }
 
     @Test fun staleFileMetadataCannotFinishANewerOrDismissedReview() {
-        val review = TransferSendReview(TransferController(dispatcher = Dispatchers.Unconfined))
-        val first = review.selectionReturned(true)!!
-        review.dismiss()
-        val second = review.selectionReturned(true)!!
-        review.resolved(emptyList(), first)
-        assertTrue(review.resolving)
-        review.resolved(emptyList(), second)
-        assertFalse(review.resolving)
-        val dismissed = review.selectionReturned(true)!!
-        review.dismiss()
-        review.resolved(emptyList(), dismissed)
-        assertFalse(review.resolving)
+        val owner = TransferController(dispatcher = Dispatchers.Unconfined)
+        owner.activeChannel = MockAndroidSecuredChannel()
+        val review = TransferSendReview(owner)
+        review.installPicker {}
+        assertNull("A picker result without a request must be ignored", review.selectionReturned(1))
+        try {
+            review.chooseFiles()
+            val first = review.selectionReturned(1)!!
+            review.dismiss()
+            review.chooseFiles()
+            val second = review.selectionReturned(128)!!
+            assertNull("A repeated result must not replace the active review", review.selectionReturned(1))
+            review.resolved(emptyList(), first)
+            assertTrue(review.resolving)
+            review.resolved(emptyList(), second)
+            assertFalse(review.resolving)
+            review.chooseFiles()
+            val dismissed = review.selectionReturned(1)!!
+            review.dismiss()
+            review.resolved(emptyList(), dismissed)
+            assertFalse(review.resolving)
+            review.chooseFiles()
+            assertNull(review.selectionReturned(129))
+            assertTrue(review.tooManyFiles)
+            assertFalse(review.resolving)
+            review.chooseFiles()
+            assertNotNull(review.selectionReturned(128))
+            assertFalse(review.tooManyFiles)
+        } finally {
+            owner.endPicker()
+        }
+    }
+
+    @Test fun outgoingPreparationFailureAfterAPreviousCompletionReportsTheNewBatch() = runBlocking {
+        val owner = TransferController(dispatcher = coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+        val channel = MockAndroidSecuredChannel()
+        owner.available(channel)
+        owner.handle(channel.descriptor, TransferMessage.capability().encode())
+        owner.state = TransferState.Completed(UUID.randomUUID().toString(), 1, 1)
+        val id = UUID.randomUUID().toString()
+        try {
+            owner.prepareSources(listOf("unreadable"), batchId = id) {
+                throw java.io.IOException("Source access expired")
+            }
+            withTimeout(2000) { while (owner.state !is TransferState.Failed) yield() }
+            assertEquals(id, owner.lastOutgoingResultId)
+            assertNull(owner.pendingOutgoingBatchId)
+            assertTrue((owner.state as TransferState.Failed).reason.contains("Source access expired"))
+        } finally { owner.dismiss() }
+        assertNull(owner.lastOutgoingResultId)
     }
 
     @Test fun lanAcknowledgementsFitTheChunksActuallyReceived() {

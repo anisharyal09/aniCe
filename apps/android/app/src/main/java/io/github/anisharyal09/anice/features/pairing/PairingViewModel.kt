@@ -235,9 +235,15 @@ class PairingViewModel private constructor(
     }
 
     fun cameraUnavailable() {
-        status =
-            "Camera access is unavailable. Allow camera access in Settings or use the six-digit code."
+        status = cameraUnavailableMessage
     }
+
+    internal fun cameraPermissionRestored() {
+        if (status == cameraUnavailableMessage) status = "Scan the QR code on your Mac, or enter its six-digit code."
+    }
+
+    private val cameraUnavailableMessage =
+        "Camera access is unavailable. Allow camera access in Settings or use the six-digit code."
 
     fun beginQR(text: String) {
         try {
@@ -271,6 +277,7 @@ class PairingViewModel private constructor(
         if (!foreground) { candidate.discard(); return }
         cancel()
         method = PairingMethod.SAS
+        automaticAfterPairing = true
         comparisonAttempt = generation
         nearbyCandidate = candidate
         completedWithComparison = false

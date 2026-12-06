@@ -408,7 +408,7 @@ class AndroidGattTransport(
             return@dispatch
           }
           if (!valid) {
-            if (setupRecovery.retryProfileRead(status)) rediscoverServices(g)
+            if (setupRecovery.retryProfileRead(status, trustedSession)) rediscoverServices(g)
             else finish(false, setupRecovery.profileReadFailure(status, trustedSession).message)
             return@dispatch
           }
@@ -458,7 +458,9 @@ class AndroidGattTransport(
               else ->
                 finish(
                   false,
-                  "The Mac’s Bluetooth services changed during pairing. Start a fresh invitation.",
+                  if (trustedSession)
+                    "The Mac’s Bluetooth services changed. Pairing is still saved. Choose Connect on your Mac, then Connect again here."
+                  else "The Mac’s Bluetooth services changed during pairing. Start a fresh invitation.",
                 )
             }
           }

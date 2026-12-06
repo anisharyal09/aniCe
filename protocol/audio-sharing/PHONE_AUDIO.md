@@ -83,7 +83,9 @@ The Android foreground-service owner holds a job-scoped lease through shared LAN
 infrastructure, not a feature-specific reconnect policy. Native destruction and
 Mac output cleanup fence the next operation and the opposite direction. Pending
 projection consent is bound to the initiating channel and is discarded on
-replacement, cancellation or view disposal. Mac receiving consent persists for
+replacement, cancellation or navigation away from the consent view. Activity
+recreation restores only the reference to the same pending request in memory.
+Mac receiving consent persists for
 the same local identity and full phone credential; that preference alone never
 starts capture.
 

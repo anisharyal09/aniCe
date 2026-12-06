@@ -4,11 +4,11 @@ Transfer batches of 1–128 files between trusted Mac and Android devices over e
 
 ## Sending
 
-Home shows file-send controls after at least one device is trusted. On a new installation, Home directs the user to add a device first.
+Android **Home** and Mac **Overview** show file-send controls after at least one device is trusted. On a new installation, add a device first.
 
-On Mac, Home and Features → File transfer accept file drops; **Choose files** remains available. Picker sends show the selected files and recipient for review. A drop sends to the current compatible Android phone and pins that recipient.
+On Mac, **Overview** and **Features → File transfer** accept drops; **Choose files** also opens the picker. Choose **Review** to check the selected files and recipient and then **Send files** to confirm. On Android, the picker review keeps the selection and recipient through rotation and lets you reconnect to the selected Mac. Both pickers reject selections over 128 files before sending. A Mac drop sends to the current compatible phone and pins that recipient.
 
-The Mac picker confirmation is centered on the initiating display; Home keeps the same File transfer heading size through progress and results.
+The Mac picker confirmation is centered on the initiating display. The **Overview** File transfer heading keeps the same size through progress and results.
 
 **Edge Drop** is on by default at the right edge. It can be moved to the left or top, or turned off in Settings → File transfer; an explicit choice is saved. It appears only for a current Finder file drag on the display containing the drag. Drops accept regular local files already available to Mac, up to 128 per batch. Folders, symbolic links, promised files, unavailable cloud files and mixed unsupported selections are rejected without partial sending. After the receiver verifies a drop, the shelf confirms the file count and recipient before dismissing. Edge Drop uses native drag observation and requires no Accessibility permission.
 
@@ -18,7 +18,7 @@ An accepted drop briefly names its target and follows its own preparation, appro
 
 On Mac hardware that supports haptic feedback, the Edge Drop shelf and in-window target can give a light pulse when a drag enters or a drop is accepted. Edge Drop also gives feedback after verified completion. A pulse at drop time only means the target accepted the drop; check the transfer status for the result.
 
-On Android, **Share → Send to Mac** sends one or more selected files to the connected compatible Mac. The send is pinned to that Mac. Busy or disconnected states offer recovery instead of queuing or redirecting the batch. Text and link sharing keep their existing clipboard flow.
+On Android, **Share → Send to Mac** sends one or more selected files to the connected compatible Mac. The send is pinned to that Mac. If disconnected, choose **Open aniCe** to connect, use Back to return to the original selection, then tap **Retry**. **Close** discards an unsent share. Text and link sharing keep their existing clipboard flow.
 
 Mac sends prefer a ready LAN channel and request bounded setup when needed. If setup fails, the files remain pending with **Retry**, **Send over Bluetooth**, and **Cancel**; Bluetooth never starts silently. Android may use an already-capable BLE channel while LAN setup runs. A batch stays bound to its trusted peer.
 
@@ -28,7 +28,11 @@ With automatic LAN enabled, opening a new file picker or sending a new batch req
 
 Receives default to `~/Downloads/aniCe` on Mac and `Downloads/aniCe` on Android. Each platform can remember a supported local folder and reset to its default. Android uses pending MediaStore entries for the default and a validated document-tree grant for a custom folder; cloud-only providers are unsupported.
 
-Both platforms offer **Automatically receive files** per trusted sender. New pairings enable it on both sides. Existing peers keep their saved choice; no saved choice means off. The receiver captures automatic consent and the destination when a complete offer arrives. Batches containing a flagged filename extension (such as `.apk`, `.dmg`, `.pkg`, `.exe`, `.sh`, or `.mobileconfig`) always require manual approval. The offer shows the save folder and an expandable file list with flagged files first. The check uses filenames and does not inspect file contents. After approval, the app verifies and saves the files. Removing trust clears the sender's consent.
+Both platforms enable **Automatically receive files** by default for trusted senders; turning it off saves an explicit per-sender opt-out. On Mac, background transfer notifications default on with sound off by default. The receiver captures automatic consent and the destination when a complete offer arrives. If any file has an extension below, the recipient must approve the whole batch even with auto-receive on. Alerts say **Review required**, and the offer lists those files first.
+
+**Files that need approval** (also in **Features → Send files** and the Guide): `.aab`, `.action`, `.apk`, `.apkm`, `.apks`, `.app`, `.appimage`, `.applescript`, `.bash`, `.bat`, `.cmd`, `.com`, `.command`, `.deb`, `.dmg`, `.exe`, `.hta`, `.inf`, `.jar`, `.js`, `.jse`, `.lnk`, `.mobileconfig`, `.mpkg`, `.msi`, `.pif`, `.pkg`, `.ps1`, `.reg`, `.rpm`, `.scpt`, `.scr`, `.sh`, `.terminal`, `.vbe`, `.vbs`, `.workflow`, `.wsf`, `.xapk`, `.zsh`.
+
+The check is case-insensitive and uses filenames only. It does not inspect file contents or look inside archives. After approval, the app verifies and saves the files. Removing trust clears the sender's consent.
 
 On Android Home, a pending manual offer appears below the connected device summary and before Quick access. The file list and destination stay visible above the equal-width **Accept** and **Decline** actions.
 

@@ -25,6 +25,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.anisharyal09.anice.AniCeApplication
 import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.R
+import io.github.anisharyal09.anice.features.transfer.fileShareIntent
+import io.github.anisharyal09.anice.features.transfer.isFileShare
 import io.github.anisharyal09.anice.ui.theme.AniCeTheme
 
 internal fun clipboardActionText(action: String?, type: String?, value: CharSequence?): String? {
@@ -80,27 +82,14 @@ internal class SelectionSendState(private val owner: ClipboardController) : View
     fun cancel() { confirming = false; sample = null; sharedLink = null; operation?.let(owner::cancelSelection) }
     override fun onCleared() { cancel() }
 }
-class SendToMacActivity : ComponentActivity() {
+open class SendToMacActivity : ComponentActivity() {
     private lateinit var state: SelectionSendState
     private val app get() = application as AniCeApplication
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val fileShare = try {
-            intent.action == Intent.ACTION_SEND_MULTIPLE || intent.hasExtra(Intent.EXTRA_STREAM) ||
-                intent.clipData?.let { clip -> (0 until minOf(clip.itemCount, 129)).any { clip.getItemAt(it).uri != null } } == true
-        } catch (_: RuntimeException) { false }
-        if (fileShare) {
-            val forwarded = Intent(intent).setClass(this,
-                io.github.anisharyal09.anice.features.transfer.ShareFilesActivity::class.java)
-            forwarded.flags = intent.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-            io.github.anisharyal09.anice.features.transfer.sharedFileUris(intent)?.let { files ->
-                // Carry every launch grant into the file activity, including EXTRA_STREAM-only shares.
-                forwarded.clipData = android.content.ClipData.newRawUri("Shared files", files.first()).apply {
-                    files.drop(1).forEach { addItem(android.content.ClipData.Item(it)) }
-                }
-                forwarded.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            try { startActivity(forwarded) }
+        val fromTile = this is ClipboardTileActivity
+        if (!fromTile && isFileShare(intent)) {
+            try { startActivity(fileShareIntent(this, intent)) }
             catch (_: SecurityException) { Toast.makeText(this, "Could not access the shared files. Share them again from their app.", Toast.LENGTH_LONG).show() }
             finish()
             return
@@ -111,7 +100,7 @@ class SendToMacActivity : ComponentActivity() {
         // Configuration changes retain the ViewModel; process loss never restores text or replays a send.
         when {
             savedInstanceState != null -> state.abandon()
-            intent.action == SEND_CLIPBOARD -> state.openClipboard()
+            fromTile -> state.openClipboard()
             else -> {
                 val text = try {
                     val extra = when (intent.action) {
@@ -154,7 +143,8 @@ class SendToMacActivity : ComponentActivity() {
                     Button(onClick = state::chooseOpenLink, enabled = state.canOpenLink, shape = MaterialTheme.shapes.small) {
                         Text("Open in Mac")
                     }
-                    OutlinedButton(onClick = state::chooseClipboardSend, shape = MaterialTheme.shapes.small) { Text("Send as clipboard") }
+                    OutlinedButton(onClick = state::chooseClipboardSend, enabled = app.clipboard.sharePeer != null,
+                        shape = MaterialTheme.shapes.small) { Text("Send as clipboard") }
                     if (!state.canOpenLink) Text("Connect to a Mac with Open Link support to enable this option.")
                 } else if (state.clipboardMode && operation == null) {
                     val captured = state.sample
@@ -162,8 +152,9 @@ class SendToMacActivity : ComponentActivity() {
                     else if (captured == null) Text("Copy plain text, then open this tile again.")
                     else {
                         Text("${captured.text.toByteArray(Charsets.UTF_8).size} bytes · ${if (captured.sensitive) "Sensitive text" else "Plain text"}")
-                    Text(app.clipboard.sharePeer?.displayName?.let { "To $it" } ?: "Connect your Mac first")
-                        OutlinedButton(onClick = state::send, shape = MaterialTheme.shapes.small) {
+                        Text(app.clipboard.sharePeer?.displayName?.let { "To $it" } ?: "Connect your Mac first")
+                        OutlinedButton(onClick = state::send, enabled = app.clipboard.sharePeer != null,
+                            shape = MaterialTheme.shapes.small) {
                             Icon(painterResource(R.drawable.ic_clipboard), contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Send to Mac")
@@ -206,9 +197,12 @@ class SendToMacActivity : ComponentActivity() {
         app.sessionController.background(this, isChangingConfigurations)
         app.lanSessionController.background(this, isChangingConfigurations)
     }
+}
+
+class ClipboardTileActivity : SendToMacActivity() {
     companion object {
-        private const val SEND_CLIPBOARD = "io.github.anisharyal09.anice.action.SEND_CLIPBOARD"
-        fun clipboardIntent(context: Context): Intent = Intent(context, SendToMacActivity::class.java)
-            .setAction(SEND_CLIPBOARD).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        internal fun clipboardIntent(context: Context): Intent = Intent(context, ClipboardTileActivity::class.java)
+            .setAction("io.github.anisharyal09.anice.action.SEND_CLIPBOARD")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }

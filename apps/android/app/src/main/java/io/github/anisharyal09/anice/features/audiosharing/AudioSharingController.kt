@@ -9,6 +9,7 @@ import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
 import io.github.anisharyal09.anice.infrastructure.connections.WorkerFeatureHandler
 import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.session.Cbor
 import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
@@ -288,7 +289,7 @@ class AudioSharingController internal constructor(
         current = request
         diagnostics = null
         state = 1
-        status = "Preparing headphones for ${descriptor.peer.deviceName}…"
+        status = "Preparing headphones for ${descriptor.peer.displayName}…"
         ownershipChanged(true)
         statusAt = 0
         if (automaticTicks) {
@@ -373,8 +374,8 @@ class AudioSharingController internal constructor(
             state = if (health.rebuffering) 5 else 2
             status = if (health.rebuffering) "Buffering current Mac audio…"
                 else if (health.routeType == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-                    "Playing on phone speaker · from ${request.descriptor.peer.deviceName}."
-                else "Listening to ${request.descriptor.peer.deviceName}."
+                    "Playing on phone speaker · from ${request.descriptor.peer.displayName}."
+                else "Listening to ${request.descriptor.peer.displayName}."
         }
     }
 

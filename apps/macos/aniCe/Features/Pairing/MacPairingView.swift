@@ -11,7 +11,7 @@ struct MacPairingView: View {
   @State private var editingLocalName = false
   @State private var localName = ""
   @State private var resettingTrust = false
-  @State private var forgetID: String?
+  @State private var forgetPeer: DeviceIdentity?
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
@@ -37,14 +37,19 @@ struct MacPairingView: View {
       )
     }
     .confirmationDialog(
-      "Forget this device?",
-      isPresented: Binding(get: { forgetID != nil }, set: { if !$0 { forgetID = nil } })
-    ) {
+      "Forget \(forgetPeer.map { model.displayedName(for: $0) } ?? "this device")?",
+      isPresented: Binding(get: { forgetPeer != nil }, set: { if !$0 { forgetPeer = nil } }),
+      titleVisibility: .visible, presenting: forgetPeer
+    ) { peer in
       Button("Forget device", role: .destructive) {
-        if let id = forgetID { model.forget(id) }
-        forgetID = nil
+        if model.peers.contains(where: {
+          $0.peer.deviceId == peer.deviceId && $0.peer.fingerprint == peer.fingerprint && $0.peer.publicKey == peer.publicKey
+        }) {
+          model.forget(peer.deviceId)
+        }
+        forgetPeer = nil
       }
-    } message: {
+    } message: { _ in
       Text("This removes trust on this Mac. Pair again to reconnect.")
     }
   }
@@ -249,9 +254,11 @@ struct MacPairingView: View {
       } else {
         VStack(spacing: 8) {
           ForEach(model.peers) { record in
-            HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
               Image(systemName: "phone")
                 .foregroundStyle(AniCePalette.accent(scheme))
+                .frame(height: 28)
+                .accessibilityHidden(true)
               DisclosureGroup {
                 Text("Device name: " + record.peer.knownDeviceName).font(.caption)
                 Text(record.peer.groupedFingerprint)
@@ -263,10 +270,12 @@ struct MacPairingView: View {
                 Text(model.displayedName(for: record.peer))
                   .font(.subheadline.weight(.medium))
                   .fixedSize(horizontal: false, vertical: true)
+                  .frame(minHeight: 28, alignment: .leading)
               }
-              Spacer()
+              .disclosureGroupStyle(ClickableDisclosureStyle())
+              .frame(maxWidth: .infinity, alignment: .leading)
               Button("Forget…") {
-                forgetID = record.id
+                forgetPeer = record.peer
               }
               .buttonStyle(AniCeButtonStyle())
               .controlSize(.small)

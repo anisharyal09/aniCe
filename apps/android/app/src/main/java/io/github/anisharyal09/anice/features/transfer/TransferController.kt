@@ -12,6 +12,7 @@ import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
 import io.github.anisharyal09.anice.infrastructure.connections.WorkerFeatureHandler
 import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
 import io.github.anisharyal09.anice.infrastructure.session.SessionException
 import io.github.anisharyal09.anice.infrastructure.session.SessionFailure
@@ -124,6 +125,8 @@ class TransferController(
     val hasCustomReceiveDestination: Boolean get() = destinationPreferences?.hasCustomDestination == true
     var peerConnected by mutableStateOf(false); internal set
     var peerCompatible by mutableStateOf(false); internal set
+    internal var pendingOutgoingBatchId by mutableStateOf<String?>(null)
+    internal var lastOutgoingResultId by mutableStateOf<String?>(null)
     var onPickerChanged: (Boolean) -> Unit = {}
     var onChannelChanged: () -> Unit = {}
     internal var pickerTimeout: Job? = null
@@ -652,16 +655,16 @@ class TransferController(
             return if (handleStatus(message, descriptor)) DataHandling.HANDLED else DataHandling.DISCARDED
         }
         if (message.kind == 9L && message.string(0) == currentBatch?.id) {
-            processMessage(message, descriptor.peer.deviceName, descriptor)
+            processMessage(message, descriptor)
             return DataHandling.HANDLED
         }
         if (message.kind == 2L && (message.string(0) == currentBatch?.id || message.string(0) == retainedBatch?.id)) {
-            processMessage(message, descriptor.peer.deviceName, descriptor)
+            processMessage(message, descriptor)
             return DataHandling.HANDLED
         }
         if (descriptor != activeChannel?.descriptor) return DataHandling.DISCARDED
         if (message.kind == 5L) return handleChunk(message)
-        processMessage(message, descriptor.peer.deviceName, descriptor)
+        processMessage(message, descriptor)
         return DataHandling.HANDLED
     }
 
@@ -687,6 +690,11 @@ class TransferController(
 
 internal fun TransferController.updateState(newState: TransferState) {
         val previous = state
+        lastOutgoingResultId = when (newState) {
+            is TransferState.Failed, TransferState.Cancelled ->
+                currentBatch?.id?.takeUnless { receiving } ?: pendingOutgoingBatchId
+            else -> null
+        }
         if (newState is TransferState.Transferring && previous is TransferState.Paused && newState.fileBytes > previous.fileBytes) { pauseExpiresAt = null; pauseDeadline = null }
         var published = newState
         if (newState is TransferState.Transferring) {
@@ -820,9 +828,9 @@ internal suspend fun <T> awaitTransferResult(
     }
 }
 
-internal suspend fun TransferController.processMessage(message: TransferMessage, peerName: String, descriptor: ChannelDescriptor) {
+internal suspend fun TransferController.processMessage(message: TransferMessage, descriptor: ChannelDescriptor) {
         when (message.kind) {
-            2L -> handleOffer(message, peerName, descriptor)
+            2L -> handleOffer(message, descriptor.peer.displayName, descriptor)
             3L -> handleAccept(message)
             4L -> handleReject(message)
             6L -> handleAck(message)
@@ -897,7 +905,7 @@ internal fun TransferController.invalidateFlow() {
     }
 
 internal fun TransferController.failTransfer(reason: String, preserveRecovery: Boolean = false) {
-        if (state is TransferState.Completed || state is TransferState.Cancelled) return
+        if ((state is TransferState.Completed || state is TransferState.Cancelled) && pendingOutgoingBatchId == null) return
         if (state is TransferState.Failed && failedRecovery != null) return
         val batch = currentBatch
         val channel = activeChannel
@@ -939,6 +947,7 @@ internal fun TransferController.cleanupTransfer(selectChannel: Boolean = true, p
         connectTimeoutJob?.cancel()
         connectTimeoutJob = null
         pendingSend = null
+        pendingOutgoingBatchId = null
         awaitingLan = false
         endPicker()
         destinationPreparation?.cancel(); destinationPreparation = null

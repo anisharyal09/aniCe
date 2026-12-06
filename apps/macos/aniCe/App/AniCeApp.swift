@@ -37,7 +37,7 @@ struct AniCeApp: App {
   @State private var navigation: ConnectionNavigation
   @State private var hotkeyManager: GlobalHotkeyManager?
   @State private var servicesStarted = false
-  #if DEBUG && ANICE_TRANSFER_PREVIEW
+  #if DEBUG && ANICE_PREVIEW
   @State private var physicalListening: AudioSharingPhysicalRunner?
   #endif
   @State private var comparisonPresenter: MacComparisonPresenter?
@@ -45,19 +45,11 @@ struct AniCeApp: App {
   init() {
     precondition(MacAppStorage.isPreview == (Bundle.main.bundleIdentifier == MacAppStorage.previewBundleIdentifier),
       "The preview compilation flag and isolated bundle identifier must agree.")
-    precondition(!MacAppStorage.isTransferPreview || MacAppStorage.isPreview,
-      "The transfer preview requires the isolated preview compilation flag.")
     UserDefaults.standard.register(defaults: [
       "ui.favouriteFeatures": AppFeature.defaultFavourites,
       "ui.companionPinnedFeatures": AppFeature.defaultPinnedToCompanion,
       "ui.sidebarPinnedFeatures": AppFeature.defaultPinnedToSidebar
     ])
-    if MacAppStorage.isTransferPreview {
-      UserDefaults.standard.register(defaults: [
-        "fileTransfer.edgeDrop.enabled": false,
-        "fileTransfer.edgeDrop.edge": EdgeDropEdge.left.rawValue
-      ])
-    }
     let assemblyStarted = ProcessInfo.processInfo.systemUptime
     let clipboard = MacClipboardModel(native: MacClipboard(), history: ClipboardHistory(storage: ClipboardHistoryFile(url: MacAppStorage.applicationSupport.appendingPathComponent("Clipboard/history.json")), preferences: .standard), preferences: ClipboardPreferences(storage: .standard))
     _clipboard = State(initialValue: clipboard)
@@ -79,22 +71,6 @@ struct AniCeApp: App {
     _edgeDrop = State(initialValue: edgeDrop)
     let navigation = ConnectionNavigation()
     _navigation = State(initialValue: navigation)
-    let transferNotifier = MacTransferNotifier(
-      model: transfer,
-      openMainWindow: { [weak navigation] in
-        navigation?.openFeature(.files)
-        for window in NSApp.windows where window.isAniCeMainWindow {
-          window.deminiaturize(nil)
-          window.makeKeyAndOrderFront(nil)
-        }
-        NSApp.activate()
-      }
-    )
-    _transferNotifier = State(initialValue: transferNotifier)
-    transfer.onEvent = { [weak transferNotifier, weak edgeDrop] event in
-      transferNotifier?.handle(event)
-      edgeDrop?.handle(event)
-    }
     let radio = CoreBluetoothPeripheralAdapter()
     let discovery = MacDiscoveryModel(adapter: radio)
     _identity = State(initialValue: identity)
@@ -121,7 +97,7 @@ struct AniCeApp: App {
     phoneAudio.onActiveChanged = { [weak audioSharing] active in
       audioSharing?.setReverseActive(active)
     }
-    #if DEBUG && ANICE_TRANSFER_PREVIEW
+    #if DEBUG && ANICE_PREVIEW
     _physicalListening = State(initialValue: AudioSharingPhysicalRunner(
       listening: audioSharing, transfer: transfer,
       connectionState: { [weak lan] in lan?.state ?? "Unavailable" },
@@ -167,16 +143,6 @@ struct AniCeApp: App {
     let floatingKeyboard = FloatingKeyboardController(model: keyboardTrackpad, preferences: .standard)
     _floatingKeyboard = State(initialValue: floatingKeyboard)
     sms.onLanRequired = { [weak lan] in _ = lan?.requestAutomaticConnection() }
-    smsNotifier.onOpenConversation = { [weak navigation, weak sms, weak pairing] target in
-      guard let sms, let pairing,
-        sms.openNotificationConversation(target, trustedPeers: pairing.peers.map(\.peer)) else { return }
-      navigation?.openFeature(.messages)
-      for window in NSApp.windows where window.isAniCeMainWindow {
-        window.deminiaturize(nil)
-        window.makeKeyAndOrderFront(nil)
-      }
-      NSApp.activate()
-    }
     smsNotifier.onReply = { [weak sms] request in Task { @MainActor in await sms?.reply(request) } }
     let session = MacSessionModel(
       identity: identity.service, adapter: radio, store: { try await pairing.sessionStore() },
@@ -201,7 +167,9 @@ struct AniCeApp: App {
       if (try? MacConnectionPauseMessage.decode(bytes)) == nil { lan?.onApplicationActivity(descriptor, bytes) }
     }
     features.register(lan.rendezvous)
-    features.register(MacCompanionSetup(advertising: { radio.setCompanionSetupAdvertising($0) }))
+    features.register(MacCompanionSetup(
+      advertising: { await radio.setCompanionSetupAdvertising($0) },
+      stopAdvertising: { radio.stopCompanionSetupAdvertising() }))
     features.register(playback)
     features.register(phoneAudio)
     features.register(audioSharing)
@@ -289,7 +257,23 @@ struct AniCeApp: App {
     }
     _pairing = State(initialValue: pairing)
     _session = State(initialValue: session)
-    delegate.configureNotifications(findDevice: notifier, transfer: transferNotifier, sms: smsNotifier,
+    let appDelegate = delegate
+    let transferNotifier = MacTransferNotifier(model: transfer, openMainWindow: { [weak navigation, weak appDelegate] in
+      navigation?.openFeature(.files)
+      appDelegate?.openMainFromCompanion()
+    })
+    _transferNotifier = State(initialValue: transferNotifier)
+    transfer.onEvent = { [weak transferNotifier, weak edgeDrop] event in
+      transferNotifier?.handle(event)
+      edgeDrop?.handle(event)
+    }
+    smsNotifier.onOpenConversation = { [weak navigation, weak sms, weak pairing, weak appDelegate] target in
+      guard let sms, let pairing,
+        sms.openNotificationConversation(target, trustedPeers: pairing.peers.map(\.peer)) else { return }
+      navigation?.openFeature(.messages)
+      appDelegate?.openMainFromCompanion()
+    }
+    appDelegate.configureNotifications(findDevice: notifier, transfer: transferNotifier, sms: smsNotifier,
       notificationMirror: notificationMirrorNotifier)
     Logger(subsystem: Bundle.main.bundleIdentifier ?? "aniCe", category: "Startup")
       .info("event=app_assembly_complete duration_ms=\(Int((ProcessInfo.processInfo.systemUptime - assemblyStarted) * 1000))")
@@ -375,7 +359,7 @@ struct AniCeApp: App {
         keyboardTrackpad: keyboardTrackpad, phoneInput: phoneInput, smsPreferences: smsPreferences,
         onInitialRender: {
           startDeferredServices()
-          #if DEBUG && ANICE_TRANSFER_PREVIEW
+          #if DEBUG && ANICE_PREVIEW
           physicalListening?.start()
           #endif
         }, dndSync: dndSync, deskDeck: deskDeck, phonePower: phonePower, navigation: navigation)

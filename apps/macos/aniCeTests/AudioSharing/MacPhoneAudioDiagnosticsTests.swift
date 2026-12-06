@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor final class MacPhoneAudioDiagnosticsTests: XCTestCase {
   func testRuntimeGateRequiresDebugExactPreviewAndExplicitOptIn() {
-    let preview = "io.github.anisharyal09.anice.preview.transfer"
+    let preview = "io.github.anisharyal09.anice.preview"
     XCTAssertTrue(MacPhoneAudioDiagnostics.allowed(debuggable: true, bundleIdentifier: preview, requested: true))
     XCTAssertFalse(MacPhoneAudioDiagnostics.allowed(debuggable: false, bundleIdentifier: preview, requested: true))
     XCTAssertFalse(MacPhoneAudioDiagnostics.allowed(debuggable: true, bundleIdentifier: preview, requested: false))

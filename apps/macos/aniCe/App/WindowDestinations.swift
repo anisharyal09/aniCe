@@ -155,7 +155,7 @@ struct MacPermissionSummary: View {
       }
       if showGranted {
         permission("System audio recording",
-          status: audioCapturePrepared ? "Allowed this session" : "On demand",
+          status: audioCapturePrepared ? "Prepared this session" : "On demand",
           purpose: "Captures Mac system audio for Audio Sharing (Mac → Phone). Requested when you prepare audio in Audio Sharing.")
         permission("Login Keychain",
           status: "System prompt",
@@ -534,7 +534,7 @@ extension MainWindowView {
             Button { navigation.show(.devices) } label: { Image(systemName: "xmark") }
               .buttonStyle(AniCeHoverButtonStyle()).accessibilityLabel("Close pairing")
           }
-          Toggle("Connect automatically after pairing", isOn: Binding(
+          Toggle("Reconnect automatically", isOn: Binding(
             get: { navigation.automaticAfterPairing && navigation.automaticLanAfterPairing },
             set: { navigation.automaticAfterPairing = $0; navigation.automaticLanAfterPairing = $0 }))
             .toggleStyle(.checkbox).aniCeControlFeedback(feedbackPadding: 3).disabled(pairing.phase == "paired")
@@ -898,7 +898,7 @@ extension MainWindowView {
   }
 
   private var hasMissingPermissions: Bool {
-    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed ||
+    phoneInput.needsPostEventAccess || !clipboard.automaticAccessAllowed || !deskDeck.hasScreenRecordingAccess ||
       notificationPermissionStatus.map { !MacPermissionSummary.notificationsAllowed($0) } == true
   }
 
@@ -907,6 +907,7 @@ extension MainWindowView {
     phoneInput.refreshAccessState()
     clipboard.refreshAccess()
     deskDeck.refreshCapabilities()
+    await sms.refreshNotificationSettings()
   }
 
   @ViewBuilder private func preferenceSection<Content: View>(

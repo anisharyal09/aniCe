@@ -32,13 +32,26 @@ class GattSetupRecoveryTests {
       assertFalse(text.contains("invitation"))
     }
   }
-  @Test fun unavailableProfileReadsRemainFailuresWithoutBlindCacheRetry() {
+  @Test fun unavailableFirstPairProfileReadsRemainFailuresWithoutBlindCacheRetry() {
     for (status in listOf(14, 242)) {
       val recovery = GattSetupRecovery()
       assertFalse(recovery.retryProfileRead(status))
       assertTrue(recovery.profileReadFailure(status).message.contains("GATT status $status"))
       assertTrue(recovery.profileReadFailure(status).message.contains("Mac"))
     }
+  }
+  @Test fun trustedReadStatus242SharesTheSinglePreAuthenticationRefreshBudget() {
+    val readFirst = GattSetupRecovery()
+    assertFalse(readFirst.retryProfileRead(14, trustedSession = true))
+    for (status in listOf(5, 8, 15, 133, 257))
+      assertFalse(readFirst.retryProfileRead(status, trustedSession = true))
+    assertTrue(readFirst.retryProfileRead(242, trustedSession = true))
+    assertFalse(readFirst.retryProfileRead(242, trustedSession = true))
+    assertFalse(readFirst.retrySubscriptionLayout(242))
+
+    val subscriptionFirst = GattSetupRecovery()
+    assertTrue(subscriptionFirst.retrySubscriptionLayout(242))
+    assertFalse(subscriptionFirst.retryProfileRead(242, trustedSession = true))
   }
   @Test fun immediateWriteRejectionPreservesUnknownNativeStatusesAsIoFailures() {
     requireGattWriteSubmission(0)

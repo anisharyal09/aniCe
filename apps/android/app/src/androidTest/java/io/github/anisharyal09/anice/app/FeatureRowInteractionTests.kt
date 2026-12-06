@@ -28,6 +28,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -37,6 +38,38 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FeatureRowInteractionTests {
     @get:Rule val presentation: org.junit.rules.TestRule = EmulatorPresentationRule()
+
+    @Test
+    fun messagesAppBarBackAndSystemBackCloseOnlyTheOpenConversation() {
+        assumeTrue("Navigation fixture runs only on an isolated emulator", Build.HARDWARE in setOf("ranchu", "goldfish"))
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue("Use the isolated UI preview",
+            instrumentation.targetContext.packageName == "io.github.anisharyal09.anice.preview")
+        val activity = instrumentation.startActivitySync(
+            android.content.Intent(instrumentation.targetContext, MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        try {
+            val owner = (activity.application as io.github.anisharyal09.anice.AniCeApplication).sms
+            assertTrue(requireNotNull(awaitControl(instrumentation, "Features")).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            assertTrue(requireNotNull(awaitControl(instrumentation, "Messages")).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.runOnMainSync { owner.select("addr:+1555") }
+            assertNotNull(awaitControl(instrumentation, "Conversations"))
+            assertTrue(requireNotNull(awaitControl(instrumentation, "Back")).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.waitForIdleSync()
+            assertNull(owner.selectedThreadId)
+            assertNotNull("The feature is still open after app-bar Back", awaitControl(instrumentation, "Back"))
+            instrumentation.runOnMainSync {
+                owner.select("addr:+1555")
+                activity.onBackPressedDispatcher.onBackPressed()
+            }
+            assertNull(owner.selectedThreadId)
+            assertNotNull("The feature is still open after system Back", awaitControl(instrumentation, "Back"))
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test
     fun largeTextNavigationRevealsSelectedDestinationAfterBack() {
         assumeTrue("Navigation fixture runs only on an isolated emulator", Build.HARDWARE in setOf("ranchu", "goldfish"))

@@ -209,11 +209,11 @@ struct FeaturesView: View {
       return (current.state == 1 ? "Playing" : "Paused") + (current.title.isEmpty ? "" : " · \(current.title)")
     case .files:
       return switch transfer.state {
-      case .incomingOffer(let batch): "\(batch.files.count) incoming files"
+      case .incomingOffer(let batch): "\(batch.files.count) incoming \(batch.files.count == 1 ? "file" : "files")"
       case .waitingForPeerApproval: "Waiting for approval"
       case .transferring(_, _, let name, _, _, _, _): "\(transfer.receiving ? "Receiving" : "Sending") · \(name)"
       case .paused: "Transfer paused"
-      case .completed(_, let count, _): "\(count) files \(transfer.receiving ? "received" : "sent")"
+      case .completed(_, let count, _): "\(count) \(count == 1 ? "file" : "files") \(transfer.receiving ? "received" : "sent")"
       case .rejected: "Transfer declined"
       case .failed: "Transfer failed"
       case .cancelled: "Transfer cancelled"
@@ -227,7 +227,7 @@ struct FeaturesView: View {
       if peers.contains(where: { sms.connected($0.peer) }) { return "SMS connected" }
       return peers.isEmpty ? "Pair a phone to relay messages" : "Connect your phone"
     case .keyboardTrackpad:
-      return "Control Android · \(keyboardTrackpad.featureSummary)"
+      return keyboardTrackpad.featureSummary
     case .findDevice:
       if findDevice.busy { return "Request in progress" }
       if peers.contains(where: { findDevice.canFind($0.peer) }) { return "Ready to alert your device" }

@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.anisharyal09.anice.BuildConfig
 import io.github.anisharyal09.anice.R
+import io.github.anisharyal09.anice.features.transfer.TransferApprovalInfo
 import io.github.anisharyal09.anice.ui.ExpandableHelpNote
 
 private data class GuideTopicEntry(
@@ -42,7 +43,7 @@ private object GuideCatalog {
             title = "Pairing & Connections",
             summary = "Nearby confirmation, QR scan, manual code entry, and device nicknames.",
             iconRes = R.drawable.ic_devices,
-            body = "Pair in Devices. For nearby pairing, compare all six digits on both screens and confirm on both. With Manual pair, scan the Mac’s QR code or enter its PIN on the phone. If Find nearby says the Mac isn’t offering comparison, open pairing on the Mac, choose Find nearby there, then try again—or use Manual pair.\n\nIf you’re already paired, check Bluetooth and Local network separately in Devices. Resume if paused, or reconnect without pairing again. Bluetooth reconnect in the background needs Android’s native approval. To set up Wi-Fi automatically, enable Use local network automatically in Settings → Connection on both devices.\n\nEdit This device to share a new name, or set a private nickname for a paired device.",
+            body = "Pair in Devices. For nearby pairing, compare all six digits on both screens and confirm on both. With Manual pair, scan the Mac’s QR code or enter its PIN on the phone. If Find nearby says the Mac isn’t offering comparison, open pairing on the Mac, choose Find nearby there, then try again—or use Manual pair.\n\nKeep Auto connect on in Devices (especially on your phone) so aniCe reconnects reliably after locking the screen, switching apps, or clearing recents without manual retries. Setup uses a one-time Android approval—keep Bluetooth (and Location, if prompted) on with your Mac open and unlocked. If a Bluetooth service cache error (GATT status 242) appears after disconnecting from the Mac, aniCe refreshes Android’s Bluetooth cache once automatically; pairing stays saved, so choose Connect on the Mac and tap Connect again (or toggle phone Bluetooth off and on if it persists). To set up Wi-Fi automatically, enable Use local network automatically in Settings → Connection on both devices.\n\nTo rename this phone, open This device → Edit name. A private nickname stays on this phone: tap and hold the Mac’s name in Devices, or open Trust and saved devices and tap the Mac. A nickname never changes the Mac’s own name.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.Permissions,
@@ -63,7 +64,7 @@ private object GuideCatalog {
             title = "Send files & Edge Drop",
             summary = "Encrypted batches up to 128 files, phone Share sheet, and Mac Edge Drop.",
             iconRes = R.drawable.ic_file_send,
-            body = "Open Features → Send files to send a batch of 1–128 files. On your phone, you can also use Share → Send to Mac. On Mac, drag local Finder files to the Edge Drop edge chosen in Settings → File transfer. Edge Drop accepts files, not folders.\n\nChoose Automatically receive files per sender and set the save folder in Mac Settings → File transfer or in the phone’s Send files panel. Without auto-receive, the receiver reviews the offer. Executable, installer, script, and configuration files still ask before saving.\n\nLocal network is faster than Bluetooth. Interrupted transfers keep resume checkpoints for up to 15 minutes. Reconnect to the same peer; after local-network loss, continuing over Bluetooth needs your approval.",
+            body = "Open Features → Send files to send a batch of 1–128 files. On your phone, you can also use Share → Send to Mac. On Mac, drag local Finder files to the Edge Drop edge chosen in Settings → File transfer. Edge Drop accepts files, not folders.\n\nChoose Automatically receive files per sender and set the save folder in Mac Settings → File transfer or in the phone’s Send files panel. Without auto-receive, the receiver reviews the offer.\n\n${TransferApprovalInfo.summary}\n\n${TransferApprovalInfo.details}\n\nLocal network is faster than Bluetooth. Interrupted transfers keep resume checkpoints for up to 15 minutes. Reconnect to the same peer; after local-network loss, continuing over Bluetooth needs your approval.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.ClipboardAndQuickSend,
@@ -84,7 +85,7 @@ private object GuideCatalog {
             title = "Control Mac (from phone)",
             summary = "Use your phone screen and keyboard as a wireless Mac trackpad and keyboard.",
             iconRes = R.drawable.ic_laptop,
-            body = "Connect over Bluetooth, open phone Features → Control Mac and tap Start control. If access is blocked, open Settings → Permissions → Event Posting in aniCe on Mac.\n\nMove with one finger, tap to click, long-press and move to drag, or scroll with two fingers. Type with the phone keyboard; Live typing also sends text as you compose it. Clear only resets the phone editor. If you move the text cursor on Mac or change documents, stop and start control before typing again.",
+            body = "Connect over Bluetooth, open phone Features → Control Mac and tap Start control. If access is blocked, open Settings → Permissions → Event Posting in aniCe on Mac.\n\nMove with one finger, tap to click, or hold and move to drag. Move two fingers to scroll or tap with two fingers to right-click. Type with the phone keyboard; Live typing also sends text as you compose it. Clear only resets the phone editor. If you move the text cursor on Mac or change documents, stop and start control before typing again.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.ControlAndroidAndFloatingKey,
@@ -105,21 +106,21 @@ private object GuideCatalog {
             title = "Now Playing & audio output",
             summary = "Track details, artwork, player selection and supported playback and volume controls.",
             iconRes = R.drawable.ic_media_note,
-            body = "Open Features → Now Playing to control Mac playback. Home and the Mac menu bar also offer playback controls when available. Check Mac Playback setup if your player needs access. Artwork needs a local-network connection; audio stays on the Mac.\n\nOutput volume changes the Mac’s audio output; player volume changes only the selected player. Phone volume buttons can adjust supported Mac output while the playback panel is active. Phone notification and lock-screen controls need Android background connection setup.",
+            body = "Open Features → Now Playing to control Mac playback. Android Home, Mac Overview and the Mac menu bar also offer playback controls when available. Check Mac Playback setup if your player needs access. Artwork needs a local-network connection; audio stays on the Mac.\n\nOutput volume changes the Mac’s audio output; player volume changes only the selected player. Phone volume buttons can adjust supported Mac output while the playback panel is active. Phone notification and lock-screen controls need Android background connection setup.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.AudioSharing,
             title = "Audio Sharing (Experimental)",
             summary = "Stream Mac system audio to your phone or share eligible phone media to your Mac over LAN.",
             iconRes = R.drawable.ic_headphones,
-            body = "Audio Sharing requires a local-network connection (automatic over Bluetooth when enabled on both devices, or manual Allow on Mac and Connect on Android). Only one direction can run at a time.\n\nMac → Phone: On Android, allow Mac audio and connect headphones (confirm Bluetooth or USB routes if prompted) or enable phone speaker fallback (not private). On Mac, choose Prepare system audio… (granting System Audio Recording if prompted), then Start listening. Also play through Mac speakers is off by default; Playback options on Android offer Balanced or Lower delay buffering.\n\nPhone → Mac (Phone Audio): On Mac, enable Allow audio from this phone (off by default). On Android, tap Share phone audio and approve the single-use screen-capture prompt. Only eligible app audio is sent—calls, the microphone and opted-out apps are excluded, and phone playback stays unmuted.",
+            body = "Audio Sharing requires a local-network connection (automatic over Bluetooth when enabled on both devices, or manual Allow on Mac and Connect on Android). Only one direction can run at a time.\n\nMac → Phone: On Android, allow Mac audio and connect headphones (confirm Bluetooth or USB routes if prompted) or enable phone speaker fallback to play out loud through the phone speaker. On Mac, choose Prepare system audio… (granting System Audio Recording if prompted), then Start listening. Also play through Mac speakers is off by default; Playback options on Android offer Balanced or Lower delay buffering.\n\nPhone → Mac (Phone Audio): On Mac, enable Allow audio from this phone (off by default). On Android, tap Share phone audio and approve the single-use screen-capture prompt. Only eligible app audio is sent—calls, the microphone and opted-out apps are excluded, and phone playback stays unmuted.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.MessagesAndSms,
             title = "Messages & SMS relay",
             summary = "Read SMS conversations on Mac and reply directly through your phone's SIM.",
             iconRes = R.drawable.ic_sms,
-            body = "Grant SMS access in the phone Messages panel, then browse conversations, search and send replies over an existing connection. Choose SIM requests an optional active-SIM list; missing Phone state access is recovered in phone Settings → Permissions → SIM selection. Default-SIM sending does not need that list. The Mac Messages gear opens per-phone notification settings and Connection details inline. Radio acceptance is not recipient delivery; an unconfirmed reply may have been sent and is not retried automatically.",
+            body = "Grant SMS access in the phone’s aniCe Messages panel, then browse conversations, search and send replies over an existing connection. For alerts on your Mac, allow notifications in aniCe Settings → Permissions there; conversations still update without them. Choose SIM requests an optional active-SIM list; missing Phone state access is recovered in phone Settings → Permissions → SIM selection. Default-SIM sending does not need that list. The Mac Messages gear opens per-phone notification settings and Connection details inline. Radio acceptance is not recipient delivery; an unconfirmed reply may have been sent and is not retried automatically.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.NotificationsAndCalls,

@@ -6,7 +6,7 @@ Messages relays incoming Android SMS to Mac notifications and lets the Mac brows
 
 Mac reply drafts and the selected phone/conversation remain in memory across panel navigation and temporary disconnection. Each phone's conversation and drafts are scoped to its full device credential. Switching phones restores only that phone's context. Trust removal, identity reset and Quit clear this presentation state; received messages must be loaded again after reconnection.
 
-Android keeps each local conversation's draft, SIM choice and pending send in the SMS owner across panel navigation. Returning to a pending send does not submit it again. Successful sends clear only their submitted draft; failed or unconfirmed sends retain it. Identity reset clears this presentation state and fences late send results.
+Android keeps each local conversation's draft, SIM choice and pending send in the SMS owner across panel navigation. Returning to a pending send does not submit it again. Successful sends clear only their submitted draft; failed or unconfirmed sends retain it and show the result above that conversation's composer. Identity reset clears this presentation state and fences late send results.
 
 Open **Features → Messages** on either platform. Viewing messages never writes to Android's system SMS provider (reserved for the default SMS app), and unread counts come from unread incoming SMS provider rows; in-memory session state tracks the latest viewed timestamp per conversation to clear aniCe's own unread indicators until a newer message arrives. No contacts permission or lookup is used.
 
@@ -77,7 +77,7 @@ Replies over 24,576 UTF-8 bytes are rejected rather than truncated. An oversized
 
 **Reply not confirmed** is a review-only native alert with no inline resend action. Its tap selects the original conversation without approving another send. Native callbacks carry an opaque local submission token; an old, dismissed or failed alert cannot reply to a replacement. Later submission callbacks remove retired alerts without clearing a newer alert that reused the identifier. Opening a conversation preserves other phone/conversation drafts and never marks messages read.
 
-Authorization is requested at Mac launch. Permission, alert availability and submission failures appear in the panel. Focus and macOS presentation settings can suppress an accepted notification. A provider row fetched before its live copy does not consume the notification; only successful notification submission suppresses repeat announcements. SMS notifications are cleared on quit and leftover identifiers are removed at startup.
+To receive Messages alerts, choose **Allow notifications** in Mac **aniCe Settings → Permissions**. Messages does not request authorization at launch or when an SMS arrives. Permission, alert availability and submission failures appear in the panel. Focus and macOS presentation settings can suppress an accepted notification. A provider row fetched before its live copy does not consume the notification; only successful notification submission suppresses repeat announcements. SMS notifications are cleared on quit and leftover identifiers are removed at startup.
 
 ## Connection and content limits
 

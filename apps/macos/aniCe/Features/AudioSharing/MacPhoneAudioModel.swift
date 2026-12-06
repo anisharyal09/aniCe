@@ -474,7 +474,7 @@ import Observation
         } catch {
           if token == self.generation {
             self.retired(channel.descriptor)
-            self.status = "Phone audio DATA could not be sent. Reconnect LAN, then retry."
+            self.status = "Phone audio lost its local network connection. Reconnect and try again."
           }
           return
         }

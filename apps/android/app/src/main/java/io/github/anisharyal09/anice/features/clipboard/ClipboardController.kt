@@ -70,6 +70,7 @@ class ClipboardController(
     private val epoch = UUID.randomUUID().toString()
     private var revision = 0L
     private var outgoing: Outgoing? = null
+    private var historySend: CompletableDeferred<String>? = null
     private var selectionOperation: ClipboardSendOperation? = null
     private var selectionJob: Job? = null
     private var selectionDeadline: Long? = null
@@ -159,12 +160,31 @@ class ClipboardController(
         historyToken = sample.token
         history.record(sample, "phone")
     }
-    fun copyHistory(entry: ClipboardHistoryEntry) {
+    fun copyHistory(entry: ClipboardHistoryEntry): Boolean {
         applying = true
-        try { if (!native.write(entry.text, false)) status = "Could not copy text" else status = "Copied" }
+        try {
+            val copied = native.write(entry.text, false)
+            status = if (copied) "Copied" else "Could not copy text"
+            return copied
+        }
         finally { applying = false }
     }
-    fun sendHistory(entry: ClipboardHistoryEntry) { submit(ClipboardSample(entry.text), 0L) }
+
+    suspend fun sendHistory(entry: ClipboardHistoryEntry): String {
+        if (busy || historySend != null) return "Another send is in progress"
+        if (selected?.let(::supports) != true) return "Connect first"
+        val completion = CompletableDeferred<String>()
+        historySend = completion
+        submit(ClipboardSample(entry.text), 0L)
+        if (!busy) finishHistorySend(status)
+        return completion.await()
+    }
+
+    private fun finishHistorySend(result: String) {
+        val completion = historySend
+        historySend = null
+        completion?.complete(result)
+    }
     fun captureManual(): ClipboardSample? {
         if (focusedWindows.isEmpty() && manualWindows.isEmpty()) return null
         return native.read()?.takeIf { validHistoryText(it.text) }
@@ -236,10 +256,16 @@ class ClipboardController(
             }
             if (generation != sampling || selected?.let(::key) != key(peer) || auto && !automatic) return@launch
             preparingAutomatic = false
-            if (pair == null || pair.first.size !in 1..65536 || revision >= 4294967295L) { busy = false; status = "Choose plain text up to 64 KiB"; completeSelection(ClipboardSendResult.INVALID); return@launch }
+            if (pair == null || pair.first.size !in 1..65536 || revision >= 4294967295L) {
+                busy = false
+                status = "Choose plain text up to 64 KiB"
+                finishHistorySend(status)
+                completeSelection(ClipboardSendResult.INVALID)
+                return@launch
+            }
             val begin = ClipboardMessage.of(3, Cbor.Text(epoch), Cbor.Integer(++revision), Cbor.Text(UUID.randomUUID().toString()), Cbor.Integer(mode), Cbor.Bool(sample.sensitive), Cbor.Integer(pair.first.size.toLong()), Cbor.Integer((pair.first.size + 3071L) / 3072), Cbor.Bytes(pair.second))
             val item = Outgoing(peer, begin, pair.first, minOf(now() + 30000, selectionDeadline ?: Long.MAX_VALUE), sample)
-            outgoing = item; status = "Sending to ${peer.deviceName}"; onLanRequired()
+            outgoing = item; status = "Sending to ${peer.displayName}"; onLanRequired()
             item.job = scope.launch { deliver(item) }; schedule()
         }
     }
@@ -266,7 +292,9 @@ class ClipboardController(
         val k = key(descriptor.peer)
         if (links.values.none { key(it.channel.descriptor.peer) == k }) {
             histories[k]?.incoming = null
-            if (outgoing?.peer?.let(::key) == k) cancel()
+            if (outgoing?.peer?.let(::key) == k || (historySend != null && selected?.let(::key) == k)) {
+                cancel("Delivery unconfirmed")
+            }
             if (selected?.let(::key) == k) { pending = null; preview = null; sampling++; preparingAutomatic = false; busy = false }
         }
         updateObservation(); schedule()
@@ -322,6 +350,7 @@ class ClipboardController(
                 if (code == 0L && !openingLink) recordActivity(item.sample, received = false, peer = item.peer)
                 completeSelection(if (code == 0L) ClipboardSendResult.APPLIED else if (code == null) ClipboardSendResult.UNCONFIRMED else ClipboardSendResult.REJECTED)
                 outgoing = null; busy = false; preview = null
+                finishHistorySend(status)
                 val next = pending; pending = null
                 if (next != null && automatic && focused) submit(next, 1L)
                 schedule()
@@ -430,12 +459,17 @@ class ClipboardController(
         preview = null; schedule()
     }
     fun cancel() {
+        cancel("Clipboard send cancelled")
+    }
+
+    private fun cancel(historyResult: String) {
         completeSelection(ClipboardSendResult.CANCELLED)
         selectionJob?.cancel(); selectionJob = null; selectionOperation = null; selectionDeadline = null
         sampling++; preparingAutomatic = false; pendingFocusSample = false; pending = null; preview = null
         val item = outgoing; outgoing = null; busy = false
         item?.job?.cancel()
         item?.attempted?.forEach { d -> links[d.transport]?.takeIf { live(d) }?.let { enqueue(it, ClipboardMessage.id(7, item.begin.text(2))) } }
+        finishHistorySend(historyResult)
         schedule()
     }
     private fun recordActivity(sample: ClipboardSample, received: Boolean, peer: DeviceIdentity) {
@@ -471,7 +505,10 @@ class ClipboardController(
         }
         histories.entries.removeAll { (k, h) -> h.terminal.isEmpty() && h.incoming == null && links.values.none { key(it.channel.descriptor.peer) == k } }
         if (selectionDeadline?.let { it <= time } == true) { completeSelection(ClipboardSendResult.UNCONFIRMED); cancel(); status = "Delivery unconfirmed" }
-        if (outgoing?.deadline?.let { it <= time } == true) { cancel(); status = "Delivery unconfirmed" }
+        if (outgoing?.deadline?.let { it <= time } == true) {
+            cancel("Delivery unconfirmed")
+            status = "Delivery unconfirmed"
+        }
         schedule()
     }
     private fun schedule() {

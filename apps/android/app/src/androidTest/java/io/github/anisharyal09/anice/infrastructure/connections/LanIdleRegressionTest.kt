@@ -49,8 +49,7 @@ class LanIdleRegressionTest {
     private suspend fun fixture(now: () -> Long = SystemClock::elapsedRealtime): Fixture = withContext(Dispatchers.Main) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as AniCeApplication
         assumeTrue("Only an isolated test target may exercise policy state",
-            app.packageName in setOf("io.github.anisharyal09.anice.preview",
-                "io.github.anisharyal09.anice.preview.transfer", "io.github.anisharyal09.anice.preview.transfer.regression"))
+            app.packageName == "io.github.anisharyal09.anice.preview")
         Fixture(app, now)
     }
 

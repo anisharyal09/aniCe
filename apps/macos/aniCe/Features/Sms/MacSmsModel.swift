@@ -1027,7 +1027,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
         }
       }
       state.status = state.threads.isEmpty ? "No conversations on your phone" : "\(state.threads.count) conversations"
-    case 1: state.status = "Allow SMS access on your phone to read conversations"
+    case 1: state.status = "On your phone, open aniCe → Messages and allow SMS access to see conversations."
     case 4: state.status = "Too many conversations share a timestamp to load this page"
     default: state.status = "Conversations are unavailable"
     }
@@ -1050,7 +1050,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
       if search.results.isEmpty { search.note = "No matching messages" }
       else if search.more && searchCapped(search) { search.note = "Refine the search" }
       else { search.note = "\(search.results.count) results" }
-    case 1: search.note = "Allow SMS access on your phone to search messages"
+    case 1: search.note = "On your phone, open aniCe → Messages and allow SMS access to search."
     case 4: search.note = "Search could not complete on the phone"
     case 5: search.note = "Search is unavailable"
     case 6: search.note = "The search query was rejected"
@@ -1094,7 +1094,7 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
     guard m.number(1) == 0 else {
       // A failed newest-page refresh leaves older paging state untouched; a failed older page stops offering more.
       if !refreshing { conversation.more = false }
-      state.status = m.number(1) == 1 ? "Allow SMS access on your phone to read messages"
+      state.status = m.number(1) == 1 ? "On your phone, open aniCe → Messages and allow SMS access to read messages."
         : m.number(1) == 4 ? "This timestamp group is too large to page" : "Messages are unavailable"
       if let pending = state.pendingHistory {
         state.pendingHistory = nil
@@ -1158,7 +1158,8 @@ func smsCompareMessageIds(_ a: String, _ b: String) -> Int {
       state.status = "Sent"
     } else {
       dropPending(state, send)
-      state.status = code == 1 ? "Allow SMS on your phone to send replies" : code == 5 ? "Not confirmed; it may have been sent" : "The reply was rejected"
+      state.status = code == 1 ? "On your phone, open aniCe → Messages and allow SMS access to reply."
+        : code == 5 ? "Not confirmed; it may have been sent" : "The reply was rejected"
       if code == 1 || code == 5 {
         _ = await notifier.post(failureNote(key(send.descriptor.peer), send.descriptor.peer.deviceName, send.address, send.threadId))
       }

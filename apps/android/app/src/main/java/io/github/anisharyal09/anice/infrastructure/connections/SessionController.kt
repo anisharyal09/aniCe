@@ -31,6 +31,8 @@ enum class ConnectionState {
   FAILED,
 }
 
+internal enum class BluetoothSetupProblem { PERMISSION, BLUETOOTH_OFF, LOCATION_OFF, UNAVAILABLE }
+
 internal fun retainForegroundSession(requested: Boolean, presented: Boolean, state: ConnectionState, renewing: Boolean) =
   requested && presented && state == ConnectionState.SECURED && !renewing
 
@@ -50,7 +52,7 @@ class SessionController(application: Application) {
   var state by mutableStateOf(ConnectionState.DISCONNECTED)
     private set
 
-  var status by mutableStateOf("Open Allow connections on your Mac, then connect here.")
+  var status by mutableStateOf("Choose Connect on your Mac, then connect here.")
     private set
 
   var selected by mutableStateOf<DeviceIdentity?>(null)
@@ -69,6 +71,8 @@ class SessionController(application: Application) {
   var beforeRequest: (DeviceIdentity) -> Unit = {}
   internal var beforeCancelAttempt: () -> Unit = {}
   var radioChanged: (Boolean) -> Unit = {}
+  internal var bluetoothRadioRevision by mutableIntStateOf(0)
+    private set
   internal var foregroundChanged: () -> Unit = {}
   internal var automaticRecoveryReserved: () -> Boolean = { false }
   internal fun automaticPolicyChanged() = reconcileWorkRecovery()
@@ -135,8 +139,7 @@ class SessionController(application: Application) {
           if (!foreground || recoveryPaused || !app.sessionPeers.permits(peer)) return@launch
           connect(peer, candidate)
           progress.first { it.state != ConnectionState.CONNECTING }
-          if (state == ConnectionState.FAILED &&
-              app.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled != true) return@launch
+          if (state == ConnectionState.FAILED && bluetoothSetupProblem() != null) return@launch
           if (state == ConnectionState.SECURED || lastFailure in listOf(SessionFailure.UNTRUSTED_PEER,
                 SessionFailure.AUTHENTICATION, SessionFailure.STATE)) return@launch
         }
@@ -190,8 +193,10 @@ class SessionController(application: Application) {
               intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) != BluetoothAdapter.STATE_ON)
         )
           cancel()
-        if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED)
+        if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+          bluetoothRadioRevision++
           radioChanged(intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_ON)
+        }
       }
     }
 
@@ -214,6 +219,21 @@ class SessionController(application: Application) {
       else listOf(Manifest.permission.ACCESS_FINE_LOCATION))
       .filter { ContextCompat.checkSelfPermission(app, it) != PackageManager.PERMISSION_GRANTED }
       .toTypedArray()
+
+  @SuppressLint("MissingPermission")
+  internal fun bluetoothSetupProblem(): BluetoothSetupProblem? {
+    if (missingPermissions().isNotEmpty()) return BluetoothSetupProblem.PERMISSION
+    return try {
+      val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
+      when {
+        adapter == null -> BluetoothSetupProblem.UNAVAILABLE
+        !adapter.isEnabled -> BluetoothSetupProblem.BLUETOOTH_OFF
+        Build.VERSION.SDK_INT <= 30 &&
+          app.getSystemService(LocationManager::class.java)?.isLocationEnabled != true -> BluetoothSetupProblem.LOCATION_OFF
+        else -> null
+      }
+    } catch (_: SecurityException) { BluetoothSetupProblem.PERMISSION }
+  }
 
   /** Only an explicit foreground setup may temporarily retain an already-authenticated channel for the OS dialog. */
   internal fun beginCompanionSetup(peer: DeviceIdentity): CompanionSetupTarget? {
@@ -355,24 +375,14 @@ class SessionController(application: Application) {
     automaticAttempt = automatic
     beforeConnect()
     selected = peer
-    if (missingPermissions().isNotEmpty()) {
-      fail("Allow Bluetooth access in app settings, then retry.")
-      return
-    }
-    try {
-      if (app.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled != true) {
-        fail("Turn on Bluetooth, then retry.")
-        return
-      }
-      if (
-        Build.VERSION.SDK_INT <= 30 &&
-          app.getSystemService(LocationManager::class.java)?.isLocationEnabled != true
-      ) {
-        fail("Turn on location services for nearby scanning, then retry.")
-        return
-      }
-    } catch (_: SecurityException) {
-      fail("Bluetooth permission changed. Allow access and retry.")
+    val setupProblem = bluetoothSetupProblem()
+    if (setupProblem != null) {
+      fail(when (setupProblem) {
+        BluetoothSetupProblem.PERMISSION -> "Allow nearby device access in app settings, then retry."
+        BluetoothSetupProblem.BLUETOOTH_OFF -> "Turn on Bluetooth, then retry."
+        BluetoothSetupProblem.LOCATION_OFF -> "Turn on location services for nearby scanning, then retry."
+        BluetoothSetupProblem.UNAVAILABLE -> "Bluetooth is unavailable on this phone."
+      })
       return
     }
     state = ConnectionState.CONNECTING
@@ -583,7 +593,7 @@ class SessionController(application: Application) {
     }
   }
 
-  fun cancel(message: String = "Open Allow connections on your Mac to reconnect.",
+  fun cancel(message: String = "Choose Connect on your Mac to reconnect.",
     preserveForegroundRecovery: Boolean = false) {
     clearManualGrace()
     if (!preserveForegroundRecovery) stopForegroundRecovery()

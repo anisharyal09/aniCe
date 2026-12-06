@@ -3,6 +3,7 @@
 import AppKit
 import Foundation
 import Observation
+import OSLog
 
 protocol AudioSharingCapturing: Actor {
   func prepare() throws
@@ -65,6 +66,8 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
   private var generation = 0
   private var waitingForCapacity = false
   private var sleepObserver: NSObjectProtocol?
+  private var nativeCaptureReady = false
+  private let logger = Logger(subsystem: "io.github.anisharyal09.anice", category: "Audio Sharing")
   private(set) var receivingEnabled = false
   private(set) var hasCapability = false
   private(set) var capturePrepared = false
@@ -118,14 +121,16 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
         try Task.checkCancellation()
         try await capture.prepare()
         guard token == generation, !Task.isCancelled else { return }
+        nativeCaptureReady = true
         capturePrepared = true
         state = 0
         status = "Capture prepared. Start listening when your phone is ready."
       } catch {
         guard token == generation else { return }
+        nativeCaptureReady = false
         capturePrepared = false
         state = 0
-        status = error.localizedDescription
+        status = captureFailure(error, fallback: "Couldn’t prepare Mac audio. Check System Audio Recording access and try again.")
       }
       if token == generation { preparation = nil; nativePreparation = nil }
     }
@@ -160,6 +165,25 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
         guard self.channel?.descriptor == channel.descriptor, receivingEnabled, !reverseBusy else {
           cancelTransferWait(channelChanged: self.channel?.descriptor != channel.descriptor)
           return
+        }
+        if !nativeCaptureReady {
+          status = "Preparing Mac audio…"
+          nativePreparation = preparation
+          do { try await capture.prepare() }
+          catch {
+            if token == generation {
+              stop(reason: 6, message: captureFailure(error,
+                fallback: "Couldn’t prepare Mac audio. Check System Audio Recording access and try again."))
+            }
+            return
+          }
+          guard token == generation, !Task.isCancelled else { return }
+          nativePreparation = nil
+          nativeCaptureReady = true
+          guard self.channel?.descriptor == channel.descriptor, receivingEnabled, !reverseBusy else {
+            cancelTransferWait(channelChanged: self.channel?.descriptor != channel.descriptor)
+            return
+          }
         }
         let current = Operation(channel.descriptor, now: now(),
           maintenance: channel.maintenance?.elapsedMillis ?? 0)
@@ -201,7 +225,9 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
       guard let self else { return }
       do { try await capture.setMuting(!enabled) }
       catch {
-        if token == generation { stop(reason: 6, message: error.localizedDescription) }
+        if token == generation {
+          stop(reason: 6, message: captureFailure(error, fallback: "Couldn’t change Mac playback. Start listening again."))
+        }
       }
     }
   }
@@ -292,7 +318,9 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
           state = 2
           status = "Listening on \(descriptor.peer.deviceName)."
         } catch {
-          if operation === current { stop(reason: 6, message: error.localizedDescription) }
+          if operation === current {
+            stop(reason: 6, message: captureFailure(error, fallback: "Couldn’t start Mac audio. Prepare system audio and try again."))
+          }
         }
       }
       preparation = work
@@ -339,7 +367,8 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
     audio.removeAll()
     outgoing.removeAll()
     terminal = nil
-    capturePrepared = false
+    nativeCaptureReady = false
+    if reason >= 6 || nativePreparation != nil || activation != nil { capturePrepared = false }
     state = 0
     status = message == "Listening stopped. Mac output restored." ? "Restoring Mac audio…" : message
     pacingChanged(false)
@@ -360,7 +389,10 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
           try await capture.stop()
           if status == "Restoring Mac audio…" { status = "Listening stopped. Mac output restored." }
         }
-        catch { status = "Listening ended, but audio cleanup failed: \(error.localizedDescription)" }
+        catch {
+          capturePrepared = false
+          status = captureFailure(error, fallback: "Couldn’t restore Mac audio. Check your sound output and prepare system audio again.")
+        }
         if let activity = old?.activity {
           ProcessInfo.processInfo.endActivity(activity)
           old?.activity = nil
@@ -373,8 +405,17 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
   func shutdown() {
     if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }
     sleepObserver = nil
+    capturePrepared = false
     stop(notify: false)
     channel = nil
+  }
+
+  private func captureFailure(_ error: Error, fallback: String) -> String {
+    logger.error("Mac audio capture failed: \(error.localizedDescription, privacy: .private)")
+    switch error as? MacAudioTapError {
+    case .unsupportedFormat?, .invalidated?: return error.localizedDescription
+    default: return fallback
+    }
   }
 
   func reflectMaintenance() {
@@ -439,7 +480,9 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
       }
       pump()
     } catch {
-      if operation === current { stop(reason: 6, message: error.localizedDescription) }
+      if operation === current {
+        stop(reason: 6, message: captureFailure(error, fallback: "Mac audio stopped. Prepare system audio and try again."))
+      }
     }
   }
 
@@ -533,7 +576,10 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
           return
         }
         catch {
-          if token == generation { stop(reason: 3, message: error.localizedDescription, notify: false) }
+          if token == generation {
+            logger.error("Mac audio send failed: \(error.localizedDescription, privacy: .private)")
+            stop(reason: 3, message: "Mac audio lost its local network connection. Reconnect and try again.", notify: false)
+          }
           return
         }
       }

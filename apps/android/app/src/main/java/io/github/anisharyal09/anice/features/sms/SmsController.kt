@@ -124,6 +124,7 @@ class SmsController(
     private val draftSubscriptions = mutableStateMapOf<String, Int>()
     private val seenMillis = mutableStateMapOf<String, Long>()
     private val composeOperations = mutableStateMapOf<String, SmsComposeOperation>()
+    private val composeErrors = mutableStateMapOf<String, String>()
     private var composeGeneration = 0L
     var loading by mutableStateOf(false); private set
     var status by mutableStateOf(""); private set
@@ -643,7 +644,7 @@ class SmsController(
             threads?.firstOrNull { it.threadId == threadId }?.dateMillis?.let { markSeen(threadId, it) }
         }
         refreshConversation()
-        if (threadId != null) loadConversation()
+        if (threadId != null) loadConversation() else loading = threadsJob?.isActive == true
     }
 
     /** Tracks the newest viewed timestamp per thread in memory so aniCe clears local unread badges until a newer SMS arrives. */
@@ -702,6 +703,7 @@ class SmsController(
     fun draft(key: String): String = drafts[key].orEmpty()
 
     fun sendingDraft(key: String): Boolean = key in composeOperations
+    fun draftSendError(key: String): String? = composeErrors[key]
 
     fun draftSubscription(key: String): Int = draftSubscriptions[key] ?: 0
 
@@ -710,21 +712,28 @@ class SmsController(
     }
 
     fun saveDraft(key: String, value: String) {
-        if (value.isEmpty()) drafts.remove(key) else drafts[key] = value
+        if (value.isEmpty()) {
+            drafts.remove(key)
+            composeErrors.remove(key)
+        } else drafts[key] = value
     }
 
     fun retainDrafts(peerCredentials: Set<String>) {
         drafts.keys.removeAll { key -> !key.startsWith("local|") && peerCredentials.none { key.startsWith("$it|") } }
         draftSubscriptions.keys.removeAll { key -> !key.startsWith("local|") && peerCredentials.none { key.startsWith("$it|") } }
+        composeErrors.keys.retainAll(drafts.keys)
     }
 
     fun send(address: String, text: String, subscriptionId: Int = 0, draftKey: String? = null): SmsComposeOperation {
         if (draftKey != null) composeOperations[draftKey]?.let { return it }
         val operation = SmsComposeOperation()
+        if (draftKey != null) composeErrors.remove(draftKey)
         val clean = smsSanitizeText(text)
         val bytes = clean?.toByteArray(Charsets.UTF_8)
         if (address.isEmpty() || clean.isNullOrEmpty() || bytes == null || bytes.size > SmsWireMessage.MAX_BODY_BYTES) {
-            operation.completion.complete(SmsSendOutcome(6, "", 0)); status = "Message must be plain text up to 24 KiB"
+            status = "Message must be plain text up to 24 KiB"
+            if (draftKey != null) composeErrors[draftKey] = status
+            operation.completion.complete(SmsSendOutcome(6, "", 0))
             return operation
         }
         // Capture order before the radio call: a reply received during confirmation must stay above this send.
@@ -755,7 +764,10 @@ class SmsController(
                 5L -> status = "Not confirmed; it may have been sent"
                 else -> status = "Message rejected"
             }
-            if (draftKey != null) composeOperations.remove(draftKey)
+            if (draftKey != null) {
+                if (outcome.result != 0L) composeErrors[draftKey] = status
+                composeOperations.remove(draftKey)
+            }
             operation.completion.complete(outcome)
             schedule()
         }
@@ -862,6 +874,7 @@ class SmsController(
     fun invalidate() {
         composeGeneration++
         composeOperations.clear()
+        composeErrors.clear()
         timer?.cancel(); timer = null
         servingThreads.values.forEach { it.job?.cancel() }; servingThreads.clear()
         servingHistory.values.forEach { it.job?.cancel() }; servingHistory.clear()

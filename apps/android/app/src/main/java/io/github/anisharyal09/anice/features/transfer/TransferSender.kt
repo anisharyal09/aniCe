@@ -12,6 +12,7 @@ import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
 import io.github.anisharyal09.anice.infrastructure.connections.FeatureHandler
 import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.infrastructure.session.Cbor
 import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
 import io.github.anisharyal09.anice.infrastructure.session.SessionException
@@ -24,7 +25,11 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.channels.Channel
 
-internal fun TransferController.sendUrisFlow(uris: List<Uri>, reviewedPeerDeviceId: String? = null, reviewedPeerFingerprint: String? = null) {
+internal fun TransferController.sendUrisFlow(
+    uris: List<Uri>, reviewedPeerDeviceId: String? = null, reviewedPeerFingerprint: String? = null,
+    batchId: String = UUID.randomUUID().toString(),
+) {
+        if (isBusy) return
         val resolver = context?.contentResolver ?: run {
             updateState(TransferState.Failed("No context available to resolve files"))
             return
@@ -35,9 +40,9 @@ internal fun TransferController.sendUrisFlow(uris: List<Uri>, reviewedPeerDevice
         }
         val reviewedPeer = if (reviewedPeerDeviceId != null && reviewedPeerFingerprint != null)
             reviewedPeerDeviceId to reviewedPeerFingerprint else null
-        if (!isBusy && failedRecovery != null) cleanupTransfer()
+        if (failedRecovery != null) cleanupTransfer()
         val operation = epoch
-        prepareSources(uris, reviewedPeer = reviewedPeer) { uri ->
+        prepareSources(uris, reviewedPeer = reviewedPeer, batchId = batchId) { uri ->
             if (resolver.getType(uri) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) {
                 throw java.io.IOException("Choose files rather than folders")
             }
@@ -78,19 +83,21 @@ internal fun <T> TransferController.prepareSources(
         sources: List<T>,
         awaitLan: Boolean = true,
         reviewedPeer: Pair<String, String>? = null,
+        batchId: String = UUID.randomUUID().toString(),
         prepare: suspend (T) -> TransferFile
     ) {
         if (isBusy) return
         if (failedRecovery != null) cleanupTransfer()
         if (state !is TransferState.Connecting) selectPreferredChannel()
+        pendingOutgoingBatchId = batchId
         if (sources.isEmpty() || sources.size > 128) {
-            updateState(TransferState.Failed("Transfer batch must contain 1 to 128 files"))
+            failTransfer("Transfer batch must contain 1 to 128 files")
             return
         }
         val channel = activeChannel
         if (reviewedPeer != null && (channel?.descriptor?.peer?.deviceId != reviewedPeer.first ||
                 channel.descriptor.peer.fingerprint != reviewedPeer.second)) {
-            updateState(TransferState.Failed("The connected device changed. Review the selected files before sending."))
+            failTransfer("The connected device changed. Review the selected files before sending.")
             return
         }
         val userDemand = awaitLan && onDemandLanConnection?.invoke() == true
@@ -103,12 +110,12 @@ internal fun <T> TransferController.prepareSources(
         // A requested LAN route gets a bounded rendezvous before a ready BLE fallback is used.
         if (requestedLan || channel == null || !peerConnected || !peerCompatible) {
             if (!requestedLan && channel == null) {
-                updateState(TransferState.Failed("No secured local-network or Bluetooth connection"))
+                failTransfer("No secured local-network or Bluetooth connection")
                 return
             }
             awaitingLan = requestedLan
-            pendingSend = { prepareSources(sources, awaitLan = false, reviewedPeer = reviewedPeer, prepare = prepare) }
-             updateState(TransferState.Connecting(channel?.descriptor?.peer?.deviceName ?: "your Mac"))
+            pendingSend = { prepareSources(sources, awaitLan = false, reviewedPeer = reviewedPeer, batchId = batchId, prepare = prepare) }
+            updateState(TransferState.Connecting(channel?.descriptor?.peer?.displayName ?: "your Mac"))
             onLeaseChanged?.invoke(true)
             connectTimeoutJob?.cancel()
             connectTimeoutJob = scope.launch {
@@ -154,7 +161,7 @@ internal fun <T> TransferController.prepareSources(
                             failTransfer("The connected device changed. Review the selected files before sending.")
                             return@withContext
                         }
-                        startOfferBatch(files, totalBytes, activeChannel?.takeIf {
+                        startOfferBatch(batchId, files, totalBytes, activeChannel?.takeIf {
                             it.descriptor.peer.deviceId == channel.descriptor.peer.deviceId &&
                                 it.descriptor.peer.fingerprint == channel.descriptor.peer.fingerprint
                         } ?: channel)
@@ -194,10 +201,10 @@ internal suspend fun TransferController.prepareFile(name: String, size: Long, so
         return TransferFile(UUID.randomUUID().toString(), name, size, digest.digest(), sourceFile, sourceUri)
     }
 
-internal fun TransferController.startOfferBatch(files: List<TransferFile>, totalBytes: Long, channel: SecuredChannel) {
-        val batchId = UUID.randomUUID().toString()
-        val batch = TransferBatch(batchId, files, totalBytes, channel.descriptor.peer.deviceName)
+internal fun TransferController.startOfferBatch(batchId: String, files: List<TransferFile>, totalBytes: Long, channel: SecuredChannel) {
+        val batch = TransferBatch(batchId, files, totalBytes, channel.descriptor.peer.displayName)
         currentBatch = batch
+        pendingOutgoingBatchId = null
         receiving = false
         transferPeerDeviceId = channel.descriptor.peer.deviceId
         transferPeerFingerprint = channel.descriptor.peer.fingerprint

@@ -128,10 +128,10 @@ struct TransferReceiveDestinationControls: View {
   panel.allowsMultipleSelection = true
   panel.canChooseFiles = true
   panel.canChooseDirectories = false
-  panel.prompt = "Send"
+  panel.prompt = "Review"
   panel.level = .floating
   panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-  if let screen = NSScreen.main {
+  if let screen = presentationScreen {
     let screenFrame = screen.visibleFrame
     let panelSize = panel.frame.size
     panel.setFrameOrigin(NSPoint(
@@ -139,9 +139,20 @@ struct TransferReceiveDestinationControls: View {
       y: screenFrame.midY - panelSize.height / 2
     ))
   }
-  panel.orderFrontRegardless()
-  if panel.runModal() == .OK && !panel.urls.isEmpty {
+  while true {
+    panel.orderFrontRegardless()
+    guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
     let urls = panel.urls
+    if urls.count > 128 {
+      let limit = NSAlert()
+      limit.messageText = "Choose up to 128 files"
+      limit.informativeText = "You selected \(urls.count) files. No files were sent."
+      limit.addButton(withTitle: "Choose again")
+      limit.addButton(withTitle: "Cancel")
+      presentTransferAlert(limit, on: presentationScreen)
+      guard limit.runModal() == .alertFirstButtonReturn else { return }
+      continue
+    }
     let names = urls.prefix(8).map(\.lastPathComponent).joined(separator: "\n")
     let additional = urls.count > 8 ? "\n… and \(urls.count - 8) more" : ""
     let review = NSAlert()
@@ -165,6 +176,7 @@ struct TransferReceiveDestinationControls: View {
       await model.sendFiles(urls: urls, reviewedPeer: reviewedPeer,
         fileAccess: TransferFileAccessLease(urls: urls))
     }
+    return
   }
 }
 
@@ -361,6 +373,24 @@ extension View {
   }
 }
 
+struct TransferApprovalInfo: View {
+  static let title = "Files that need approval"
+  static let summary = "If any file has one of these extensions, the recipient must approve the whole batch, even with auto-receive on."
+  static let details = TransferBatch.manualConfirmationExtensions.sorted().map { ".\($0)" }.joined(separator: ", ")
+    + "\n\naniCe checks filenames only. It doesn’t inspect file contents or look inside archives."
+
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    DisclosureGroup(Self.title) {
+      Text(Self.summary + "\n\n" + Self.details)
+        .font(.caption)
+        .foregroundStyle(AniCePalette.secondaryText(scheme))
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
 struct TransferView: View {
   let model: MacTransferModel
   var peers: [PeerTrustRecord] = []
@@ -424,6 +454,7 @@ struct TransferView: View {
         }
       }
       if !compact && !overview {
+        TransferApprovalInfo()
         DisclosureGroup("More settings", isExpanded: $controlsOpen) {
           VStack(alignment: .leading, spacing: 8) {
             TransferNotificationControls(preferences: model.notificationPreferences)

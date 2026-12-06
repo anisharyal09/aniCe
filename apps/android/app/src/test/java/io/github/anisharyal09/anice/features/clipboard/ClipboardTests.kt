@@ -128,6 +128,22 @@ class ClipboardTests {
         h.native.fail = true; h.receive(c, "failed", 2); assertEquals(1, h.native.writes); yield()
         assertEquals(5L, c.sent.last { it.kind == 6L }.number(1)); h.owner.invalidate()
     }
+
+    @Test fun historyActionsReportTheActualWriteAndOriginalSendOutcome() = runBlocking {
+        val h = Harness(coroutineContext[ContinuationInterceptor] as CoroutineDispatcher)
+        val channel = Channel()
+        h.ready(channel)
+        val clip = ClipboardHistoryEntry("first", "history", "phone", 0)
+        h.native.fail = true
+        assertFalse(h.owner.copyHistory(clip))
+        assertEquals(0, h.native.writes)
+        val send = async { h.owner.sendHistory(clip) }
+        until { channel.sent.any { it.kind == 5L } }
+        assertEquals("Another send is in progress", h.owner.sendHistory(clip.copy(id = "second")))
+        h.owner.retired(channel.descriptor)
+        assertEquals("Delivery unconfirmed", withTimeout(1000) { send.await() })
+        h.owner.invalidate()
+    }
     @Test fun incompleteAssemblyExpiresAndStaleGenerationIsDiscarded() = runBlocking {
         val h = Harness(coroutineContext[ContinuationInterceptor] as CoroutineDispatcher); val c = Channel(); h.ready(c)
         val old = h.receive(c)
