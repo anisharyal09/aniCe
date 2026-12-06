@@ -138,21 +138,49 @@ final class CoreBluetoothPeripheralAdapter: NSObject, SessionPeripheralAdapter,
   private var received = PairingReassembler()
   private var trafficBudget = 0
   private var companionSetupAdvertising = false
+  private var companionSetupConfirmation: CheckedContinuation<Bool, Never>?
+  private var companionSetupConfirmationDeadline: Task<Void, Never>?
+  func stopCompanionSetupAdvertising() {
+    finishCompanionSetupAdvertising(false)
+    guard companionSetupAdvertising else { return }
+    companionSetupAdvertising = false
+    advertising.stop()
+    manager?.stopAdvertising()
+  }
   /// Advertise the existing service for an approved setup chooser without changing its occupied slot.
-  func setCompanionSetupAdvertising(_ enabled: Bool) -> Bool {
+  /// Returns only after Core Bluetooth confirms the advertisement, so the phone never scans a window
+  /// that silently failed to start.
+  func setCompanionSetupAdvertising(_ enabled: Bool) async -> Bool {
     guard mode == .trustedSession, central != nil, let manager, manager.state == .poweredOn, published
     else { return false }
-    if enabled {
-      if companionSetupAdvertising { return true }
+    if !enabled {
+      stopCompanionSetupAdvertising()
+      return true
+    }
+    if companionSetupAdvertising && advertising.isConfirmed { return true }
+    return await withCheckedContinuation { continuation in
+      finishCompanionSetupAdvertising(false)
+      companionSetupConfirmation = continuation
       companionSetupAdvertising = true
       advertising.begin()
       advertise()
-    } else {
-      companionSetupAdvertising = false
-      advertising.stop()
-      manager.stopAdvertising()
+      companionSetupConfirmationDeadline = Task { [weak self] in
+        try? await Task.sleep(for: .seconds(2))
+        guard let self, !Task.isCancelled else { return }
+        self.finishCompanionSetupAdvertising(false)
+        if self.companionSetupAdvertising {
+          self.companionSetupAdvertising = false
+          self.advertising.stop()
+          self.manager?.stopAdvertising()
+        }
+      }
     }
-    return true
+  }
+  private func finishCompanionSetupAdvertising(_ confirmed: Bool) {
+    companionSetupConfirmationDeadline?.cancel()
+    companionSetupConfirmationDeadline = nil
+    companionSetupConfirmation?.resume(returning: confirmed)
+    companionSetupConfirmation = nil
   }
   func sendPairing(_ message: Data) throws {
     guard mode == .pairing, pairingWrite != nil, let central, outgoing != nil,
@@ -390,6 +418,7 @@ final class CoreBluetoothPeripheralAdapter: NSObject, SessionPeripheralAdapter,
       manager?.stopAdvertising()
     }
     companionSetupAdvertising = false
+    finishCompanionSetupAdvertising(false)
     channelGeneration += 1
     for task in submissionDeadlines.values { task.cancel() }
     submissionDeadlines.removeAll()
@@ -533,6 +562,7 @@ final class CoreBluetoothPeripheralAdapter: NSObject, SessionPeripheralAdapter,
           advertising.stop()
           peripheral.stopAdvertising()
         }
+        finishCompanionSetupAdvertising(error == nil)
         return
       }
       event?(error == nil ? .advertising : .failure)
@@ -577,6 +607,7 @@ final class CoreBluetoothPeripheralAdapter: NSObject, SessionPeripheralAdapter,
     retiredCentrals.removeAll()
     blockImplicitSubscriptions = false
     manager?.stopAdvertising()
+    finishCompanionSetupAdvertising(false)
     if incompleteStartup {
       // A missing publication/advertising callback must not poison every explicit retry.
       manager?.delegate = nil

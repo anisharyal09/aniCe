@@ -3,6 +3,7 @@
 package io.github.anisharyal09.anice.features.backgroundprobe
 
 import android.app.PendingIntent
+import android.companion.CompanionDeviceManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Rect
@@ -104,7 +105,7 @@ class CompanionSetupPresentationTest {
                 assertNull(retained.pendingApproval)
                 retained.dismiss()
                 assertFalse("Drain the old result before starting another request", retained.canStart)
-                retained.approvalReturned(success = true, association = null)
+                retained.approvalReturned(CompanionDeviceManager.RESULT_OK, association = null)
                 assertTrue(retained.canStart)
                 assertFalse(retained.showing)
                 assertEquals(CompanionSetupPhase.READY, retained.phase)
@@ -118,6 +119,65 @@ class CompanionSetupPresentationTest {
                 state<ConnectionState>(controller, "state").value = beforeState
                 state<DeviceIdentity?>(controller, "selected").value = beforePeer
             }
+        }
+    }
+
+    @Test fun nativeTimeoutOffersRetryButDenialDismissesSetup() {
+        isolatedEmulator()
+        runner.runOnMainSync {
+            val model = CompanionSetupViewModel(app)
+            val store = ViewModelStore().apply { put("setup", model) }
+            try {
+                val peer = DeviceIdentity("fixture", "Fixture Mac", "macos", "key", "fingerprint")
+                model.start(peer)
+                state<Int?>(model, "chooserGeneration").value = 0
+                state<CompanionSetupPhase>(model, "phase").value = CompanionSetupPhase.APPROVAL
+                model.approvalReturned(CompanionDeviceManager.RESULT_DISCOVERY_TIMEOUT, association = null)
+                assertTrue(model.showing)
+                assertTrue(model.canRetry)
+                assertTrue(model.notice.contains("couldn't find your Mac"))
+                assertEquals(peer, model.peer)
+                model.approvalReturned(CompanionDeviceManager.RESULT_CANCELED, association = null)
+                assertTrue("A late cancellation must keep the retry visible", model.canRetry)
+
+                model.dismiss()
+                model.start(peer)
+                state<Int?>(model, "chooserGeneration").value = 2
+                state<CompanionSetupPhase>(model, "phase").value = CompanionSetupPhase.APPROVAL
+                model.approvalReturned(CompanionDeviceManager.RESULT_USER_REJECTED, association = null)
+                assertFalse(model.showing)
+                assertFalse(model.startRequested)
+                assertTrue(model.canStart)
+            } finally { store.clear() }
+        }
+    }
+
+    @Test fun failedAttemptRetiresTheChooserSoRetryIsNotFenced() {
+        isolatedEmulator()
+        runner.runOnMainSync {
+            val model = CompanionSetupViewModel(app)
+            val store = ViewModelStore().apply { put("setup", model) }
+            try {
+                val peer = DeviceIdentity("fixture", "Fixture Mac", "macos", "key", "fingerprint")
+                model.start(peer)
+                state<Int?>(model, "chooserGeneration").value = 0
+                state<CompanionSetupPhase>(model, "phase").value = CompanionSetupPhase.APPROVAL
+                // A native activity that never returns its result expires the attempt while the
+                // chooser still owns the generation. Retry must not stay fenced forever.
+                CompanionSetupViewModel::class.java
+                    .getDeclaredMethod("fail", String::class.java, Integer.TYPE)
+                    .apply { isAccessible = true }
+                    .invoke(model, "Setup expired. Try again.", 0)
+                assertNull(state<Int?>(model, "chooserGeneration").value)
+                assertTrue(model.canRetry)
+                assertTrue(model.showing)
+                assertEquals(CompanionSetupPhase.FAILED, model.phase)
+                // A late Allow result must not re-arm the failed attempt or leave an association.
+                model.approvalReturned(CompanionDeviceManager.RESULT_OK,
+                    CompanionAssociation("02:00:00:00:00:01", 7))
+                assertTrue(model.canRetry)
+                assertEquals(CompanionSetupPhase.FAILED, model.phase)
+            } finally { store.clear() }
         }
     }
 

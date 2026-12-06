@@ -39,6 +39,8 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Fixed
 
+- Fix Android Auto connect device lookup on unbonded phones (omitting public-only BLE address scan filtering while keeping exact pinned-address verification), harden Mac companion setup advertising confirmation and cancellation, and refresh Android's Bluetooth GATT cache automatically once on `GATT status 242`.
+- Keep Paste Tray search arrow navigation linear across columns, reconcile Android Phone Audio capture consent state if invalidated externally, and preserve Guide topic routing from About.
 - Keep file review actionable on both platforms: identify the recipient, reject oversized selections early, and list the extensions that require approval in **Send files** and the Guide.
 - Clarify private-nickname editing, phone-speaker playback, and Messages permission guidance in the offline Guide and Messages panel.
 - Describe automatic update checks in daily terms in both apps and the setup guide.

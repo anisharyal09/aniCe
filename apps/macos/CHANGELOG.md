@@ -45,6 +45,8 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Confirm Core Bluetooth advertising before acknowledging Android companion setup requests, coalesce duplicate setup windows, and fence stale cancel/retire teardowns without interrupting unrelated session advertising.
+- Keep Paste Tray search `↑`/`↓` navigation linear across columns so items in columns 2 and 3 remain keyboard-selectable.
 - Sign aniCe Preview with Apple Development for repeat Keychain access and show signing-key recovery when nearby pairing cannot authenticate.
 - Keep the menu-bar companion header and footer clear of scrollable content, including when a disconnected phone has a paused transfer.
 - Let the saved device name expand its fingerprint and private nickname controls in Devices.

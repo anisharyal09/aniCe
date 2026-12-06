@@ -167,7 +167,9 @@ struct AniCeApp: App {
       if (try? MacConnectionPauseMessage.decode(bytes)) == nil { lan?.onApplicationActivity(descriptor, bytes) }
     }
     features.register(lan.rendezvous)
-    features.register(MacCompanionSetup(advertising: { radio.setCompanionSetupAdvertising($0) }))
+    features.register(MacCompanionSetup(
+      advertising: { await radio.setCompanionSetupAdvertising($0) },
+      stopAdvertising: { radio.stopCompanionSetupAdvertising() }))
     features.register(playback)
     features.register(phoneAudio)
     features.register(audioSharing)

@@ -106,6 +106,9 @@ DOCUMENTED_ANDROID_SKIPS = {
     # Synthetic approval/comparison surfaces are UI-preview emulator tests, not real-device consent.
     "CompanionApprovalRequestTest#enrollmentAlwaysUsesSingleDeviceApprovalForThePinnedMac",
     "CompanionSetupPresentationTest#rotationRetainsOneApprovalAndCancelFencesItsLateResult",
+    "CompanionSetupPresentationTest#failedAttemptRetiresTheChooserSoRetryIsNotFenced",
+    "CompanionSetupPresentationTest#nativeTimeoutOffersRetryButDenialDismissesSetup",
+    "CompanionSetupPresentationTest#failedAttemptRetiresTheChooserSoRetryIsNotFenced",
     "CompanionSetupPresentationTest#aReplacementOwnerDoesNotRepeatAnInterruptedApproval",
     "CompanionSetupPresentationTest#everyEntryPointUsesOneCredentialAndBackgroundOrDismissalCannotRestartIt",
     "CompanionSetupPresentationTest#quietResumeIsCancelledWhenPresentationStopsWithoutShowingACard",

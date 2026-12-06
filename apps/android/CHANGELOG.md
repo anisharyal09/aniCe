@@ -41,6 +41,8 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Fixed
 
+- Match unbonded Macs in Auto connect's BLE service filter (without public-only address scan filtering) while still verifying the pinned Mac address on approval, add a Location hint on discovery timeout, and refresh Android's Bluetooth cache automatically once on `GATT status 242`.
+- Reconcile Phone Audio capture consent state if invalidated externally or after process restoration, and preserve a specific Guide topic when returning from About.
 - Open the Send to Mac Quick Settings panel without bringing the main app forward. Keep text shares with preview links on the clipboard path and forward only the selected attachments for file shares.
 - Keep selected files and their reviewed recipient through rotation and reconnects. Reject oversized batches before reading metadata, and mark flagged incoming offers **Review required**. Keep Android share progress and recovery bound to the original batch.
 - Keep Notification Sync app rows in place during selection, load icons as needed, and link blocked call permissions to App info.

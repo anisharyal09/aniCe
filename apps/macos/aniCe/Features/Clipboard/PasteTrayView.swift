@@ -317,11 +317,10 @@ struct PasteTrayView: View {
         .textFieldStyle(.plain).focused($focus, equals: .search)
         .accessibilityLabel("Search clipboard history")
         .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
-          guard !previewing else { return .ignored }
-          let columns = PasteTrayLayout.columns(width)
+          guard !historyConsent.isPresented, !previewing else { return .ignored }
           switch press.key {
-          case .upArrow: move(-columns, extend: press.modifiers.contains(.shift))
-          case .downArrow: move(columns, extend: press.modifiers.contains(.shift))
+          case .upArrow: move(-1, extend: press.modifiers.contains(.shift))
+          case .downArrow: move(1, extend: press.modifiers.contains(.shift))
           default: return .ignored
           }
           return .handled

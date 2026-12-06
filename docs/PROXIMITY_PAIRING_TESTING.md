@@ -35,7 +35,8 @@ Record phone model/OS, Mac OS, build/commit, grant/denial outcomes and any failu
 ## Native auto-connect approval
 
 - [ ] After secured BLE, Android offers one single-Mac native approval—not a broad device-management chooser or a second aniCe setup activity.
-- [ ] Watch the pre-approval handoff on the phone. The app adds no preparation frame or duplicate progress indicator while Android owns the request. Android may still show **Looking for a device** before Allow; record any visible flicker. That screen and its wording are system-owned, not app-styled.
+- [ ] Watch the pre-approval handoff on the phone. The app adds no preparation frame or duplicate progress indicator while Android owns the request. With the authenticated Mac still connected, Android resolves that exact device from its live GATT link and normally skips **Looking for a device**; the system scan remains the fallback when the link is gone. Record any visible flicker. That screen and its wording are system-owned, not app-styled.
+- [ ] Let the native scan time out without choosing a device: the inline card returns with **Try again** and a “couldn't find your Mac” notice. Declining the sheet instead closes the card without touching trust.
 - [ ] Rotate the phone during approval: it does not create another request.
 - [ ] Decline/cancel: pairing stays intact, automation is not enabled and the request does not repeatedly reopen.
 - [ ] Approve: subsequent nearby/foreground return resumes valid saved setup quietly, without another native approval.

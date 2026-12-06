@@ -143,6 +143,7 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
 
     fun openGuide(topic: GuideTopic? = null) {
         if (destination == AppDestination.About && aboutOrigin == AppDestination.Guide) {
+            if (topic != null) guideTopic = topic
             destination = AppDestination.Guide
             return
         }

@@ -37,6 +37,7 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
     let link = NamesLink(peer: peer)
     var transitions: [Bool] = []
     let owner = MacCompanionSetup(advertising: { transitions.append($0); return true },
+      stopAdvertising: { transitions.append(false) },
       wait: { try await Task.sleep(for: .seconds(1000)) })
     owner.available(link)
     let early = await owner.handle(try CompanionSetupMessage(kind: 2, seconds: 60).encode(), on: link.descriptor)
@@ -51,6 +52,125 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
     let late = await owner.handle(try CompanionSetupMessage(kind: 2, seconds: 60).encode(), on: link.descriptor)
     XCTAssertEqual(late, .discarded)
   }
+  @MainActor func testCompanionSetupReportsUnavailableWhenAdvertisingCannotStart() async throws {
+    let identity = IdentityService(storage: PairingMemoryIdentity(), deviceName: "Test", tagPrefix: "test.")
+    let initial = try await identity.publicIdentity()
+    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: PairingCodec.identityBytes(initial)) as? [String: Any])
+    json["platform"] = "android"
+    let peer = try DeviceIdentity.decode(JSONSerialization.data(withJSONObject: json))
+    let link = NamesLink(peer: peer)
+    var transitions: [Bool] = []
+    var replies: [CompanionSetupMessage] = []
+    link.submit = { bytes in
+      if let message = try CompanionSetupMessage.decode(bytes) { replies.append(message) }
+    }
+    let owner = MacCompanionSetup(advertising: { transitions.append($0); return false },
+      stopAdvertising: { transitions.append(false) }, wait: {})
+    owner.available(link)
+    _ = await owner.handle(try CompanionSetupMessage(kind: 1).encode(), on: link.descriptor)
+    let handled = await owner.handle(try CompanionSetupMessage(kind: 2, seconds: 60).encode(), on: link.descriptor)
+    XCTAssertEqual(handled, .handled)
+    try await waitFor { replies.contains { $0.kind == 3 } }
+    XCTAssertEqual(replies.last { $0.kind == 3 }?.available, false,
+      "A window that never started must be reported as unavailable")
+    XCTAssertEqual(transitions, [true])
+    owner.retired(link.descriptor)
+  }
+
+  @MainActor func testRetiredChannelStopsAdvertisementConfirmedAfterItsWindowEnded() async throws {
+    let identity = IdentityService(storage: PairingMemoryIdentity(), deviceName: "Test", tagPrefix: "test.")
+    let initial = try await identity.publicIdentity()
+    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: PairingCodec.identityBytes(initial)) as? [String: Any])
+    json["platform"] = "android"
+    let peer = try DeviceIdentity.decode(JSONSerialization.data(withJSONObject: json))
+    let link = NamesLink(peer: peer)
+    var transitions: [Bool] = []
+    var confirmation: CheckedContinuation<Bool, Never>?
+    let owner = MacCompanionSetup(advertising: { enabled in
+      transitions.append(enabled)
+      return await withCheckedContinuation { confirmation = $0 }
+    }, stopAdvertising: { transitions.append(false) }, wait: {})
+    owner.available(link)
+    _ = await owner.handle(try CompanionSetupMessage(kind: 1).encode(), on: link.descriptor)
+    let request = try CompanionSetupMessage(kind: 2, seconds: 60).encode()
+    let begin = Task { await owner.handle(request, on: link.descriptor) }
+    try await waitFor { confirmation != nil }
+    // The channel retires while Core Bluetooth is still confirming the window.
+    owner.retired(link.descriptor)
+    confirmation?.resume(returning: true)
+    let result = await begin.value
+    XCTAssertEqual(result, .discarded)
+    XCTAssertEqual(transitions, [true, false], "An unowned advertisement must be stopped")
+  }
+
+  @MainActor func testCancelDuringPendingAdvertisingStopsWindowOnceConfirmed() async throws {
+    let identity = IdentityService(storage: PairingMemoryIdentity(), deviceName: "Test", tagPrefix: "test.")
+    let initial = try await identity.publicIdentity()
+    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: PairingCodec.identityBytes(initial)) as? [String: Any])
+    json["platform"] = "android"
+    let peer = try DeviceIdentity.decode(JSONSerialization.data(withJSONObject: json))
+    let link = NamesLink(peer: peer)
+    var transitions: [Bool] = []
+    var replies: [CompanionSetupMessage] = []
+    link.submit = { bytes in
+      if let message = try CompanionSetupMessage.decode(bytes) { replies.append(message) }
+    }
+    var confirmation: CheckedContinuation<Bool, Never>?
+    let owner = MacCompanionSetup(advertising: { enabled in
+      transitions.append(enabled)
+      return await withCheckedContinuation { confirmation = $0 }
+    }, stopAdvertising: { transitions.append(false) }, wait: { try await Task.sleep(for: .seconds(1000)) })
+    owner.available(link)
+    _ = await owner.handle(try CompanionSetupMessage(kind: 1).encode(), on: link.descriptor)
+    let beginRequest = try CompanionSetupMessage(kind: 2, seconds: 60).encode()
+    let cancelRequest = try CompanionSetupMessage(kind: 2, seconds: 0).encode()
+    let begin = Task { await owner.handle(beginRequest, on: link.descriptor) }
+    try await waitFor { confirmation != nil }
+    // Android cancels before Core Bluetooth confirms the start.
+    let cancelResult = await owner.handle(cancelRequest, on: link.descriptor)
+    XCTAssertEqual(cancelResult, .handled)
+    confirmation?.resume(returning: true)
+    let beginResult = await begin.value
+    XCTAssertEqual(beginResult, .discarded)
+    XCTAssertTrue(transitions.allSatisfy { $0 == true || $0 == false })
+    XCTAssertEqual(transitions.last, false, "A cancelled window must stop advertising")
+  }
+
+  @MainActor func testDuplicateBeginWhileAdvertisingPendingCoalescesWithoutCancellingFirst() async throws {
+    let identity = IdentityService(storage: PairingMemoryIdentity(), deviceName: "Test", tagPrefix: "test.")
+    let initial = try await identity.publicIdentity()
+    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: PairingCodec.identityBytes(initial)) as? [String: Any])
+    json["platform"] = "android"
+    let peer = try DeviceIdentity.decode(JSONSerialization.data(withJSONObject: json))
+    let link = NamesLink(peer: peer)
+    var transitions: [Bool] = []
+    var replies: [CompanionSetupMessage] = []
+    link.submit = { bytes in
+      if let message = try CompanionSetupMessage.decode(bytes) { replies.append(message) }
+    }
+    var confirmation: CheckedContinuation<Bool, Never>?
+    let owner = MacCompanionSetup(advertising: { enabled in
+      transitions.append(enabled)
+      return await withCheckedContinuation { confirmation = $0 }
+    }, stopAdvertising: { transitions.append(false) }, wait: { try await Task.sleep(for: .seconds(1000)) })
+    owner.available(link)
+    _ = await owner.handle(try CompanionSetupMessage(kind: 1).encode(), on: link.descriptor)
+    let request = try CompanionSetupMessage(kind: 2, seconds: 60).encode()
+    let first = Task { await owner.handle(request, on: link.descriptor) }
+    try await waitFor { confirmation != nil }
+    let second = Task { await owner.handle(request, on: link.descriptor) }
+    await Task.yield()
+    XCTAssertEqual(transitions, [true], "Coalesced request must not start a second advertisement")
+    confirmation?.resume(returning: true)
+    let r1 = await first.value
+    let r2 = await second.value
+    XCTAssertEqual(r1, .handled)
+    XCTAssertEqual(r2, .handled)
+    try await waitFor { replies.filter { $0.kind == 3 }.count == 2 }
+    XCTAssertEqual(replies.filter { $0.kind == 3 }.map(\.available), [true, true])
+    owner.retired(link.descriptor)
+  }
+
   @MainActor func testCompanionWindowExpiresAndLanDoesNotSwallowOtherFeatures() async throws {
     let identity = IdentityService(storage: PairingMemoryIdentity(), deviceName: "Test", tagPrefix: "test.")
     let initial = try await identity.publicIdentity()
@@ -59,7 +179,8 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
     let peer = try DeviceIdentity.decode(JSONSerialization.data(withJSONObject: json))
     let link = NamesLink(peer: peer)
     var transitions: [Bool] = []
-    let owner = MacCompanionSetup(advertising: { transitions.append($0); return true }, wait: {})
+    let owner = MacCompanionSetup(advertising: { transitions.append($0); return true },
+      stopAdvertising: { transitions.append(false) }, wait: {})
     owner.available(link)
     _ = await owner.handle(try CompanionSetupMessage(kind: 1).encode(), on: link.descriptor)
     _ = await owner.handle(try CompanionSetupMessage(kind: 2, seconds: 60).encode(), on: link.descriptor)
@@ -91,6 +212,7 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
     let link = NamesLink(peer: peer), wait = WindowWait()
     var transitions: [Bool] = []
     let owner = MacCompanionSetup(advertising: { transitions.append($0); return true },
+      stopAdvertising: { transitions.append(false) },
       wait: { await wait.wait() })
     owner.available(link)
     _ = await owner.handle(try CompanionSetupMessage(kind: 1).encode(), on: link.descriptor)
@@ -130,7 +252,7 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
         throw SessionBackpressure()
       }
     }
-    let owner = MacCompanionSetup(advertising: { _ in true })
+    let owner = MacCompanionSetup(advertising: { _ in true }, stopAdvertising: {})
     owner.available(link)
     try await waitFor { release != nil }
     owner.capacityAvailable(link.descriptor)
@@ -153,7 +275,7 @@ final class PairingSasTests: XCTestCase, @unchecked Sendable {
         attempts += 1
         throw error
       }
-      let owner = MacCompanionSetup(advertising: { _ in true })
+      let owner = MacCompanionSetup(advertising: { _ in true }, stopAdvertising: {})
       owner.available(link)
       try await waitFor { attempts == 1 }
       await Task.yield()

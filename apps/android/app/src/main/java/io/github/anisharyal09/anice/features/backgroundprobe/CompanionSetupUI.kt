@@ -3,11 +3,12 @@
 @file:Suppress("DEPRECATION") // Android 12/12L return EXTRA_DEVICE in the activity result.
 package io.github.anisharyal09.anice.features.backgroundprobe
 
-import android.app.Activity
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.le.ScanResult
 import android.companion.AssociationInfo
 import android.companion.CompanionDeviceManager
 import android.os.Build
+import android.os.Parcelable
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -66,10 +67,15 @@ internal fun CompanionSetupEffects(model: CompanionSetupViewModel) {
             result.data?.getParcelableExtra(CompanionDeviceManager.EXTRA_ASSOCIATION, AssociationInfo::class.java)?.let {
                 CompanionAssociation(it.deviceMacAddress?.toString(), it.id)
             }
-        else result.data?.getParcelableExtra<BluetoothDevice>(CompanionDeviceManager.EXTRA_DEVICE)?.let {
-            CompanionAssociation(it.address, -1)
+        else {
+            val address = when (val device = result.data?.getParcelableExtra<Parcelable>(CompanionDeviceManager.EXTRA_DEVICE)) {
+                is BluetoothDevice -> device.address
+                is ScanResult -> device.device.address
+                else -> null
+            }
+            address?.let { CompanionAssociation(it, -1) }
         }
-        model.approvalReturned(result.resultCode == Activity.RESULT_OK, association)
+        model.approvalReturned(result.resultCode, association)
     }
     LaunchedEffect(model.phase, model.startRequested, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

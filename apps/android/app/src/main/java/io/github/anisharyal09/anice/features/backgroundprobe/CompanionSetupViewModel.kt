@@ -6,13 +6,16 @@ import android.app.Application
 import android.bluetooth.le.ScanFilter
 import android.companion.AssociationInfo
 import android.companion.AssociationRequest
+import android.companion.BluetoothDeviceFilter
 import android.companion.BluetoothLeDeviceFilter
 import android.companion.CompanionDeviceManager
+import android.companion.DeviceFilter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.IntentSender
+import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -52,16 +55,21 @@ internal class CompanionApprovalGate {
 internal data class CompanionApproval(val generation: Int, val sender: IntentSender)
 internal data class CompanionAssociation(val address: String?, val id: Int)
 
-/** No broad chooser or wire-supplied address: this filter names only the authenticated native locator. */
-internal fun companionApprovalFilter(target: CompanionSetupTarget): BluetoothLeDeviceFilter =
+/** Android can resolve an exact BluetoothDeviceFilter against bonded/connected GATT devices, while unbonded macOS RPAs require a service-UUID-only BLE filter. */
+internal fun companionApprovalFilters(target: CompanionSetupTarget): List<DeviceFilter<*>> = listOf(
+    BluetoothDeviceFilter.Builder().setAddress(target.address).build(),
     BluetoothLeDeviceFilter.Builder().setScanFilter(ScanFilter.Builder()
         .setServiceUuid(ParcelUuid(UUID.fromString(BlePayloadCodec.SERVICE_UUID)))
-        .setDeviceAddress(target.address).build()).build()
+        .build()).build(),
+)
 
 // Android owns the consent title and body; the filter only pins the authenticated Mac. Do not use
 // hidden profile/self-managed APIs to impersonate different platform copy or extra permissions.
-internal fun companionApprovalRequest(target: CompanionSetupTarget): AssociationRequest =
-    AssociationRequest.Builder().addDeviceFilter(companionApprovalFilter(target)).setSingleDevice(true).build()
+internal fun companionApprovalRequest(target: CompanionSetupTarget): AssociationRequest {
+    val request = AssociationRequest.Builder().setSingleDevice(true)
+    companionApprovalFilters(target).forEach(request::addDeviceFilter)
+    return request.build()
+}
 
 @Suppress("DEPRECATION") // Android 12/12L return a BluetoothDevice instead of AssociationInfo.
 internal class CompanionSetupViewModel(application: Application) : AndroidViewModel(application) {
@@ -223,7 +231,11 @@ internal class CompanionSetupViewModel(application: Application) : AndroidViewMo
                 if (Build.VERSION.SDK_INT >= 33)
                     acceptAssociation(CompanionAssociation(info.deviceMacAddress?.toString(), info.id), op)
             }
-            override fun onFailure(error: CharSequence?) { fail("Auto connect wasn't enabled.", op) }
+            override fun onFailure(error: CharSequence?) {
+                // Once launched, the native activity supplies the result code, including dismissal.
+                if (phase == CompanionSetupPhase.PREPARING)
+                    fail("Android couldn't open Auto connect approval. Try again.", op)
+            }
         }
         val request = companionApprovalRequest(expected)
         if (Build.VERSION.SDK_INT >= 33)
@@ -271,17 +283,37 @@ internal class CompanionSetupViewModel(application: Application) : AndroidViewMo
         chooserGeneration = null
         fail("Android's approval couldn't open. Try again.", op)
     }
-    fun approvalReturned(success: Boolean, association: CompanionAssociation?) {
+    fun approvalReturned(resultCode: Int, association: CompanionAssociation?) {
         val op = chooserGeneration
         chooserGeneration = null
         if (op == null || !current(op)) {
             association?.let { removeAssociation(it.address, it.id) }
-            if (!success && op != null && phase == CompanionSetupPhase.FAILED) dismiss()
             return
         }
-        if (!success) dismiss() // Denial does not undo trust or repeatedly request approval.
-        else if (association != null) acceptAssociation(association, op)
-        else if (Build.VERSION.SDK_INT < 33) fail("Android returned no device. Try again.", op)
+        when (resultCode) {
+            CompanionDeviceManager.RESULT_OK -> {
+                // Some OEM builds finish with RESULT_OK but omit EXTRA_ASSOCIATION/EXTRA_DEVICE.
+                // The request is single-device and pinned to one address, so that exact association
+                // is the only result this attempt can own.
+                val resolved = association?.takeIf { it.address != null }
+                    ?: target?.address?.let(::findApprovalAssociation)
+                if (resolved != null) acceptAssociation(resolved, op)
+                else if (phase == CompanionSetupPhase.APPROVAL)
+                    fail("Android returned no device. Try again.", op)
+            }
+            CompanionDeviceManager.RESULT_CANCELED, CompanionDeviceManager.RESULT_USER_REJECTED -> dismiss()
+            CompanionDeviceManager.RESULT_DISCOVERY_TIMEOUT -> {
+                val locationEnabled = app.getSystemService(LocationManager::class.java)?.isLocationEnabled != false
+                fail(
+                    if (locationEnabled)
+                        "Android couldn't find your Mac for Auto connect. Keep Bluetooth on and your Mac nearby, then try again."
+                    else
+                        "Android couldn't find your Mac for Auto connect. Keep Bluetooth and Location on with your Mac nearby, then try again.",
+                    op,
+                )
+            }
+            else -> fail("Android couldn't complete Auto connect approval. Try again.", op)
+        }
     }
 
     private fun acceptAssociation(association: CompanionAssociation, op: Int) {
@@ -329,6 +361,9 @@ internal class CompanionSetupViewModel(application: Application) : AndroidViewMo
     private fun fail(message: String, op: Int) {
         if (!current(op)) return
         android.util.Log.i("aniCe-setup", "setup_failed generation=$op phase=$phase")
+        // A failed attempt retires its chooser generation too: if the native result never arrives
+        // (OEM activity loss, expiry while the sheet is open), Retry must not stay fenced forever.
+        chooserGeneration = null
         generation++
         startRequested = false
         releaseAttempt()
@@ -358,6 +393,18 @@ internal class CompanionSetupViewModel(application: Application) : AndroidViewMo
         target?.let { app.companionSetup.finish(it); controller.endCompanionSetup(it) }
         target = null
     }
+    /** Recover the single pinned association when an OEM activity result omits its extra. */
+    private fun findApprovalAssociation(address: String): CompanionAssociation? = try {
+        if (Build.VERSION.SDK_INT >= 33)
+            manager.myAssociations
+                .filter { it.deviceMacAddress?.toString().equals(address, ignoreCase = true) }
+                .maxByOrNull { it.id }
+                ?.let { CompanionAssociation(it.deviceMacAddress?.toString(), it.id) }
+        else manager.associations
+            .firstOrNull { it.equals(address, ignoreCase = true) }
+            ?.let { CompanionAssociation(it, -1) }
+    } catch (_: SecurityException) { null } catch (_: IllegalArgumentException) { null }
+
     private fun removeAssociation(address: String?, id: Int) {
         val tracked = if (Build.VERSION.SDK_INT >= 33 && id >= 0)
             probe.associationId == id && address != null && address.equals(probe.address, ignoreCase = true)

@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,9 @@ fun PhoneAudioView(controller: PhoneAudioController, forwardActive: Boolean) {
     val manager = remember(context) { context.getSystemService(MediaProjectionManager::class.java) }
     var consentID by rememberSaveable { mutableStateOf<String?>(null) }
     var showDetails by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(controller.consentPending, consentID) {
+        if (consentID != null && !controller.consentIsCurrent(consentID)) consentID = null
+    }
     DisposableEffect(controller, activity) {
         onDispose { if (activity?.isChangingConfigurations != true) controller.captureConsentDenied(consentID) }
     }

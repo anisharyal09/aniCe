@@ -28,9 +28,11 @@ internal class GattSetupRecovery {
   fun retrySubscriptionLayout(status: Int): Boolean =
     (status == 0x01 || status == 0x03 || status == 0xF2 || status == 0xF5) && retryMissingLayout()
 
-  // A successful read with the wrong payload also identifies a stale handle alias.
-  fun retryProfileRead(status: Int): Boolean =
-    (status == 0 || status == 1 || status == 2 || status == 10) && retryMissingLayout()
+  // A stale discovery handle can alias a descriptor after reconnect; 0xF2 here is that alias,
+  // not a legitimate profile result. Share the one pre-authentication refresh budget.
+  fun retryProfileRead(status: Int, trustedSession: Boolean = false): Boolean =
+    (status == 0 || status == 1 || status == 2 || status == 10 ||
+      (trustedSession && status == 0xF2)) && retryMissingLayout()
 
   fun profileReadFailure(status: Int, trustedSession: Boolean = false): PairingTransportFailure = PairingTransportFailure(
     when (status) {
@@ -38,7 +40,7 @@ internal class GattSetupRecovery {
         "The Mac's Bluetooth service isn't ready (GATT status 14). Pairing is still saved. Keep aniCe open on the Mac and choose Connect again."
         else "The Mac's discovery service is not currently available (GATT status 14). Keep the Mac's nearby setup or a fresh manual invitation open, then retry."
       242 -> if (trustedSession)
-        "The phone rejected the Mac's Bluetooth service lookup (GATT status 242). Pairing is still saved. Reopen aniCe on the Mac and choose Connect again."
+        "Could not verify the Mac’s Bluetooth service (GATT status 242). Pairing is still saved. Choose Allow connections on your Mac, then Connect again here."
         else "The Mac's discovery read was rejected after Bluetooth service lookup (GATT status 242). Stop and restart nearby setup on the Mac, then find it again."
       else -> "Could not verify the Mac's Bluetooth discovery service (GATT status $status)."
     }

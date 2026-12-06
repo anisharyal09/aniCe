@@ -2,8 +2,9 @@
 // Verifies every enrollment uses one authenticated native address, no broad chooser or extra feature profile.
 package io.github.anisharyal09.anice.features.backgroundprobe
 
-import android.companion.BluetoothLeDeviceFilter
 import android.bluetooth.le.ScanFilter
+import android.companion.BluetoothDeviceFilter
+import android.companion.BluetoothLeDeviceFilter
 import android.os.ParcelUuid
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
@@ -24,13 +25,14 @@ class CompanionApprovalRequestTest {
             val target = CompanionSetupTarget(peer, address, "secured-channel", 60_000)
             val request = companionApprovalRequest(target)
             assertTrue(request.isSingleDevice)
-            val expected = BluetoothLeDeviceFilter.Builder().setScanFilter(ScanFilter.Builder()
-                .setDeviceAddress(address)
+            val connected = BluetoothDeviceFilter.Builder().setAddress(address).build()
+            val advertised = BluetoothLeDeviceFilter.Builder().setScanFilter(ScanFilter.Builder()
                 .setServiceUuid(ParcelUuid(UUID.fromString(BlePayloadCodec.SERVICE_UUID))).build()).build()
-            // AssociationRequest equality includes creation time; compare the actual device filter independently.
-            assertEquals("Only the authenticated Mac may be selected", expected, companionApprovalFilter(target))
-            assertNotEquals(companionApprovalFilter(target),
-                companionApprovalFilter(target.copy(address = "02:00:00:00:00:03")))
+            val filters = companionApprovalFilters(target)
+            assertEquals("Android can match a bonded/connected Mac by address or its unbonded RPA advertisement by service UUID",
+                listOf(connected, advertised), filters)
+            assertFalse("Connected-device address filter must not select a different device",
+                connected in companionApprovalFilters(target.copy(address = "02:00:00:00:00:03")))
             assertNull("Reconnection must not request a call/message-specific device role", request.deviceProfile)
             assertFalse(request.isSelfManaged)
         }
