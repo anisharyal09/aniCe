@@ -48,8 +48,8 @@ android {
         buildConfigField("boolean", "IN_APP_UPDATES_ENABLED", "true")
         minSdk = 29
         targetSdk = 36
-        versionCode = providers.gradleProperty("aniceVersionCode").orNull?.toInt() ?: 90024
-        versionName = providers.gradleProperty("aniceVersionName").orNull ?: "0.9.0-beta.4"
+        versionCode = providers.gradleProperty("aniceVersionCode").orNull?.toInt() ?: 1000099
+        versionName = providers.gradleProperty("aniceVersionName").orNull ?: "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     compileOptions {

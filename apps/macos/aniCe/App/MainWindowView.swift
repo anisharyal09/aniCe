@@ -104,7 +104,7 @@ struct MainWindowView: View {
         updates.confirmStartup()
         await Task.yield()
         onInitialRender()
-        if !IdentityView.isTesting {
+        if !IdentityView.isTesting && identity.local == nil {
           await identity.load()
           if identity.local != nil { await pairing.refresh() }
         }

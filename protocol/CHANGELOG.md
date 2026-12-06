@@ -4,6 +4,10 @@ Shared contract changes and compatibility implications, grouped by application v
 
 ## [Unreleased]
 
+## [v1.0.0]
+
+Protocol updates for `1.0.0`.
+
 ### Added
 
 - Define [Mac Desk Deck v6](desk-deck/README.md) with `action = 11` (`full`, `selection`, `cancel`) and `actionMask` bits `6` and `7` for direct capture and Screen Recording permission advertisement, keeping the v5 sample shape and v1–v5 compatibility.

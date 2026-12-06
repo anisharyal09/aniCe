@@ -4,6 +4,10 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ## [Unreleased]
 
+## [v1.0.0]
+
+Application release v1.0.0, build 1000099.
+
 ### Added
 
 - Add an **Open aniCe at login** toggle under **Settings → General → Startup** backed by `SMAppService.mainApp` (off by default, with approval recovery).

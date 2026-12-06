@@ -4,6 +4,10 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ## [Unreleased]
 
+## [v1.0.0]
+
+Application release v1.0.0, build 1000099.
+
 ### Added
 
 - Add the Desk Deck **Screenshot** sheet with **Full screen**, **Selected area**, **Save to**, and **Cancel capture**. The opt-in v7 phone trackpad returns to Desk Deck when selection ends; Cancel stays reachable when readings are stale.

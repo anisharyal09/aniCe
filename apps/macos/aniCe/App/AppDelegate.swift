@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var mainWindowRestoreTask: Task<Void, Never>?
     var onPrepareTerminate: () -> Void = {}
     var onTerminate: () -> Void = {}
+    var onDidFinishLaunching: (@MainActor () -> Void)?
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         onPrepareTerminate()
         return .terminateNow
@@ -30,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         iconAppearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             Task { @MainActor in self?.updateDockIcon() }
         }
+        onDidFinishLaunching?()
     }
 
     private func updateDockIcon() {
@@ -157,14 +159,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationShouldHandleReopen(
         _ sender: NSApplication, hasVisibleWindows _: Bool
     ) -> Bool {
-        guard reopenMainWindow != nil else { return false }
         restoreMainWindow()
         return true
     }
 
     private func restoreMainWindow() {
-        guard mainWindowRestoreTask == nil, let reopenMainWindow else { return }
-        reopenMainWindow()
+        guard mainWindowRestoreTask == nil else { return }
+        reopenMainWindow?()
         NSApp.activate(ignoringOtherApps: true)
         // SwiftUI may create the scene window on a later run-loop turn.
         mainWindowRestoreTask = Task { @MainActor [weak self] in

@@ -275,6 +275,15 @@ struct AniCeApp: App {
     }
     appDelegate.configureNotifications(findDevice: notifier, transfer: transferNotifier, sms: smsNotifier,
       notificationMirror: notificationMirrorNotifier)
+    appDelegate.onDidFinishLaunching = { [self] in
+      guard !IdentityView.isTesting else { return }
+      MacUpdateModel.shared.confirmStartup()
+      startDeferredServices()
+      Task { @MainActor in
+        await identity.load()
+        if identity.local != nil { await pairing.refresh() }
+      }
+    }
     Logger(subsystem: Bundle.main.bundleIdentifier ?? "aniCe", category: "Startup")
       .info("event=app_assembly_complete duration_ms=\(Int((ProcessInfo.processInfo.systemUptime - assemblyStarted) * 1000))")
   }

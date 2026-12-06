@@ -8,6 +8,10 @@ Shared product changes, repository structure, documentation and development conv
 
 ## [Unreleased]
 
+## [v1.0.0]
+
+Application release v1.0.0, build 1000099.
+
 ### Added
 
 - Add direct Mac Desk Deck screenshots with **Full screen**, **Selected area**, and local saving to Mac default or Mac clipboard. With v7, the optional phone trackpad closes when the Mac selection ends.

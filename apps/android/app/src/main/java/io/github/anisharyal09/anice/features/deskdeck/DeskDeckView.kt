@@ -299,9 +299,6 @@ private fun DeskDeckGrid(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 StatusCard(owner, target, sample, connected, phonePower, onConnect) { showDetails = true }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                FindMacCard(findDevice, target)
-            }
             item {
                 MeterCard("CPU", sample?.let { if (it.cpuPercent < 0) "Collecting…" else "${it.cpuPercent}%" } ?: "Waiting…",
                     sample?.cpuPercent?.coerceAtLeast(0)?.toFloat()?.div(100f) ?: 0f, { cpuDetails = true }, "Across all cores")
@@ -363,6 +360,9 @@ private fun DeskDeckGrid(
                         }
                     }
                 }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                FindMacCard(findDevice, target)
             }
         }
     }
