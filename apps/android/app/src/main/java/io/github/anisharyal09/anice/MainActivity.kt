@@ -152,9 +152,9 @@ class MainActivity : ComponentActivity() {
         return super.onKeyUp(keyCode,event)
     }
     private fun listeningNavigation(intent: Intent?) {
-        if (intent?.getBooleanExtra(io.github.anisharyal09.anice.features.privatelistening.PrivateListeningService.OPEN, false) == true) {
+        if (intent?.getBooleanExtra(io.github.anisharyal09.anice.features.audiosharing.PrivateListeningService.OPEN, false) == true) {
             (application as AniCeApplication).audioSharing.openWorkspace()
-            intent.removeExtra(io.github.anisharyal09.anice.features.privatelistening.PrivateListeningService.OPEN)
+            intent.removeExtra(io.github.anisharyal09.anice.features.audiosharing.PrivateListeningService.OPEN)
         }
     }
     override fun onNewIntent(intent: Intent) {

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Promotes one authenticated listening ticket to native media playback with focus, power and headphone lifecycle ownership.
-// Keep the installed Android service component name stable across upgrades.
-package io.github.anisharyal09.anice.features.privatelistening
+package io.github.anisharyal09.anice.features.audiosharing
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -28,12 +27,6 @@ import androidx.core.content.ContextCompat
 import io.github.anisharyal09.anice.AniCeApplication
 import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.R
-import io.github.anisharyal09.anice.features.audiosharing.AudioSharingAudioWorker
-import io.github.anisharyal09.anice.features.audiosharing.AudioSharingMessage
-import io.github.anisharyal09.anice.features.audiosharing.AudioSharingOutput
-import io.github.anisharyal09.anice.features.audiosharing.AudioSharingPlaybackError
-import io.github.anisharyal09.anice.features.audiosharing.AudioSharingPlayer
-import io.github.anisharyal09.anice.features.audiosharing.AudioSharingRequest
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

@@ -24,7 +24,8 @@ Application release v1.0.0, build 1000099.
 
 - Install and relaunch aniCe Preview on an explicitly selected phone or emulator after verifying the APK's isolated package.
 - Require explicit confirmation for incoming file batches containing executable, installer, script, or configuration filename extensions even when **Automatically receive files** is enabled, with full expandable file review.
-- Add a **Website** row (`https://anisharyal09.github.io/web-anice`) in About, point **Share aniCe** to it, and show an Android 13+ **Allow restricted settings** hint with an **App info** shortcut for blocked Notification Access.
+- Add a **Quick Settings tile** setup row in **Settings → Features → Clipboard** (alongside **Clipboard → Share → More options**) and clarify Phone Audio microphone permission, tile setup, and store updates in the offline Guide.
+- Add a **Website** row (`https://getanice.app`) in About, point **Share aniCe** to it, and show an Android 13+ **Allow restricted settings** hint with an **App info** shortcut for blocked Notification Access.
 - Streamline **Control Mac**'s **Type on Mac** bar, keep composing text silent across editors until committed, add a **Start control** action in full-screen trackpad mode, and add tactile feedback with clearer hold-to-drag hints.
 - Add a signed `storeRelease` APK (`aniCe-android-store.apk`) with in-app updates disabled, `REQUEST_INSTALL_PACKAGES`, `RECEIVE_BOOT_COMPLETED`, and update components stripped, one-shot cleanup of leftover direct-release schedules/notices, and store-aligned Settings, About, and Guide copy.
 - Add a categorized offline Guide with contextual help, wrapping sticky filters and entry points in Features and Settings. Explain connection, permission and device limits for clipboard sharing, input, notifications, Audio Sharing and Find Device.

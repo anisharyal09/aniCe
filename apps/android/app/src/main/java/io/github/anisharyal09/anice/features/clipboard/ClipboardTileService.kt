@@ -11,9 +11,18 @@ import android.service.quicksettings.TileService
 import io.github.anisharyal09.anice.R
 
 class ClipboardTileService : TileService() {
-    override fun onTileAdded() { super.onTileAdded(); showAction() }
+    override fun onTileAdded() {
+        super.onTileAdded()
+        ClipboardTileState.setAdded(this, true)
+        showAction()
+    }
+    override fun onTileRemoved() {
+        super.onTileRemoved()
+        ClipboardTileState.setAdded(this, false)
+    }
     override fun onStartListening() {
         super.onStartListening()
+        ClipboardTileState.setAdded(this, true)
         showAction()
     }
     private fun showAction() {

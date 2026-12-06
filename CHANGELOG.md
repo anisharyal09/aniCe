@@ -27,6 +27,7 @@ Application release v1.0.0, build 1000099.
 
 ### Changed
 
+- Add a Quick Settings tile setup row in Android Settings → Features → Clipboard (alongside Clipboard → Share → More options), refine offline Guide copy/readability and Mac release-note spacing, and clean up v1.0.0 documentation and the bug-report template.
 - Add a signed Android `storeRelease` APK (`aniCe-android-store.apk`) without in-app self-updates as a separate `store-android` release workflow artifact, add event-scoped concurrency cancellation to `security.yml`, and share Gradle and Cargo download caches in `release.yml`.
 - Boost BLE connection priority/latency during active traffic, deliver live mirrored alerts before source-icon enrichment, speed up live SMS fallback, batch Android SMS thread lookups, and add session-local seen tracking in Messages across macOS and Android.
 - Add a categorized offline Guide with contextual help, wrapping sticky filters and entry points in Features and Settings. Explain connection, permission and device limits for clipboard sharing, input, notifications, Audio Sharing, Mac login Keychain access and Find Device.

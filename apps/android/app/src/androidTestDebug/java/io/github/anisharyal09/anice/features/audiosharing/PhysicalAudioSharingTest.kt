@@ -2,7 +2,7 @@
 // Opt-in real-headphone and authenticated-LAN checks, coordinated locally without recording PCM or granting consent.
 package io.github.anisharyal09.anice.features.audiosharing
 
-import io.github.anisharyal09.anice.features.privatelistening.PrivateListeningService
+import io.github.anisharyal09.anice.features.audiosharing.PrivateListeningService
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.KeyguardManager

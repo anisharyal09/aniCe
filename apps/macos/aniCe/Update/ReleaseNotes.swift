@@ -286,7 +286,7 @@ struct ReleaseNotesView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      ForEach(Array(rendered.enumerated()), id: \.offset) { _, item in
+      ForEach(Array(rendered.enumerated()), id: \.offset) { index, item in
         let block = item.block
         if block.divider {
           Rectangle()
@@ -297,18 +297,19 @@ struct ReleaseNotesView: View {
         } else if let marker = block.marker {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(marker).frame(minWidth: 12, alignment: .leading)
-            Text(item.content).frame(maxWidth: .infinity, alignment: .leading)
+            Text(item.content).lineSpacing(2.5).frame(maxWidth: .infinity, alignment: .leading)
           }
           .font(.system(size: 12 * fontScale))
           .padding(.leading, CGFloat(block.indent * 14))
         } else if block.heading > 0 {
           Text(item.content)
             .font(.system(size: (block.heading == 1 ? 16 : block.heading == 2 ? 13 : 12) * fontScale, weight: .semibold))
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, index > 0 ? 6 : 0)
             .accessibilityAddTraits(.isHeader)
         } else if block.quote {
           Text(item.content)
             .font(.system(size: 12 * fontScale))
+            .lineSpacing(2.5)
             .foregroundStyle(AniCePalette.secondaryText(scheme))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 11)
@@ -321,6 +322,7 @@ struct ReleaseNotesView: View {
             .padding(.vertical, 2)
         } else {
           Text(item.content).font(.system(size: 12 * fontScale))
+            .lineSpacing(2.5)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
       }

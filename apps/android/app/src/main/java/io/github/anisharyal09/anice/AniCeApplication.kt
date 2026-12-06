@@ -194,13 +194,13 @@ class AniCeApplication : Application() {
             listening.startService = { request ->
                 androidx.core.content.ContextCompat.startForegroundService(this,
                     android.content.Intent(this,
-                        io.github.anisharyal09.anice.features.privatelistening.PrivateListeningService::class.java)
-                        .putExtra(io.github.anisharyal09.anice.features.privatelistening.PrivateListeningService.STREAM, request.id)
-                        .putExtra(io.github.anisharyal09.anice.features.privatelistening.PrivateListeningService.INSTANCE, request.descriptor.instance))
+                        io.github.anisharyal09.anice.features.audiosharing.PrivateListeningService::class.java)
+                        .putExtra(io.github.anisharyal09.anice.features.audiosharing.PrivateListeningService.STREAM, request.id)
+                        .putExtra(io.github.anisharyal09.anice.features.audiosharing.PrivateListeningService.INSTANCE, request.descriptor.instance))
             }
             listening.stopService = {
                 stopService(android.content.Intent(this,
-                    io.github.anisharyal09.anice.features.privatelistening.PrivateListeningService::class.java))
+                    io.github.anisharyal09.anice.features.audiosharing.PrivateListeningService::class.java))
             }
             listening.serviceOwnershipChanged = { _, owner, eligible ->
                 lanSessionController.updateWorkOwner(owner, eligible)
@@ -249,15 +249,15 @@ class AniCeApplication : Application() {
                     ?: throw SecurityException("Projection grant was already consumed")
                 androidx.core.content.ContextCompat.startForegroundService(this,
                     android.content.Intent(this,
-                        io.github.anisharyal09.anice.features.privatelistening.PhoneAudioService::class.java)
-                        .putExtra(io.github.anisharyal09.anice.features.privatelistening.PhoneAudioService.STREAM, request.id)
-                        .putExtra(io.github.anisharyal09.anice.features.privatelistening.PhoneAudioService.INSTANCE, request.descriptor.instance)
-                        .putExtra(io.github.anisharyal09.anice.features.privatelistening.PhoneAudioService.RESULT_CODE, authorization.resultCode)
-                        .putExtra(io.github.anisharyal09.anice.features.privatelistening.PhoneAudioService.RESULT_DATA, projection))
+                        io.github.anisharyal09.anice.features.audiosharing.PhoneAudioService::class.java)
+                        .putExtra(io.github.anisharyal09.anice.features.audiosharing.PhoneAudioService.STREAM, request.id)
+                        .putExtra(io.github.anisharyal09.anice.features.audiosharing.PhoneAudioService.INSTANCE, request.descriptor.instance)
+                        .putExtra(io.github.anisharyal09.anice.features.audiosharing.PhoneAudioService.RESULT_CODE, authorization.resultCode)
+                        .putExtra(io.github.anisharyal09.anice.features.audiosharing.PhoneAudioService.RESULT_DATA, projection))
             }
             reverse.stopService = {
                 stopService(android.content.Intent(this,
-                    io.github.anisharyal09.anice.features.privatelistening.PhoneAudioService::class.java))
+                    io.github.anisharyal09.anice.features.audiosharing.PhoneAudioService::class.java))
             }
             reverse.serviceOwnershipChanged = { _, owner, eligible ->
                 lanSessionController.updateWorkOwner(owner, eligible)

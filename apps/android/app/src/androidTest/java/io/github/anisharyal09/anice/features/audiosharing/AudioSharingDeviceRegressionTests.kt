@@ -2,7 +2,7 @@
 // Checks native scheduling and installed service boundaries with non-playback queries and isolated controller fakes.
 package io.github.anisharyal09.anice.features.audiosharing
 
-import io.github.anisharyal09.anice.features.privatelistening.PrivateListeningService
+import io.github.anisharyal09.anice.features.audiosharing.PrivateListeningService
 import android.content.ComponentName
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat

@@ -38,7 +38,7 @@ app/
         nowplaying/                 Playback, codecs, artwork and native media presentation
         notifications/              Notification listener, SIM call state/control, app selection and wire relay
         phoneinput/                 Remote Mac keyboard, text reconciliation and trackpad controls
-        privatelistening/           Audio Sharing (Mac-to-phone and phone-to-Mac LAN audio)
+        audiosharing/               Audio Sharing (Mac-to-phone and phone-to-Mac LAN audio)
         sms/                        SMS store, event assembler, sender, controller, receiver and panel
         transfer/                   Transfer controller, destination naming, storage worker, rate metrics, UI and service
       infrastructure/

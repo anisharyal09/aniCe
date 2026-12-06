@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Owns the mediaProjection foreground service and native capture for one user-authorized reverse operation.
-// Keep the installed Android service component name stable across upgrades.
-package io.github.anisharyal09.anice.features.privatelistening
+package io.github.anisharyal09.anice.features.audiosharing
 
 import android.app.Activity
 import android.app.Notification
@@ -23,10 +22,6 @@ import androidx.core.app.ServiceCompat
 import io.github.anisharyal09.anice.AniCeApplication
 import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.R
-import io.github.anisharyal09.anice.features.audiosharing.AudioSharingAudioWorker
-import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioCapture
-import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioCaptureControl
-import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioRequest
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

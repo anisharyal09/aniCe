@@ -27,7 +27,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Permissions & access",
         summary: "Capabilities stay inactive until their matching Mac or phone permission is granted.",
         symbol: "checkmark.shield",
-        body: "Open Settings → Permissions in aniCe on the device that needs access. On Mac, Event Posting is used by Control Mac and Lock Mac. Screen Recording is used by Desk Deck full-screen screenshots. System Audio Recording is used by Audio Sharing. Notifications and automatic pasteboard reading are separate.\n\nMac builds store this Mac’s device identity signing key in the login Keychain to sign pairing and authenticate encrypted sessions. macOS may prompt for Keychain access when opening aniCe or connecting—choose Always Allow for the verified app copy so it doesn’t prompt repeatedly; updates with a different signature can prompt again, and denying blocks encrypted connections.\n\nOn the phone, Permissions covers SMS, SIM selection, Find Phone notifications, Notification Access, SIM-call controls, optional caller ID and Do Not Disturb. Bluetooth, camera and Phone Audio screen-capture consent (audio only, no video) are requested when needed. Return to aniCe after changing access so the status can refresh."
+        body: "Open Settings → Permissions in aniCe on the device that needs access. On Mac, Event Posting is used by Control Mac and Lock Mac. Screen Recording is used by Desk Deck full-screen screenshots. System Audio Recording is used by Audio Sharing. Notifications and automatic pasteboard reading are separate.\n\nMac builds store this Mac’s device identity signing key in the login Keychain to sign pairing and authenticate encrypted sessions. macOS may prompt for Keychain access when opening aniCe or connecting—choose Always Allow for the verified app copy so it doesn’t prompt repeatedly; updates with a different signature can prompt again, and denying blocks encrypted connections.\n\nOn the phone, Permissions covers SMS, SIM selection, Find Phone notifications, Notification Access, SIM-call controls, optional caller ID and Do Not Disturb. Bluetooth, camera, Microphone (required by Android for Phone Audio playback capture—only eligible app audio is sent, never microphone audio, screen pixels or video) and Phone Audio screen-capture consent are requested when needed. Return to aniCe after changing access so the status can refresh."
       ),
       GuideTopicEntry(
         topic: .openLinkInMac,
@@ -48,7 +48,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Clipboard & Quick Settings tile",
         summary: "Manual or auto text sync, phone selection menu, and Send to Mac Quick Settings tile.",
         symbol: "doc.on.clipboard",
-        body: "Use Clipboard → Send clipboard or paste text manually. For automatic sharing, turn it on for the peer on both devices. Android can read the clipboard only while aniCe has input focus.\n\nAdd the Send to Mac tile from Clipboard → Share → More options (Android 13+) or Quick Settings → Edit. The tile opens a panel showing size and sensitivity, then waits for Send to Mac. Sensitive items marked by the phone ask for confirmation. To open a link in the Mac browser, use the phone’s text selection or Share menu instead."
+        body: "Use Clipboard → Send clipboard or paste text manually. For automatic sharing, turn it on for the peer on both devices. Android can read the clipboard only while aniCe has input focus.\n\nAdd the Send to Mac tile from Settings → Clipboard, Clipboard → Share → More options (Android 13+), or Quick Settings → Edit to send your clipboard to Mac from the notification shade. The tile opens a panel showing size and sensitivity, then waits for Send to Mac. Sensitive items marked by the phone ask for confirmation. To open a link in the Mac browser, use the phone’s text selection or Share menu instead."
       ),
       GuideTopicEntry(
         topic: .pasteTrayAndPins,
@@ -90,7 +90,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Audio Sharing (Experimental)",
         summary: "Stream Mac system audio to your phone or share eligible phone media to your Mac over LAN.",
         symbol: "headphones",
-        body: "Audio Sharing requires a local-network connection (automatic over Bluetooth when enabled on both devices, or manual Allow on Mac and Connect on Android). Only one direction can run at a time.\n\nMac → Phone: On Android, allow Mac audio and connect headphones (confirm Bluetooth or USB routes if prompted) or enable phone speaker fallback to play out loud through the phone speaker. On Mac, choose Prepare system audio… (granting System Audio Recording if prompted), then Start listening. Also play through Mac speakers is off by default; Android Playback options offer Balanced or Lower delay buffering.\n\nPhone → Mac (Phone Audio): On Mac, enable Allow audio from this phone (off by default). On Android, tap Share phone audio and approve the single-use screen-capture prompt. Only eligible app audio is sent—calls, the microphone and opted-out apps are excluded, and phone playback stays unmuted."
+        body: "Audio Sharing requires a local-network connection (automatic over Bluetooth when enabled on both devices, or manual Allow on Mac and Connect on Android). Only one direction can run at a time.\n\nMac → Phone: On Android, allow Mac audio and connect headphones (confirm Bluetooth or USB routes if prompted) or enable phone speaker fallback to play out loud through the phone speaker. On Mac, choose Prepare system audio… (granting System Audio Recording if prompted), then Start listening. Also play through Mac speakers is off by default; Android Playback options offer Balanced or Lower delay buffering.\n\nPhone → Mac (Phone Audio): On Mac, enable Allow audio from this phone (off by default). On Android, tap Share phone audio, allow Android’s Microphone permission (required for playback capture), and approve the single-use screen-capture prompt. Only eligible app audio is sent—never microphone audio, screen pixels or video; calls and opted-out apps are excluded, and phone playback stays unmuted."
       ),
       GuideTopicEntry(
         topic: .messagesAndSms,
@@ -125,7 +125,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Menu bar, Favourites & Settings",
         summary: "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, Glass, and updates.",
         symbol: "star",
-        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme and text size. Use Settings → General → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
+        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme, Native Glass and text size. Use Settings → General → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
       ),
     ]
   }
@@ -286,9 +286,11 @@ struct GuideView: View {
     })) {
       Text(entry.body)
         .font(.system(size: 12 * fontScale))
+        .lineSpacing(3)
         .foregroundStyle(AniCePalette.secondaryText(scheme))
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
         .padding(.leading, 48)
         .padding(.trailing, 8)
         .padding(.top, 4)

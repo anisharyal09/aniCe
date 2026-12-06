@@ -31,7 +31,7 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 </p>
 
 <p align="center">
-  Latest published: <strong>v1.0.0</strong> (Apple Silicon macOS 14.2+ · Android 10+) <br> <a href="docs/FIRST_INSTALL_GUIDE.md">First Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
+  Latest published: <strong>v1.0.0</strong>* (Apple Silicon macOS 14.2+ · Android 10+) <br> <a href="docs/FIRST_INSTALL_GUIDE.md">First Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
 </p>
 
 <p align="center">

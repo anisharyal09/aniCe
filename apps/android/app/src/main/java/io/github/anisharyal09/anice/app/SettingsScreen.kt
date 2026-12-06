@@ -366,6 +366,11 @@ fun SettingsScreen(
 
                     PreferenceSection("Clipboard") {
                         io.github.anisharyal09.anice.features.clipboard.ClipboardSettings(app.clipboard, peers, grouped = true)
+                        val tileAdded by io.github.anisharyal09.anice.features.clipboard.ClipboardTileState.addedFlow(context).collectAsState()
+                        if (tileAdded != true) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            io.github.anisharyal09.anice.features.clipboard.ClipboardTileSettingsRow()
+                        }
                     }
 
                     if (!app.sms.granted) {
