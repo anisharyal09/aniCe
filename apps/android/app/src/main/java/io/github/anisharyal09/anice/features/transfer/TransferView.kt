@@ -371,7 +371,22 @@ fun TransferView(
 ) {
     val context = LocalContext.current
 
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var notificationsAllowed by remember(context) { mutableStateOf(transferNotificationsAllowed(context)) }
+    var notificationRefused by rememberSaveable { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationRefused = !granted
+        notificationsAllowed = transferNotificationsAllowed(context)
+    }
+    DisposableEffect(lifecycle, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                notificationsAllowed = transferNotificationsAllowed(context)
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RectangleShape,
@@ -380,7 +395,7 @@ fun TransferView(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(if (overview) 0.dp else 16.dp),
+                .padding(horizontal = if (overview) 0.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (overview) {
@@ -399,12 +414,22 @@ fun TransferView(
                 TransferRouteNotice(controller)
             }
 
-            if (!overview && android.os.Build.VERSION.SDK_INT >= 33 && !androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            if (!overview && android.os.Build.VERSION.SDK_INT >= 33 && !notificationsAllowed) {
                 TextButton(
-                    onClick = { notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) },
-                    modifier = Modifier.heightIn(min = 48.dp)
+                    onClick = {
+                        if (notificationRefused) {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            )
+                        } else {
+                            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 32.dp)
                 ) {
-                    Text("Show transfer notifications")
+                    Text(if (notificationRefused) "Notification settings" else "Show transfer notifications")
                 }
             }
             if (controller.preparing) {
@@ -843,5 +868,47 @@ internal fun TransferRouteNotice(controller: TransferController) {
         TransferActionButton(onClick = controller::connectLanForTransfer) {
             Text("Connect LAN for speed")
         }
+    }
+}
+
+internal fun transferNotificationsAllowed(context: android.content.Context): Boolean =
+    android.os.Build.VERSION.SDK_INT < 33 ||
+        androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+@Composable
+internal fun TransferNotificationPermissionSettings(
+    allowed: Boolean,
+    showGranted: Boolean,
+    onPermissionsChanged: () -> Unit = {},
+) {
+    if (android.os.Build.VERSION.SDK_INT < 33) return
+    val context = LocalContext.current
+    val changed by rememberUpdatedState(onPermissionsChanged)
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        refused = !granted
+        changed()
+    }
+    io.github.anisharyal09.anice.ui.PermissionStatusRow(
+        "Transfer notifications",
+        allowed,
+        "Show active transfer progress and background received-file alerts.",
+        showGranted,
+    ) {
+        OutlinedButton(
+            onClick = {
+                if (refused) {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    )
+                } else {
+                    permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            shape = MaterialTheme.shapes.small,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            modifier = Modifier.defaultMinSize(minHeight = 32.dp),
+        ) { Text(if (refused) "Notification settings" else "Allow transfer notifications") }
     }
 }

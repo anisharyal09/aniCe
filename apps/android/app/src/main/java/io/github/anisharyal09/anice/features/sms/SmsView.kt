@@ -345,7 +345,7 @@ internal fun SmsSimPermissionRow(
             onClick = if (refused) openSettings else request,
             shape = MaterialTheme.shapes.small,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-            modifier = Modifier.heightIn(min = 48.dp),
+            modifier = Modifier.defaultMinSize(minHeight = 32.dp),
         ) { Text(if (refused) "Open app settings" else "Allow SIM selection") }
     }
 }

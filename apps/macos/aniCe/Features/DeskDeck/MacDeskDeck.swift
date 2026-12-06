@@ -839,11 +839,7 @@ private struct DeskDeckAppCatalog: Codable {
 
   private func ensureDefaultApps(for peer: DeviceIdentity) {
     guard defaults.data(forKey: catalogKey(peer)) == nil else { return }
-    let defaultsToOffer = ["com.apple.Terminal", "org.blenderfoundation.blender"].compactMap { bundleID -> DeskDeckApprovedApp? in
-      guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
-      return makeApproval(at: url)
-    }
-    writeCatalog(DeskDeckAppCatalog(revision: UUID().uuidString.lowercased(), apps: defaultsToOffer), for: peer)
+    writeCatalog(DeskDeckAppCatalog(revision: UUID().uuidString.lowercased(), apps: []), for: peer)
   }
 
   private func makeApproval(at url: URL) -> DeskDeckApprovedApp? {

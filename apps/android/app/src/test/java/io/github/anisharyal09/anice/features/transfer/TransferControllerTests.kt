@@ -275,6 +275,12 @@ class TransferControllerTests {
         preferences.set(replacementIdentity, true)
         preferences.clear()
         assertFalse(preferences.enabled(replacementIdentity))
+
+        val storageBacked = TransferAutoReceivePreferences(storage = null, defaultEnabled = true)
+        assertTrue(storageBacked.enabled(peer))
+        storageBacked.set(peer, false)
+        assertFalse(storageBacked.enabled(peer))
+        assertTrue(storageBacked.enabled(replacementIdentity))
         owner.dismiss()
     }
 

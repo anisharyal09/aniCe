@@ -425,7 +425,7 @@ struct PasteTrayView: View {
               ForEach(entries, content: trayCard)
             }.padding(2)
           }
-          .scrollIndicators(.hidden)
+          .scrollIndicators(.visible)
           .onChange(of: pivotID ?? selected?.id) { _, id in
             if let id {
               withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { proxy.scrollTo(id, anchor: .center) }

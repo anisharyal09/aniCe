@@ -66,12 +66,16 @@ fun SettingsScreen(
         mutableStateOf(io.github.anisharyal09.anice.features.notifications.notificationPermissionSnapshot(context))
                     }
     var findPhoneNotificationsAllowed by remember(context) { mutableStateOf(app.findDeviceNotification.permitted()) }
+    var transferNotificationsAllowed by remember(context) {
+        mutableStateOf(io.github.anisharyal09.anice.features.transfer.transferNotificationsAllowed(context))
+    }
     var phoneAudioAllowed by remember(context) { mutableStateOf(phoneAudioRecordingAllowed(context)) }
     fun refreshPermissions() {
         app.sms.refreshPermissions()
         app.dndSync.refreshAccess()
         notificationPermissions = io.github.anisharyal09.anice.features.notifications.notificationPermissionSnapshot(context)
         findPhoneNotificationsAllowed = app.findDeviceNotification.permitted()
+        transferNotificationsAllowed = io.github.anisharyal09.anice.features.transfer.transferNotificationsAllowed(context)
         phoneAudioAllowed = phoneAudioRecordingAllowed(context)
     }
     DisposableEffect(lifecycle, app.sms, app.dndSync, context) {
@@ -93,7 +97,7 @@ fun SettingsScreen(
         val activeCategory = selectedCategory.takeIf { it in SettingsCategory.visibleEntries } ?: SettingsCategory.All
         val showGrantedPermissions = activeCategory == SettingsCategory.Permissions
         val hasMissingPermissions = !app.sms.granted || !notificationPermissions.allAllowed ||
-            !app.dndSync.granted || !findPhoneNotificationsAllowed || !phoneAudioAllowed
+            !app.dndSync.granted || !findPhoneNotificationsAllowed || !transferNotificationsAllowed || !phoneAudioAllowed
         val scrollState = rememberScrollState()
         LaunchedEffect(selectedCategory) {
             if (selectedCategory !in SettingsCategory.visibleEntries) selectedCategory = SettingsCategory.All
@@ -323,6 +327,9 @@ fun SettingsScreen(
                                 onPermissionsChanged = ::refreshPermissions)
                             io.github.anisharyal09.anice.features.finddevice.FindDevicePermissionSettings(
                                 findPhoneNotificationsAllowed, showGrantedPermissions,
+                                onPermissionsChanged = ::refreshPermissions)
+                            io.github.anisharyal09.anice.features.transfer.TransferNotificationPermissionSettings(
+                                transferNotificationsAllowed, showGrantedPermissions,
                                 onPermissionsChanged = ::refreshPermissions)
                             io.github.anisharyal09.anice.features.notifications.NotificationSettings(
                                 app.notificationMirror, permissionsOnly = true,

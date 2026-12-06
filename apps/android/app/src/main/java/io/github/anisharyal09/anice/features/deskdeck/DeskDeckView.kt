@@ -457,7 +457,7 @@ private fun DeskDeckScreenshotSheet(
         mutableStateOf(preferences.getLong("screenshot_delay", 0L).takeIf { it in setOf(0L, 3L, 5L) } ?: 0L)
     }
     var openTrackpadOnSelection by rememberSaveable {
-        mutableStateOf(preferences.getBoolean("screenshot_open_trackpad", false))
+        mutableStateOf(preferences.getBoolean("screenshot_open_trackpad", true))
     }
     var showScreenRecordingHelp by rememberSaveable { mutableStateOf(false) }
     var pendingTrackpadRedirect by remember(owner.peer) { mutableStateOf(false) }

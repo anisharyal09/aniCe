@@ -155,6 +155,7 @@ final class TransferNotifierTests: XCTestCase {
   func testPauseFailureAndUnverifiedCompletionNeverPostAlerts() {
     let model = MacTransferModel()
     XCTAssertTrue(model.notificationPreferences.enabled)
+    XCTAssertFalse(model.notificationPreferences.sound)
     let suite = "aniCe.transfer-notif-optout.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
