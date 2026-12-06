@@ -45,6 +45,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Fixed
 
+- Enable **Automatically receive files** by default (keeping transfer notification sound off by default), toggle **Auto connect** off on manual **Disconnect** or **Cancel** and restore it on **Connect**, start Desk Deck **Approved apps** empty, show a vertical scrollbar in Paste Tray, and align `"Connect"` status copy.
 - Confirm Core Bluetooth advertising before acknowledging Android companion setup requests, coalesce duplicate setup windows, and fence stale cancel/retire teardowns without interrupting unrelated session advertising.
 - Keep Paste Tray search `↑`/`↓` navigation linear across columns so items in columns 2 and 3 remain keyboard-selectable.
 - Sign aniCe Preview with Apple Development for repeat Keychain access and show signing-key recovery when nearby pairing cannot authenticate.

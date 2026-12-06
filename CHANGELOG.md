@@ -39,6 +39,8 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Fixed
 
+- Enable **Automatically receive files** by default for trusted peers on both platforms (with Mac transfer notification sound off by default), default Desk Deck **Open Mac trackpad for selection** on, start Mac Desk Deck **Approved apps** empty, and show a vertical scrollbar in Mac Paste Tray.
+- Toggle Mac Auto connect off on manual Disconnect or Cancel and restore it on Connect (matching Android), align Mac/Android `"Connect"` wording, and add Android **Transfer notifications** to Settings → Permissions with balanced button sizing.
 - Fix Android Auto connect device lookup on unbonded phones (omitting public-only BLE address scan filtering while keeping exact pinned-address verification), harden Mac companion setup advertising confirmation and cancellation, and refresh Android's Bluetooth GATT cache automatically once on `GATT status 242`.
 - Keep Paste Tray search arrow navigation linear across columns, reconcile Android Phone Audio capture consent state if invalidated externally, and preserve Guide topic routing from About.
 - Keep file review actionable on both platforms: identify the recipient, reject oversized selections early, and list the extensions that require approval in **Send files** and the Guide.

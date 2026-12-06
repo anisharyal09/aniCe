@@ -43,7 +43,7 @@ Force-stop and reboot do not provide automatic recovery. Returning to the app ca
 
 The main window and menu-bar companion share **Auto connect** and allowed-phone selection. A connection attempt freezes its target against active trust. One candidate/session owns admission; other centrals cannot join it.
 
-Manual **Allow connections** lasts 120 seconds. Automatic availability reopens empty 120-second windows while enabled and owned. Five failed candidates in a window trigger a 120-second cooldown. Established interruptions use the same bounded 2/5/15/30/60/90-second reopen policy, reset after fifteen seconds of stable readiness.
+Manual **Connect** lasts 120 seconds. Automatic availability reopens empty 120-second windows while enabled and owned. Five failed candidates in a window trigger a 120-second cooldown. Established interruptions use the same bounded 2/5/15/30/60/90-second reopen policy, reset after fifteen seconds of stable readiness.
 
 Closing the window retains the companion. Sleep retires connections; wake reevaluates enabled choices. Quit stops all work. Opt-in launch at login is available under Settings → General → Startup (off by default).
 
@@ -56,9 +56,9 @@ If nearby setup encounters disabled Mac Bluetooth, its inactive setup row keeps 
 | Action | Effect |
 | --- | --- |
 | Device Connect | Starts BLE and LAN together for the selected trusted peer; already-ready channels remain connected. |
-| Cancel | Ends the current attempt and any pending Connect-to-Resume lookup without disabling the saved automatic choice; another connection event or explicit Connect can retry. |
+| Cancel | Ends the current attempt and any pending Connect-to-Resume lookup without disabling the saved automatic choice; on Mac, Auto connect switches off until explicit Connect, while on Android another connection event or explicit Connect can retry. |
 | Disconnect | Closes the selected transport and pauses its automatic work; a new local file selection/send can request LAN again when automatic LAN is enabled. |
-| Resume / explicit Connect | Revalidates remembered setup and resumes eligible work. |
+| Resume / explicit Connect | Revalidates remembered setup and resumes eligible work (including restoring enabled Auto connect after a manual Disconnect or Mac Cancel). |
 | Switch automatic connection off | Stops observation and retries; a secured foreground or approved-work channel can remain manual. |
 | Reset setup | Removes that native association; identity and peer trust remain. |
 | Remove trust / reset identity | Retires both transports and invalidates the associated setup. |
