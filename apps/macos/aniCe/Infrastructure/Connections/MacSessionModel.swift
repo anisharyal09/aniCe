@@ -44,8 +44,6 @@ struct SessionStartupRecovery {
   private var checkPending = false
   private(set) var automatic = false
   var automaticArmed: Bool { automatic && connectionPauseStatus == nil }
-  var waitingAutomatically: Bool { automaticArmed && !attemptCancelled }
-  private var attemptCancelled = false
   private var suspended = false
   private var sleeping = false
   private var quitting = false
@@ -229,12 +227,7 @@ struct SessionStartupRecovery {
   func wake() { sleeping = false; resumeAutomatic() }
   func quit() { invalidatePauseNotice(); quitting = true; cancel() }
   func retireTrust() {
-    invalidatePauseNotice()
-    pauseResumeTask?.cancel(); pauseResumeTask = nil
-    automatic = false
-    preferences?.set(true, forKey: "session.paused")
-    preferences?.removeObject(forKey: Self.pauseUntilKey)
-    updateConnectionPauseStatus()
+    pauseAutomaticUntilConnect()
     cancel()
   }
   private func reopen(after delay: TimeInterval = 0) {
@@ -268,9 +261,20 @@ struct SessionStartupRecovery {
   func allowExplicit() {
     invalidatePauseNotice()
     cooldownUntil = nil
-    if automatic, preferences?.bool(forKey: "session.paused") == true,
-      preferences?.object(forKey: Self.pauseUntilKey) != nil {
-      resumeAutomaticPause()
+    if preferences?.bool(forKey: "session.automatic") == true,
+      preferences?.bool(forKey: "session.paused") == true {
+      if preferences?.object(forKey: Self.pauseUntilKey) != nil {
+        resumeAutomaticPause()
+      } else {
+        // Resuming after a manual Disconnect restores the saved Auto connect choice.
+        pauseResumeTask?.cancel(); pauseResumeTask = nil
+        pauseResumed?()
+        automatic = true
+        preferences?.set(false, forKey: "session.paused")
+        updateConnectionPauseStatus()
+        automaticPauseEnded()
+        if !suspended && !sleeping && !quitting && !allowing { allow() }
+      }
     } else {
       pauseResumed?()
       guard !allowing else { return }
@@ -287,7 +291,6 @@ struct SessionStartupRecovery {
     if automatic && isAutomaticPauseActive { schedulePauseResume(); return }
     if automatic, let until = cooldownUntil, now() < until { return }
     invalidatePauseNotice()
-    attemptCancelled = false
     cancel()
     beforeAllow()
     allowing = true
@@ -575,7 +578,7 @@ struct SessionStartupRecovery {
         return
       }
       cancel()
-      status = "Connection window expired. Choose Allow connections to reopen it."
+      status = "Connection window expired. Choose Connect to reopen it."
       return
     }
     do { try adapter.tickSessionTransport() } catch {
@@ -611,7 +614,7 @@ struct SessionStartupRecovery {
     }
     if let failure = error as? SessionFailure, failure == .controlTimeout {
       cancel()
-      status = "Your Android device stopped responding. Allow connections to reconnect."
+      status = "Your Android device stopped responding. Choose Connect to reconnect."
       return
     }
     if peerClosed {
@@ -623,13 +626,13 @@ struct SessionStartupRecovery {
       switch expiration {
       case .idle:
         cancel()
-        status = "Idle for 2 minutes. Allow connections to reconnect."
+        status = "Idle for 2 minutes. Choose Connect to reconnect."
       case .lifetime:
         cancel()
-        status = "The one-hour session ended. Allow connections to reconnect."
+        status = "The one-hour session ended. Choose Connect to reconnect."
       case .recordLimit:
         cancel()
-        status = "Session message limit reached. Allow connections to reconnect."
+        status = "Session message limit reached. Choose Connect to reconnect."
       case .readiness, nil:
         failCandidate("Connection confirmation timed out. Retry from Android.")
       }
@@ -729,27 +732,34 @@ struct SessionStartupRecovery {
       } catch {
         if op == generation, candidate == attempt {
           checkPending = false
-          failWindow("Connection check could not be sent. Allow connections and retry.")
+          failWindow("Connection check could not be sent. Choose Connect and retry.")
         }
       }
     }
   }
-  func disconnect() {
-    // Stop outranks renewal/recovery; persist the pause before any suspended close.
+  private func pauseAutomaticUntilConnect() {
     invalidatePauseNotice()
     pauseResumeTask?.cancel(); pauseResumeTask = nil
     automatic = false
     preferences?.set(true, forKey: "session.paused")
     preferences?.removeObject(forKey: Self.pauseUntilKey)
     updateConnectionPauseStatus()
+  }
+
+  func disconnect() {
+    // Stop outranks renewal/recovery; persist the pause before any suspended close.
+    pauseAutomaticUntilConnect()
     disconnectAndCancel()
   }
 
-  /// Cancels the current admission or connection without changing the automatic preference.
+  /// Cancels the current admission or connection, pausing Auto connect until Connect is chosen.
   func cancelAttempt() {
     guard state != "Secured" else { return }
-    invalidatePauseNotice()
-    attemptCancelled = true
+    if automatic {
+      pauseAutomaticUntilConnect()
+    } else {
+      invalidatePauseNotice()
+    }
     cancel()
     status = "Connection canceled."
   }
@@ -891,7 +901,7 @@ struct SessionStartupRecovery {
       if op == generation { cancel() }
     }
     Task {
-      try? await Task.sleep(for: .seconds(2))
+      try? await Task.sleep(for: .milliseconds(500))
       if op == generation { cancel() }
     }
   }
@@ -923,6 +933,6 @@ struct SessionStartupRecovery {
     peers.release("ble")
     Task { await old?.close() }
     state = "Disconnected"
-    status = "Disconnected. Allow connections to reconnect."
+    status = "Disconnected. Choose Connect to reconnect."
   }
 }

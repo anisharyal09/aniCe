@@ -238,7 +238,7 @@ struct ClipboardView: View {
               if reveal { Text(sample.text).textSelection(.enabled) }
               else { Button("Reveal text") { reveal = true } }
             }
-             TextField("Paste text here", text: Binding(get: { pasted }, set: updatePastedText), axis: .vertical)
+             TextField("Paste text here", text: Binding(get: { pasted }, set: { updatePastedText($0) }), axis: .vertical)
                .lineLimit(3...8).textFieldStyle(.roundedBorder)
              if let pasteError {
                Text(pasteError).font(.caption).foregroundStyle(AniCePalette.error(scheme))

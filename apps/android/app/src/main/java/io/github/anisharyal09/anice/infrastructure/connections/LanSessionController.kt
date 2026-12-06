@@ -867,7 +867,7 @@ class LanSessionController(private val app: AniCeApplication,
                     throw lastError
                             ?: IllegalStateException(
                                 if (foundEndpoint) "No endpoint authenticated as your selected Mac. Retry."
-                                else "No local-network connection was found. Check Allow connections, network permissions and the shared Wi-Fi network."
+                                else "No local-network connection was found. Check Connect, network permissions and the shared Wi-Fi network."
                             )
                 } catch (error: TimeoutCancellationException) {
                     if (op == generation)

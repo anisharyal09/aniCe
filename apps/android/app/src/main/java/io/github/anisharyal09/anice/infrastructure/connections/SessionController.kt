@@ -52,7 +52,7 @@ class SessionController(application: Application) {
   var state by mutableStateOf(ConnectionState.DISCONNECTED)
     private set
 
-  var status by mutableStateOf("Open Allow connections on your Mac, then connect here.")
+  var status by mutableStateOf("Choose Connect on your Mac, then connect here.")
     private set
 
   var selected by mutableStateOf<DeviceIdentity?>(null)
@@ -593,7 +593,7 @@ class SessionController(application: Application) {
     }
   }
 
-  fun cancel(message: String = "Open Allow connections on your Mac to reconnect.",
+  fun cancel(message: String = "Choose Connect on your Mac to reconnect.",
     preserveForegroundRecovery: Boolean = false) {
     clearManualGrace()
     if (!preserveForegroundRecovery) stopForegroundRecovery()

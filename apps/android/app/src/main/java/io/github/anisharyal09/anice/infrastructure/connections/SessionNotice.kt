@@ -20,17 +20,17 @@ internal fun sessionNotice(
       SessionExpiry.IDLE ->
         SessionNotice(
           ConnectionState.DISCONNECTED,
-          "Idle for 2 minutes. Reopen Allow connections on your Mac.",
+          "Idle for 2 minutes. Choose Connect on your Mac to reconnect.",
         )
       SessionExpiry.LIFETIME ->
         SessionNotice(
           ConnectionState.DISCONNECTED,
-          "The one-hour session ended. Reopen Allow connections on your Mac.",
+          "The one-hour session ended. Choose Connect on your Mac to reconnect.",
         )
       SessionExpiry.RECORD_LIMIT ->
         SessionNotice(
           ConnectionState.DISCONNECTED,
-          "Session message limit reached. Reopen Allow connections on your Mac.",
+          "Session message limit reached. Choose Connect on your Mac to reconnect.",
         )
       SessionExpiry.READINESS ->
         SessionNotice(ConnectionState.FAILED, "Your Mac did not confirm the connection. Retry.")
@@ -45,7 +45,7 @@ internal fun sessionNotice(
       ConnectionState.FAILED,
       if (wasSecured) "This device is no longer trusted. Check your trusted devices."
       else
-        "The nearby Mac did not match the selected device. Open Allow connections on the correct Mac.",
+        "The nearby Mac did not match the selected device. Choose Connect on the correct Mac.",
     )
   return SessionNotice(ConnectionState.FAILED, "The secure connection was interrupted. Retry.")
 }

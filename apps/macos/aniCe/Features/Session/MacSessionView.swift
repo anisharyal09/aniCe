@@ -223,7 +223,7 @@ struct MacSessionView: View {
   private var presentation: ConnectionPresentation {
     ConnectionPresentation(bluetooth: ownsBluetooth ? model.state : "Disconnected", lan: ownsLan ? lan.state : "Disconnected",
       bluetoothAllowing: ownsBluetooth && model.allowing, lanAllowing: ownsLan && lan.allowing,
-      automatic: ownsBluetooth && model.waitingAutomatically,
+      automatic: ownsBluetooth && model.automaticArmed,
       paused: (ownsBluetooth && model.connectionPauseStatus != nil) || peerPauseStatus != nil)
   }
 
@@ -276,7 +276,7 @@ struct MacSessionView: View {
     case .disconnect:
       if let peer { disconnectDevice(peer) } else { disconnectSelectedDevice() }
     case .cancel:
-      // Cancel ends only this attempt; the automatic preference stays armed.
+      // Cancel stops this attempt and pauses Auto connect until the user chooses Connect.
       model.cancelAttempt()
       lan.cancelAttempt()
     case .stop:
@@ -335,7 +335,7 @@ struct MacSessionView: View {
         let pauseText = pauseStatus(for: peer)
         let state = ConnectionPresentation(bluetooth: bluetoothOwned ? model.state : "Disconnected",
           lan: ownsLan ? lan.state : "Disconnected", bluetoothAllowing: bluetoothOwned && model.allowing,
-          lanAllowing: ownsLan && lan.allowing, automatic: bluetoothOwned && model.waitingAutomatically,
+          lanAllowing: ownsLan && lan.allowing, automatic: bluetoothOwned && model.automaticArmed,
           paused: pauseText != nil)
         let statusText = (bluetoothOwned ? model.connectionPauseStatus : nil)
           ?? (ownsLan && lan.verifyingConnection

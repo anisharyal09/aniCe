@@ -459,7 +459,7 @@ class AndroidGattTransport(
                 finish(
                   false,
                   if (trustedSession)
-                    "The Mac’s Bluetooth services changed. Pairing is still saved. Choose Allow connections on your Mac, then Connect again here."
+                    "The Mac’s Bluetooth services changed. Pairing is still saved. Choose Connect on your Mac, then Connect again here."
                   else "The Mac’s Bluetooth services changed during pairing. Start a fresh invitation.",
                 )
             }

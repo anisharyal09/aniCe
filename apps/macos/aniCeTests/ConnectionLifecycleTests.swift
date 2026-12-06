@@ -94,6 +94,32 @@ import Network
     XCTAssertFalse(model.allowing, "Pause expiry must not steal the radio from exclusive work")
   }
 
+  func testExplicitConnectResumesAutoConnectAfterDisconnectOnlyWhenPreviouslyEnabled() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let trust = try PeerTrustStore(url: directory.appendingPathComponent("trust.json"))
+    let identity = IdentityService(storage: PairingMemoryIdentity(), deviceName: "Test", tagPrefix: "pause.test.")
+    let name = "aniCe.DisconnectResumeTests.\(UUID())", preferences = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { preferences.removePersistentDomain(forName: name) }
+
+    let model = MacSessionModel(identity: identity, adapter: SessionRadioFake(), store: { trust }, preferences: preferences)
+    defer { model.setAutomatic(false) }
+
+    model.setAutomatic(true)
+    model.disconnect()
+    XCTAssertFalse(model.automatic)
+    model.allowExplicit()
+    XCTAssertTrue(model.automatic, "Manual Connect after Disconnect must restore enabled Auto connect")
+    XCTAssertTrue(model.allowing, "Manual Connect after Disconnect must start Bluetooth advertising")
+
+    model.setAutomatic(false)
+    model.disconnect()
+    XCTAssertFalse(model.automatic)
+    model.allowExplicit()
+    XCTAssertFalse(model.automatic, "Manual Connect must not enable Auto connect when it was off")
+    XCTAssertTrue(model.allowing, "Manual Connect must start Bluetooth advertising even with Auto connect off")
+  }
+
   func testNetworkReturnClearsAnOverdueTimedPauseWithoutEnablingADisabledChoice() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -1105,14 +1131,15 @@ import Network
     let stale = fixture.radio.sessionAdmitted
     model.cancelAttempt()
     XCTAssertFalse(model.allowing)
-    XCTAssertTrue(model.automaticArmed)
-    XCTAssertFalse(model.waitingAutomatically)
-    XCTAssertFalse(fixture.preferences.bool(forKey: "session.paused"))
+    XCTAssertFalse(model.automaticArmed)
+    XCTAssertTrue(fixture.preferences.bool(forKey: "session.paused"))
     XCTAssertTrue(fixture.preferences.bool(forKey: "session.automatic"))
     XCTAssertFalse(stale?() ?? true)
     fixture.radio.started = false
     model.allowExplicit()
     try await waitFor { fixture.radio.started }
+    XCTAssertTrue(model.automaticArmed)
+    XCTAssertFalse(fixture.preferences.bool(forKey: "session.paused"))
   }
 
   func testExplicitPausedConnectPublishesExactlyOneResumeNotice() async throws {
@@ -1286,7 +1313,8 @@ import Network
     XCTAssertTrue(lan.automatic)
     fixture.model.setAutomatic(true)
     fixture.model.cancelAttempt(); lan.cancelAttempt()
-    XCTAssertTrue(fixture.model.automaticArmed)
+    XCTAssertFalse(fixture.model.automaticArmed)
+    XCTAssertTrue(fixture.preferences.bool(forKey: "session.automatic"))
     XCTAssertTrue(lan.automatic)
     XCTAssertFalse(fixture.model.allowing); XCTAssertFalse(lan.allowing)
     XCTAssertEqual(try Data(contentsOf: fixture.trust.location), savedTrust)
