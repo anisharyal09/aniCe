@@ -56,7 +56,7 @@ data class AudioSharingMessage(val kind: Long, val fields: List<Cbor>) {
     }
 
     companion object {
-        const val TAG = "aniCe private listening"
+        const val TAG = "aniCe audio sharing"
         const val MAX_MESSAGE_BYTES = 4000
         const val SAMPLE_RATE = 48000L
         const val CHANNELS = 2L

@@ -183,63 +183,6 @@ struct MacPermissionSummary: View {
   }
 }
 
-struct AboutShareLinks: View {
-  var fontScale: Double = 1.0
-  @State private var copiedLabel: String?
-  @Environment(\.colorScheme) private var colorScheme
-  private static let shareURL = URL(string: "https://anisharyal09.github.io/web-anice")!
-
-  var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) {
-        Text("Share aniCe").font(.system(size: 13 * fontScale)).fixedSize()
-        Spacer(minLength: 12)
-        actions
-      }
-      VStack(alignment: .leading, spacing: 0) {
-        Text("Share aniCe").font(.system(size: 13 * fontScale)).fixedSize()
-        actions.frame(maxWidth: .infinity, alignment: .trailing)
-      }
-    }
-    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
-    .overlay(alignment: .bottom) { AniCePalette.separator(colorScheme).frame(height: 0.5) }
-    .task(id: copiedLabel) {
-      guard copiedLabel != nil else { return }
-      try? await Task.sleep(for: .seconds(2))
-      if !Task.isCancelled { copiedLabel = nil }
-    }
-  }
-
-  private var actions: some View {
-    HStack(spacing: 8) {
-      Button {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(Self.shareURL.absoluteString, forType: .string)
-        copiedLabel = "link"
-      } label: {
-        Label(copiedLabel == "link" ? "Copied link" : "Copy link", systemImage: "link")
-          .font(.system(size: 12 * fontScale)).fixedSize()
-          .padding(.horizontal, 4).frame(minHeight: 36).contentShape(Rectangle())
-      }
-      .buttonStyle(AniCeHoverButtonStyle())
-      .accessibilityLabel(copiedLabel == "link" ? "aniCe website link copied" : "Copy aniCe website link")
-
-      Button {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString("brew install anisharyal09/tap/anice", forType: .string)
-        copiedLabel = "brew"
-      } label: {
-        Label(copiedLabel == "brew" ? "Copied brew" : "Copy brew", systemImage: "terminal")
-          .font(.system(size: 12 * fontScale)).fixedSize()
-          .padding(.horizontal, 4).frame(minHeight: 36).contentShape(Rectangle())
-      }
-      .buttonStyle(AniCeHoverButtonStyle())
-      .accessibilityLabel(copiedLabel == "brew" ? "Homebrew command copied" : "Copy Homebrew install command")
-    }
-    .foregroundStyle(AniCePalette.secondaryText(colorScheme)).fixedSize()
-  }
-}
-
 struct AboutFeedbackLinks: View {
   var reportURL: URL
   var fontScale: Double = 1.0
@@ -301,8 +244,8 @@ struct AboutSupportLinks: View {
     VStack(spacing: 0) {
       Link(destination: AniCeSupport.url) {
         HStack(spacing: 6) {
-          Image(systemName: "heart").font(.system(size: 13 * fontScale)).accessibilityHidden(true)
-          AniCeWordmark(size: 13 * fontScale, weight: .regular, prefix: "Support ", suffix: " :)")
+          Image(systemName: "heart").font(.system(size: 13 * fontScale, weight: .semibold)).accessibilityHidden(true)
+          AniCeWordmark(size: 13 * fontScale, weight: .semibold, prefix: "Support ", suffix: " :)")
             .multilineTextAlignment(.center)
         }
         .foregroundStyle(AniCePalette.secondaryText(colorScheme))
@@ -577,10 +520,9 @@ extension MainWindowView {
           }
           .padding(.vertical, 16)
           .overlay(alignment: .bottom) { AniCePalette.separator(colorScheme).frame(height: 0.5) }
-          aboutLink("Website", detail: "anisharyal09.github.io/web-anice", destination: "https://anisharyal09.github.io/web-anice")
+          aboutLink("Website", detail: "getanice.app", destination: "https://getanice.app")
           aboutLink("Source code", detail: "GitHub", destination: "https://github.com/anisharyal09/aniCe")
           aboutLink("License", detail: "GPL-3.0-or-later", destination: "https://github.com/anisharyal09/aniCe/blob/main/LICENSE")
-          AboutShareLinks(fontScale: fontScale)
           AboutFeedbackLinks(reportURL: IssueReport.currentURL, fontScale: fontScale)
           ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {

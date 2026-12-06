@@ -11,7 +11,7 @@ from pathlib import Path
 
 import cbor2
 
-TAG = "aniCe private listening"
+TAG = "aniCe audio sharing"
 STREAM_ID = "01234567-89ab-4cde-8fab-0123456789ab"
 MAX_INTEGER = 2**63 - 1
 FRAMES = 960
@@ -227,7 +227,7 @@ def vectors():
         raw = encode(row)
         require(parse(raw) is None, "Other feature recognized: " + name)
         unrecognized.append(dict(name=name, bytesHex=raw.hex()))
-    require(len(encode(valid[6][1])) == 3927, "Maximum Audio encoding size changed")
+    require(len(encode(valid[6][1])) == 3923, "Maximum Audio encoding size changed")
     require(len(positives) >= 40 and len(negatives) >= 100, "Fixture inventory shrank")
     require(len({row["name"] for row in positives + negatives + unrecognized}) == (
         len(positives) + len(negatives) + len(unrecognized)), "Duplicate fixture names")

@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -498,13 +499,13 @@ internal fun AboutScreen(context: Context) {
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            AboutDetailRow("Website", "anisharyal09.github.io/web-anice", "https://anisharyal09.github.io/web-anice", uriHandler::openUri)
+            AboutDetailRow("Website", "getanice.app", "https://getanice.app", uriHandler::openUri)
             AboutDetailRow("Source code", "GitHub", "https://github.com/anisharyal09/aniCe", uriHandler::openUri)
             AboutDetailRow("License", "GPL-3.0-or-later", "https://github.com/anisharyal09/aniCe/blob/main/LICENSE", uriHandler::openUri)
             AboutDetailRow(
                 "Share aniCe",
                 "Send link",
-                "https://anisharyal09.github.io/web-anice",
+                "https://getanice.app",
                 { url ->
                     val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -558,7 +559,7 @@ internal fun AboutScreen(context: Context) {
                         modifier = Modifier.heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(7.dp))
                             .clickable(role = Role.Button, onClickLabel = "Support aniCe") {
-                                uriHandler.openUri("https://anisharyal09.com.np/support?from=anice")
+                                uriHandler.openUri("https://getanice.app/support")
                             }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -567,7 +568,10 @@ internal fun AboutScreen(context: Context) {
                         Icon(painterResource(R.drawable.ic_heart), contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
                         AniCeWordmark(
-                            style = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                             prefix = "Support ", suffix = " :)", textAlign = TextAlign.Center,
                         )
                     }

@@ -38,7 +38,7 @@ extension SessionTests {
     XCTAssertEqual(AppFeature.favourites(in: sidebarDefault), [.messages, .keyboardTrackpad])
     XCTAssertEqual(MacSettingsCategory.category(for: "startup"), .general)
     XCTAssertEqual(AniCeSupport.url.scheme, "https")
-    XCTAssertEqual(AniCeSupport.url.host, "anisharyal09.com.np")
+    XCTAssertEqual(AniCeSupport.url.host, "getanice.app")
   }
 
   @MainActor func testGlobalShortcutFailureAndCollisionPreserveSavedBinding() throws {
@@ -892,7 +892,7 @@ final class BetaUpdatePreferenceTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(80))
           }
           XCTAssertEqual(opened.map(\.absoluteString), [
-            "https://anisharyal09.com.np/support?from=anice",
+            "https://getanice.app/support",
             "https://github.com/anisharyal09/aniCe",
           ])
         }

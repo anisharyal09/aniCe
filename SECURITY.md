@@ -23,7 +23,7 @@ Security boundaries:
 ### In Scope
 
 - Cryptographic bypass or side-channel leakage in pairing, EDHOC handshake, or AES-GCM record processing.
-- Unauthorized privilege escalation or access to peer device capabilities (SMS, notifications, clipboard, playback controls, file transfer).
+- Unauthorized privilege escalation or access to peer device capabilities (SMS, notifications, clipboard, playback controls, file transfer, Audio Sharing / Phone Audio capture consent).
 - Arbitrary code execution, memory safety issues in native Rust bridge (`libanice_pairing.a`), Kotlin Android components, or Swift macOS modules.
 - Man-in-the-Middle (MitM) attacks on BLE or LAN channels.
 - Release signing, update signature/version checks, archive extraction and rollback failures.
@@ -51,7 +51,7 @@ Please include:
 
 ### Handling reports
 
-Include the affected version and platform, impact, and reproduction steps. The maintainer will assess the report and coordinate disclosure and a fix. Response times depend on availability; there is no guaranteed service-level agreement. Credit can be included in the advisory unless you prefer anonymity.
+The maintainer will assess the report and coordinate disclosure and a fix. Response times depend on availability; there is no guaranteed service-level agreement. Credit can be included in the advisory unless you prefer anonymity.
 
 ### Current limits
 

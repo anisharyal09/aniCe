@@ -23,7 +23,7 @@ measurement scope and earlier throughput samples.
 | Socket write deadline | 10 seconds | [LAN](../protocol/lan/README.md) |
 | CBOR structure | 512 items, 8 levels; profile-specific byte limit | [Session](../protocol/session/README.md) |
 | Receive credit | Four 3,072-byte BLE chunks; up to eight negotiated LAN chunks | [Transfer](../protocol/transfer/README.md) |
-| Audio Sharing (Mac → Android) | 50 packets/second; 960 stereo frames / 3,840 PCM bytes; at most 3,927 Audio CBOR bytes | [Mac-to-Android audio contract](../protocol/audio-sharing/README.md) |
+| Audio Sharing (Mac → Android) | 50 packets/second; 960 stereo frames / 3,840 PCM bytes; at most 3,923 Audio CBOR bytes | [Mac-to-Android audio contract](../protocol/audio-sharing/README.md) |
 
 Both audio directions use 48 kHz stereo PCM16: **192 kB/s (1.536 Mb/s)** of
 audio payload, or about **691 MB per hour** of uninterrupted streaming over LAN.

@@ -541,7 +541,7 @@ struct ShortcutFlowLayout: Layout {
 }
 
 enum AniCeSupport {
-  static let url = URL(string: "https://anisharyal09.com.np/support?from=anice")!
+  static let url = URL(string: "https://getanice.app/support")!
 }
 
 struct AniCeHoverButtonStyle: ButtonStyle {

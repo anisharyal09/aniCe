@@ -198,7 +198,7 @@ def vectors():
         else:
             raise AssertionError("Negative fixture accepted: " + name)
     unknown = [
-        ("listening-tag", ["aniCe private listening", 1, 3, [STREAM_ID, 1, 0, pcm]]),
+        ("listening-tag", ["aniCe audio sharing", 1, 3, [STREAM_ID, 1, 0, pcm]]),
         ("other-tag", ["another feature", 1, 3, []]),
         ("large-other-feature", ["aniCe transfer", 1, 5, [bytes(8192)]]),
         ("non-array-data", b"aniCe connection check"),

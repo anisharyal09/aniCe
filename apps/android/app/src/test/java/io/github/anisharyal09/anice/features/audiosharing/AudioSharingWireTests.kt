@@ -78,7 +78,7 @@ class AudioSharingWireTests {
         assertEquals((maximum - 1) * 960, message.number(2))
         assertEquals(maximum * 960, message.number(2) + 960)
         assertTrue(message.number(2) + 960 <= Long.MAX_VALUE)
-        assertEquals(3927, message.encode().size)
+        assertEquals(3923, message.encode().size)
         for (sequence in listOf(Long.MIN_VALUE, -1L, 0L, maximum + 1, Long.MAX_VALUE)) {
             rejects { AudioSharingMessage.audio(streamId, sequence, ByteArray(3840)) }
         }

@@ -8,7 +8,7 @@ Mac system audio travels to one authenticated Android peer through existing secu
 
 ## Messages and format
 
-The envelope is `["aniCe private listening", 1, kind, fields]`. Kind and fields are bound alternatives, not independent unions.
+The envelope is `["aniCe audio sharing", 1, kind, fields]`. Kind and fields are bound alternatives, not independent unions.
 
 | Kind | Direction | Fields |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ The envelope is `["aniCe private listening", 1, kind, fields]`. Kind and fields 
 | 4 stop | Either | `[streamId, reason]` |
 | 5 status report | Either | `[streamId, side, state, lastSequence, positionFrames, queuedFrames, underruns]` |
 
-Audio is signed PCM16, little-endian, interleaved left then right, at 48,000 stereo frames per second. Each packet contains exactly 960 frames / 20 ms / 3,840 PCM bytes. Maximum-width sequence and offset fields produce a 3,927-byte Audio message, within the existing small-record admission class. Plain PCM consumes 192,000 bytes per second. Larger negotiated LAN record budgets do not enlarge this feature's 4,000-byte bound.
+Audio is signed PCM16, little-endian, interleaved left then right, at 48,000 stereo frames per second. Each packet contains exactly 960 frames / 20 ms / 3,840 PCM bytes. Maximum-width sequence and offset fields produce a 3,923-byte Audio message, within the existing small-record admission class. Plain PCM consumes 192,000 bytes per second. Larger negotiated LAN record budgets do not enlarge this feature's 4,000-byte bound.
 
 Stream IDs are canonical lowercase UUIDv4 text: 36 ASCII bytes, version nibble `4`, variant nibble `8`, `9`, `a` or `b`. Senders generate a fresh ID for each new listening operation; decoders reject uppercase rather than normalizing it. Integers are limited to signed-64-bit-compatible nonnegative values. Indefinite/nonminimal encoding, wrong types or arities, invalid UTF-8, trailing data, unknown versions/kinds and invalid field values are rejected. Structurally valid messages with a different tag remain available to other handlers.
 

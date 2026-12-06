@@ -1263,7 +1263,7 @@ class SettingsRefinementTests {
                     assertEquals(listOf("https://github.com/anisharyal09/aniCe"), opened)
                     opened.clear()
                     click("Support aniCe")
-                    assertEquals(listOf("https://anisharyal09.com.np/support?from=anice"), opened)
+                    assertEquals(listOf("https://getanice.app/support"), opened)
                 } finally {
                     runner.runOnMainSync { activity.finish() }
                     runner.waitForIdleSync()

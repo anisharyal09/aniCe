@@ -70,7 +70,7 @@ final class AudioSharingWireTests: XCTestCase {
     XCTAssertEqual(message.number(2), (maximum - 1) * 960)
     XCTAssertEqual(message.number(2) + 960, maximum * 960)
     XCTAssertLessThanOrEqual(message.number(2) + 960, Int64.max)
-    XCTAssertEqual(try message.encode().count, 3927)
+    XCTAssertEqual(try message.encode().count, 3923)
     for sequence in [Int64.min, -1, 0, maximum + 1, Int64.max] {
       XCTAssertThrowsError(try AudioSharingMessage.audio(streamID: streamID,
         sequence: sequence, pcm: Data(count: 3840))) {

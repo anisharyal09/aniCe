@@ -21,16 +21,30 @@ python3 scripts/verify-suite.py --only ci-integrity
 python3 scripts/verify-suite.py --only contracts
 python3 scripts/verify-suite.py --only rust
 
-# 3. Check all available test lanes
+# 3. Build and run on your devices
+./scripts/dev.sh mac
+./scripts/dev.sh android --serial DEVICE_SERIAL
+
+# 4. List all verification lanes
 python3 scripts/verify-suite.py --list-lanes
 ```
 
-For platform-specific testing:
+For platform-specific test lanes:
 
 - **macOS:** Requires Apple Silicon (`arm64`), macOS 14.2 or newer, full Xcode and the [native Rust prerequisites](core/rust/pairing/README.md). Run `python3 scripts/verify-suite.py --only macos`.
 - **Android:** Requires Android SDK and Java 21. Run `python3 scripts/verify-suite.py --only android`.
 
 The `ci-integrity` lane also requires actionlint 1.7.12 on `PATH`; it is not installed by pip.
+
+## Pull requests
+
+- Describe the problem, resulting behavior and the checks performed.
+- Add regression tests for changed logic and update the relevant guide or contract. UI changes should include before/after captures.
+- Use cohesive commits with descriptive subjects; Conventional Commits are welcome.
+- Record shared changes in the root changelog and platform/contract details in their component changelogs, ordered Added, Changed and Fixed. Keep work under Unreleased or a named unreleased-candidate section until publication; do not add a publication date before release. Development milestones are not published releases.
+- Do not include private signing credentials, local audit logs or maintainer checklists.
+
+## Verification & CI
 
 GitHub CI runs on PRs targeting `main`, merge-queue candidates, `main` pushes and manual dispatch. Feature branches use PR checks or manual dispatch before a PR. Every run checks workflow integrity, structure, documentation links and contracts. Ordinary docs skip native lanes; platform changes run that platform; shared contracts and fixtures run Android and macOS; Rust bridge changes run all three native lanes. Packaged notices run the platforms that bundle them. Manual CI runs, changes to the CI gate and ambiguous diffs run all native lanes. A `main` push can skip unaffected lanes only when its previous tip has successful main-push CI. Release signing still requires successful main-push CI for the exact release commit.
 
@@ -61,14 +75,6 @@ Run Android build/test lanes sequentially within one checkout: JVM, connected, i
 Keep regression tests that exercise distinct failure boundaries. Remove superseded probes or unused fixtures only after checking their callers, native resource membership and documented purpose. Update dependency pins for a reviewed fix or compatibility need, then verify fixture bytes and native behavior; do not refresh versions merely because newer ones exist.
 
 Physical BLE, minimum-OS behavior, real-player controls, permission persistence and signed update/rollback acceptance are separate from host-suite success. Document omissions rather than treating them as passed.
-
-## Pull requests
-
-- Describe the problem, resulting behavior and the checks performed.
-- Add regression tests for changed logic and update the relevant guide or contract. UI changes should include before/after captures.
-- Use cohesive commits with descriptive subjects; Conventional Commits are welcome.
-- Record shared changes in the root changelog and platform/contract details in their component changelogs, ordered Added, Changed and Fixed. Keep work under Unreleased or a named unreleased-candidate section until publication; do not add a publication date before release. Development milestones are not published releases.
-- Do not include private signing credentials, local audit logs or maintainer checklists.
 
 ## Code Style & Conventions
 

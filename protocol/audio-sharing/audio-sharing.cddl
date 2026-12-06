@@ -2,12 +2,12 @@
 ; Defines bounded Mac-to-Android PCM and stream lifecycle messages inside authenticated LAN DATA.
 
 audio-sharing =
-  ["aniCe private listening", 1, 0, capability] /
-  ["aniCe private listening", 1, 1, start] /
-  ["aniCe private listening", 1, 2, start-result] /
-  ["aniCe private listening", 1, 3, audio] /
-  ["aniCe private listening", 1, 4, stop] /
-  ["aniCe private listening", 1, 5, status-report]
+  ["aniCe audio sharing", 1, 0, capability] /
+  ["aniCe audio sharing", 1, 1, start] /
+  ["aniCe audio sharing", 1, 2, start-result] /
+  ["aniCe audio sharing", 1, 3, audio] /
+  ["aniCe audio sharing", 1, 4, stop] /
+  ["aniCe audio sharing", 1, 5, status-report]
 
 capability = [sample-rate: 48000, channels: 2, bit-depth: 16, frame-size: 960, enabled: bool]
 start = [stream-id: uuid, sample-rate: 48000, channels: 2, bit-depth: 16, frame-size: 960]

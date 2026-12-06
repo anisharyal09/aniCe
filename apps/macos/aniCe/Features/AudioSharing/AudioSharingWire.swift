@@ -8,7 +8,7 @@ struct AudioSharingMessage: Equatable, Sendable {
   let kind: Int64
   let fields: [SessionCBOR]
 
-  static let tag = "aniCe private listening"
+  static let tag = "aniCe audio sharing"
   static let maximumMessageBytes = 4000
   static let sampleRate: Int64 = 48000
   static let channels: Int64 = 2
