@@ -2,7 +2,9 @@
 // Renders bounded release-note headings, dividers, lists and inline Markdown without interpreting HTML.
 package io.github.anisharyal09.anice.update
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +28,7 @@ internal data class ReleaseNoteBlock(
     val indent: Int = 0,
     val literal: Boolean = false,
     val divider: Boolean = false,
+    val quote: Boolean = false,
 )
 
 internal object ReleaseNotes {
@@ -149,6 +152,7 @@ internal object ReleaseNotes {
         val clean = stripSourceMarkers(raw.take(MAX_RAW_CHARS)).replace("\r\n", "\n").replace('\r', '\n')
         val result = mutableListOf<ReleaseNoteBlock>()
         val paragraph = mutableListOf<String>()
+        val quoteLines = mutableListOf<String>()
         var fence: String? = null
         var truncated = false
 
@@ -166,6 +170,11 @@ internal object ReleaseNotes {
         }
 
         fun flush(literal: Boolean = false): Boolean {
+            if (quoteLines.isNotEmpty()) {
+                val block = ReleaseNoteBlock(quoteLines.joinToString("\n"), quote = true)
+                quoteLines.clear()
+                if (!appendBlock(block)) return false
+            }
             if (paragraph.isEmpty()) return true
             val block = ReleaseNoteBlock(paragraph.joinToString("\n"), literal = literal)
             paragraph.clear()
@@ -213,7 +222,17 @@ internal object ReleaseNotes {
                     if (!flush()) break
                     if (!appendBlock(ReleaseNoteBlock(listMatch.third, marker = listMatch.first, indent = listMatch.second))) break
                 }
+                trimmed.startsWith(">") -> {
+                    if (paragraph.isNotEmpty() && !flush()) break
+                    if (result.size >= MAX_BLOCKS) {
+                        truncated = true
+                        break
+                    }
+                    val body = trimmed.substring(1).let { if (it.startsWith(' ') || it.startsWith('\t')) it.substring(1) else it }
+                    quoteLines.add(body)
+                }
                 else -> {
+                    if (quoteLines.isNotEmpty() && !flush()) break
                     if (result.size >= MAX_BLOCKS) {
                         truncated = true
                         break
@@ -222,7 +241,7 @@ internal object ReleaseNotes {
                 }
             }
         }
-        if (paragraph.isNotEmpty()) flush(literal = fence != null)
+        if (paragraph.isNotEmpty() || quoteLines.isNotEmpty()) flush(literal = fence != null)
         if (truncated) {
             if (result.size >= MAX_BLOCKS) result.removeAt(result.lastIndex)
             result.add(ReleaseNoteBlock("Release notes truncated. Open on GitHub for full notes."))
@@ -377,6 +396,22 @@ internal fun ReleaseNotesBody(notes: String, version: String? = null) {
                     verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(block.marker, Modifier.widthIn(min = 12.dp), style = style)
                     Text(item.content, Modifier.weight(1f), style = style)
+                }
+            } else if (block.quote) {
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier.width(3.dp).fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), RoundedCornerShape(1.5.dp))
+                    )
+                    Text(
+                        item.content,
+                        Modifier.weight(1f),
+                        style = style,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             } else {
                 Text(item.content, Modifier.fillMaxWidth().then(

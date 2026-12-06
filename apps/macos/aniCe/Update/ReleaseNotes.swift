@@ -10,6 +10,7 @@ struct ReleaseNoteBlock: Equatable {
   var indent = 0
   var literal = false
   var divider = false
+  var quote = false
 }
 
 enum ReleaseNotes {
@@ -136,6 +137,7 @@ enum ReleaseNotes {
       .replacingOccurrences(of: "\r", with: "\n")
     var result: [ReleaseNoteBlock] = []
     var paragraph: [String] = []
+    var quoteLines: [String] = []
     var fence: String?
     var truncated = false
 
@@ -154,6 +156,11 @@ enum ReleaseNotes {
     }
 
     func flush(literal: Bool = false) -> Bool {
+      if !quoteLines.isEmpty {
+        let block = ReleaseNoteBlock(text: quoteLines.joined(separator: "\n"), quote: true)
+        quoteLines.removeAll(keepingCapacity: true)
+        if !appendBlock(block) { return false }
+      }
       guard !paragraph.isEmpty else { return true }
       let block = ReleaseNoteBlock(text: paragraph.joined(separator: "\n"), literal: literal)
       paragraph.removeAll(keepingCapacity: true)
@@ -194,12 +201,19 @@ enum ReleaseNotes {
       } else if let (marker, indent, text) = parseListItem(line) {
         if !flush() { break }
         if !appendBlock(ReleaseNoteBlock(text: text, marker: marker, indent: indent)) { break }
+      } else if trimmed.hasPrefix(">") {
+        if !paragraph.isEmpty, !flush() { break }
+        if result.count >= maxBlocks { truncated = true; break }
+        var body = trimmed.dropFirst()
+        if body.first == " " || body.first == "\t" { body = body.dropFirst() }
+        quoteLines.append(String(body))
       } else {
+        if !quoteLines.isEmpty, !flush() { break }
         if result.count >= maxBlocks { truncated = true; break }
         paragraph.append(line)
       }
     }
-    if !paragraph.isEmpty {
+    if !paragraph.isEmpty || !quoteLines.isEmpty {
       _ = flush(literal: fence != nil)
     }
     if truncated {
@@ -292,6 +306,19 @@ struct ReleaseNotesView: View {
             .font(.system(size: (block.heading == 1 ? 16 : block.heading == 2 ? 13 : 12) * fontScale, weight: .semibold))
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
             .accessibilityAddTraits(.isHeader)
+        } else if block.quote {
+          Text(item.content)
+            .font(.system(size: 12 * fontScale))
+            .foregroundStyle(AniCePalette.secondaryText(scheme))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 11)
+            .overlay(alignment: .leading) {
+              RoundedRectangle(cornerRadius: 1.5)
+                .fill(AniCePalette.accent(scheme).opacity(0.7))
+                .frame(width: 3)
+                .accessibilityHidden(true)
+            }
+            .padding(.vertical, 2)
         } else {
           Text(item.content).font(.system(size: 12 * fontScale))
             .frame(maxWidth: .infinity, alignment: .leading)
