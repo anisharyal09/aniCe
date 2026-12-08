@@ -14,6 +14,7 @@ struct GuideTopicEntry: Identifiable {
     let tray = GlobalShortcutPreferences.shared.binding(.tray).label
     let floatingKey = GlobalShortcutPreferences.shared.binding(.floatingKey).label
     let floatingKeyInput = GlobalShortcutPreferences.shared.binding(.floatingKeyInput).label
+    let commandBar = GlobalShortcutPreferences.shared.binding(.commandBar).label
     return [
       GuideTopicEntry(
         topic: .pairingAndConnection,
@@ -121,11 +122,18 @@ struct GuideTopicEntry: Identifiable {
         body: "With a live connection, Mac Features → Find Device rings the phone for up to 60 seconds or until stopped. Phone Settings → Permissions → Find Phone notifications controls incoming alert access. Ping Mac in phone Desk Deck requests a native Mac notification even when telemetry is stale. Alarm volume, Do Not Disturb and macOS Focus can limit alerts. Find Device does not track location, wake a sleeping Mac or start a stopped app."
       ),
       GuideTopicEntry(
+        topic: .commandBar,
+        title: "Command Bar & Shortcuts",
+        summary: "Keyboard-first status, quick actions, and navigation from anywhere on Mac.",
+        symbol: "terminal",
+        body: "Press \(commandBar) anywhere on this Mac (or ⌘K inside aniCe) to open the Command bar without leaving your current app. Type to filter actions or run commands directly: status, peers, find, clip send, clip pause, lan on, lan off, connect, disconnect, pause, resume, media, tray, kbd, pair, open messages, open files, open audio, or guide.\n\nUse ↑ and ↓ to highlight a row, Tab to complete a command, Return to run, and Esc or an outside click to dismiss. Mutating actions require an explicit selection or exact command; sensitive clipboard items and disconnecting ask for inline confirmation. Bluetooth, media automation, and Find Phone permissions still govern availability and show setup actions when missing. Inside the main window, ⌘1–⌘6 switch destinations and Esc closes an open feature panel."
+      ),
+      GuideTopicEntry(
         topic: .companionAndShortcuts,
         title: "Menu bar, Favourites & Settings",
         summary: "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, Glass, and updates.",
         symbol: "star",
-        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme, Native Glass and text size. Use Settings → General → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
+        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)), \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)) and Command bar (\(commandBar)). Use Settings → Appearance for theme, Native Glass and text size. Use Settings → General → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
       ),
     ]
   }

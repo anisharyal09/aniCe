@@ -44,6 +44,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
   case notificationsAndCalls
   case dndSync
   case findDeviceAndPing
+  case commandBar
   case companionAndShortcuts
 
   var id: Self { self }
@@ -53,7 +54,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
     case .pairingAndConnection, .permissions: .connect
     case .openLinkInMac, .filesAndEdgeDrop, .clipboardAndQuickSend, .pasteTrayAndPins: .shareAndFiles
     case .controlMac, .controlAndroidAndFloatingKey, .macDeskDeck, .nowPlayingAndAudio, .audioSharing: .control
-    case .messagesAndSms, .notificationsAndCalls, .dndSync, .findDeviceAndPing, .companionAndShortcuts: .syncAndAlerts
+    case .messagesAndSms, .notificationsAndCalls, .dndSync, .findDeviceAndPing, .commandBar, .companionAndShortcuts: .syncAndAlerts
     }
   }
 }
