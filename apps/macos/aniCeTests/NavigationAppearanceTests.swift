@@ -584,13 +584,13 @@ extension SessionTests {
     let target = NSObject()
     let items = CompanionHost.makeMenu(target: target).items
     XCTAssertEqual(items.filter { !$0.isSeparatorItem }.map(\.title),
-      ["Open aniCe", "Manage devices", "Show Floating Key  ⌥⌘K", "Quit aniCe"])
+      ["Open aniCe", "Manage devices", "Show Floating Key  ⌥⌘K", "Command bar  ⌃⌘A", "Quit aniCe"])
     XCTAssertEqual(items.filter(\.isSeparatorItem).count, 1)
     for item in items where !item.isSeparatorItem {
       XCTAssertTrue(item.target === target)
       XCTAssertNotNil(item.action)
     }
-    XCTAssertEqual(Set(items.compactMap(\.action)).count, 4)
+    XCTAssertEqual(Set(items.compactMap(\.action)).count, 5)
     XCTAssertEqual(CompanionHost.makeMenu(target: target, floatingKeyboardVisible: true).items[2].title,
       "Hide Floating Key  ⌥⌘K")
   }
@@ -1323,9 +1323,9 @@ final class BetaUpdatePreferenceTests: XCTestCase {
           host.frame.size = host.fittingSize
           host.layoutSubtreeIfNeeded()
           XCTAssertEqual(host.bounds.width, width, accuracy: 1)
-          // The typing-focus shortcut adds one recorder row, including a label line in the narrow layout.
-          XCTAssertLessThan(host.bounds.height, width == 300 ? 595 : 430,
-            "Three shortcut recorders reflow without runaway height")
+          // The Command bar shortcut adds a fourth recorder row, including a label line in the narrow layout.
+          XCTAssertLessThan(host.bounds.height, width == 300 ? 740 : 490,
+            "Four shortcut recorders reflow without runaway height")
           XCTAssertEqual(preferences.edge, .right, "Rendering must not change the selected edge")
           let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
           host.cacheDisplay(in: host.bounds, to: bitmap)
