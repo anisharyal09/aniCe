@@ -191,6 +191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
 extension NSWindow {
     var isAniCeMainWindow: Bool {
-        identifier?.rawValue == "main" || title == "aniCe" || title == MacAppStorage.applicationName
+        guard !(self is NSPanel) else { return false }
+        let id = identifier?.rawValue
+        return id == "main" || id?.hasPrefix("main-") == true || title == "aniCe" || title == MacAppStorage.applicationName
     }
 }

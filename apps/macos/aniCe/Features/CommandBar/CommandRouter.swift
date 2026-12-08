@@ -39,9 +39,17 @@ import Observation
     navigation: ConnectionNavigation,
     openMainWindow: @escaping @MainActor () -> Void,
     minimizeMainWindow: @escaping @MainActor () -> Bool = {
-      let visible = NSApp.windows.filter { $0.isAniCeMainWindow && $0.isVisible && !$0.isMiniaturized }
+      let visible = NSApp.windows.filter {
+        $0.isAniCeMainWindow && $0.isVisible && !$0.isMiniaturized &&
+          $0.styleMask.contains(.miniaturizable) && !$0.styleMask.contains(.fullScreen)
+      }
       guard !visible.isEmpty else { return false }
-      for window in visible { window.miniaturize(nil) }
+      CommandBarController.shared.hide()
+      DispatchQueue.main.async {
+        for window in visible where window.isVisible && !window.isMiniaturized {
+          window.miniaturize(nil)
+        }
+      }
       return true
     },
     togglePasteTray: @escaping @MainActor () -> Void,

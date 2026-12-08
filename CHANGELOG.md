@@ -10,7 +10,7 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Added
 
-- Add a keyboard-first macOS **Command Bar** (`⌃⌘A` globally, or `⌘K` and the Window menu inside aniCe) for quick `status`, `find`, `open messages`, and other actions without stealing focus from other apps.
+- Add a keyboard-first macOS **Command Bar** (`⌃⌘A` globally, or `⌘K` and the **Navigate** menu inside aniCe) for quick `status`, `find`, `open messages`, and other actions without stealing focus from other apps, alongside in-window `⌘1`–`⌘6`, `⌃Tab` / `⌃⇧Tab`, `Tab` / `Shift+Tab` focus navigation, and `Esc` shortcuts.
 
 ## [v1.0.0]
 

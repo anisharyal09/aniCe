@@ -433,6 +433,11 @@ private struct AniCeNavigationCommands: Commands {
         .keyboardShortcut("5", modifiers: .command)
       Button("About") { Task { @MainActor in nav.select(.about) } }
         .keyboardShortcut("6", modifiers: .command)
+      Divider()
+      Button("Next Section") { Task { @MainActor in nav.selectAdjacent(offset: 1) } }
+        .keyboardShortcut(.tab, modifiers: .control)
+      Button("Previous Section") { Task { @MainActor in nav.selectAdjacent(offset: -1) } }
+        .keyboardShortcut(.tab, modifiers: [.control, .shift])
     }
   }
 }

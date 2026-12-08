@@ -1,7 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Defines semantic appearance colors and shared Mac control feedback.
 import AppKit
+import Observation
 import SwiftUI
+
+/// Tracks whether the user is actively navigating via keyboard (Tab / Arrows) so mouse clicks never show focus rings.
+@Observable @MainActor final class KeyboardFocusVisibility {
+  static let shared = KeyboardFocusVisibility()
+  private(set) var isActive = false
+  @ObservationIgnored private var monitor: Any?
+
+  private init() {
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+      guard let self else { return event }
+      switch event.type {
+      case .keyDown:
+        if event.keyCode == 48 || (123...126).contains(event.keyCode) {
+          self.isActive = true
+        } else if event.keyCode == 53 {
+          self.isActive = false
+        }
+      case .leftMouseDown, .rightMouseDown:
+        self.isActive = false
+      default:
+        break
+      }
+      return event
+    }
+  }
+}
 
 enum NativeGlassStyle: String, CaseIterable {
   case standard = "Standard", vibrant = "Vibrant"
@@ -174,12 +201,23 @@ private struct AniCeSegmentFace: View {
   }
 }
 
-private struct AniCeToggleButtonStyle: ButtonStyle {
+private struct AniCeToggleButtonStyle: PrimitiveButtonStyle {
   var prominent = false
   var cornerRadius: CGFloat = 7
   func makeBody(configuration: Configuration) -> some View {
+    AniCeFocusableButton(configuration: configuration) { focused in
+      AniCeToggleVisualStyle(prominent: prominent, cornerRadius: cornerRadius, focused: focused)
+    }
+  }
+}
+
+private struct AniCeToggleVisualStyle: ButtonStyle {
+  let prominent: Bool
+  let cornerRadius: CGFloat
+  let focused: Bool
+  func makeBody(configuration: Configuration) -> some View {
     AniCeToggleButtonFeedback(label: configuration.label, pressed: configuration.isPressed,
-      prominent: prominent, cornerRadius: cornerRadius)
+      prominent: prominent, cornerRadius: cornerRadius, focused: focused)
   }
 }
 
@@ -188,17 +226,19 @@ private struct AniCeToggleButtonFeedback<Label: View>: View {
   let pressed: Bool
   let prominent: Bool
   let cornerRadius: CGFloat
+  let focused: Bool
   @Environment(\.colorScheme) private var scheme
   @Environment(\.isEnabled) private var enabled
-  @Environment(\.isFocused) private var focused
+  @Environment(\.isFocused) private var envFocused
 
   var body: some View {
+    let showFocus = enabled && (focused || envFocused) && KeyboardFocusVisibility.shared.isActive
     label
       .aniCeControlFeedback(pressed: pressed, prominent: prominent, cornerRadius: cornerRadius)
       .overlay {
-        if enabled && focused {
+        if showFocus {
           RoundedRectangle(cornerRadius: cornerRadius)
-            .stroke(prominent ? AniCePalette.onAccent(scheme) : AniCePalette.accent(scheme), lineWidth: 2)
+            .strokeBorder(prominent ? AniCePalette.onAccent(scheme).opacity(0.85) : AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
             .allowsHitTesting(false)
         }
       }
@@ -474,13 +514,25 @@ final class TitlebarObserverView: NSView {
 
 
 // Keeps the reference's quiet or outlined face with native Button feedback and focus.
-struct AniCeButtonStyle: ButtonStyle {
+struct AniCeButtonStyle: PrimitiveButtonStyle {
   var prominent = false
   var quiet = false
   var compact = false
   func makeBody(configuration: Configuration) -> some View {
+    AniCeFocusableButton(configuration: configuration) { focused in
+      AniCeButtonVisualStyle(prominent: prominent, quiet: quiet, compact: compact, focused: focused)
+    }
+  }
+}
+
+private struct AniCeButtonVisualStyle: ButtonStyle {
+  let prominent: Bool
+  let quiet: Bool
+  let compact: Bool
+  let focused: Bool
+  func makeBody(configuration: Configuration) -> some View {
     AniCeButtonFace(label: configuration.label, pressed: configuration.isPressed,
-      prominent: prominent, quiet: quiet, compact: compact)
+      prominent: prominent, quiet: quiet, compact: compact, focused: focused)
   }
 }
 
@@ -490,12 +542,14 @@ private struct AniCeButtonFace<Label: View>: View {
   let prominent: Bool
   let quiet: Bool
   let compact: Bool
+  let focused: Bool
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @Environment(\.colorScheme) private var scheme
   @Environment(\.isEnabled) private var enabled
-  @Environment(\.isFocused) private var focused
+  @Environment(\.isFocused) private var envFocused
 
   var body: some View {
+    let showFocus = enabled && (focused || envFocused) && KeyboardFocusVisibility.shared.isActive
     label
       .font(.system(size: 13 * fontScale, weight: .medium))
       .foregroundStyle(prominent ? AniCePalette.onAccent(scheme) : AniCePalette.primaryText(scheme))
@@ -503,8 +557,11 @@ private struct AniCeButtonFace<Label: View>: View {
       .frame(minWidth: compact ? 32 : nil, minHeight: (quiet || compact) ? 30 : 32)
       .background(prominent ? AniCePalette.accent(scheme) : (quiet ? .clear : AniCePalette.secondarySurface(scheme)), in: RoundedRectangle(cornerRadius: 7))
       .overlay {
-        if !quiet || focused {
-          RoundedRectangle(cornerRadius: 7).stroke(focused ? AniCePalette.accent(scheme) : AniCePalette.separator(scheme), lineWidth: focused ? 2 : 1)
+        if showFocus {
+          RoundedRectangle(cornerRadius: 7)
+            .strokeBorder(prominent ? AniCePalette.onAccent(scheme).opacity(0.85) : AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+        } else if !quiet {
+          RoundedRectangle(cornerRadius: 7).stroke(AniCePalette.separator(scheme), lineWidth: 1)
         }
       }
       .contentShape(RoundedRectangle(cornerRadius: 7))
@@ -544,11 +601,23 @@ enum AniCeSupport {
   static let url = URL(string: "https://getanice.app/support")!
 }
 
-struct AniCeHoverButtonStyle: ButtonStyle {
+struct AniCeHoverButtonStyle: PrimitiveButtonStyle {
   var prominent = false
   var feedbackPadding: CGFloat = 0
   func makeBody(configuration: Configuration) -> some View {
-    AniCeHoverButtonFace(label: configuration.label, pressed: configuration.isPressed, prominent: prominent, feedbackPadding: feedbackPadding)
+    AniCeFocusableButton(configuration: configuration) { focused in
+      AniCeHoverVisualStyle(prominent: prominent, feedbackPadding: feedbackPadding, focused: focused)
+    }
+  }
+}
+
+private struct AniCeHoverVisualStyle: ButtonStyle {
+  let prominent: Bool
+  let feedbackPadding: CGFloat
+  let focused: Bool
+  func makeBody(configuration: Configuration) -> some View {
+    AniCeHoverButtonFace(label: configuration.label, pressed: configuration.isPressed,
+      prominent: prominent, feedbackPadding: feedbackPadding, focused: focused)
   }
 }
 
@@ -557,11 +626,45 @@ private struct AniCeHoverButtonFace<Label: View>: View {
   let pressed: Bool
   let prominent: Bool
   let feedbackPadding: CGFloat
+  let focused: Bool
+  @Environment(\.colorScheme) private var scheme
   @Environment(\.isEnabled) private var enabled
+  @Environment(\.isFocused) private var envFocused
 
   var body: some View {
+    let showFocus = enabled && (focused || envFocused) && KeyboardFocusVisibility.shared.isActive
     label.aniCeControlFeedback(pressed: pressed, prominent: prominent, feedbackPadding: feedbackPadding)
+      .overlay {
+        if showFocus {
+          RoundedRectangle(cornerRadius: 7)
+            .strokeBorder(prominent ? AniCePalette.onAccent(scheme).opacity(0.85) : AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+            .padding(-feedbackPadding)
+            .allowsHitTesting(false)
+        }
+      }
       .opacity(enabled ? 1 : 0.45)
+  }
+}
+
+private struct AniCeFocusableButton<VisualStyle: ButtonStyle>: View {
+  let configuration: PrimitiveButtonStyleConfiguration
+  let visualStyle: (Bool) -> VisualStyle
+  @Environment(\.isEnabled) private var enabled
+  @FocusState private var isFocused: Bool
+
+  var body: some View {
+    Button(role: configuration.role, action: configuration.trigger) {
+      configuration.label
+    }
+    .buttonStyle(visualStyle(isFocused))
+    .focusable(enabled, interactions: .edit)
+    .focused($isFocused)
+    .focusEffectDisabled()
+    .onKeyPress(keys: [.space, .return]) { _ in
+      guard enabled else { return .ignored }
+      configuration.trigger()
+      return .handled
+    }
   }
 }
 

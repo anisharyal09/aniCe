@@ -23,11 +23,11 @@ final class CommandBarController: NSObject, NSWindowDelegate {
   private var hasCustomPosition = false
   private var isAdjustingFrame = false
   private var activeScreenFrame: NSRect = .zero
-  private var shortcutLabel: () -> String = { "⌥C" }
+  private var shortcutLabel: () -> String = { "⌃⌘A" }
   /// Transparent margin around the rounded card so SwiftUI can draw its shadow without WindowServer's rectangular border.
   private let shadowInset: CGFloat = 20
 
-  func setup(router: CommandRouter, shortcutLabel: @escaping () -> String = { "⌥C" }) {
+  func setup(router: CommandRouter, shortcutLabel: @escaping () -> String = { "⌃⌘A" }) {
     self.router = router
     self.shortcutLabel = shortcutLabel
   }

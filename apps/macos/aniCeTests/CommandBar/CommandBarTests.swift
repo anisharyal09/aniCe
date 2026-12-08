@@ -474,6 +474,49 @@ final class CommandBarTests: XCTestCase {
     XCTAssertEqual(samePeerAbort.tone, .warning)
     XCTAssertEqual(samePeerAbort.title, "Active connection changed — disconnect cancelled")
   }
+
+  @MainActor
+  func testSelectAdjacentCyclesPrimaryDestinationsAndClearsFeaturePanel() {
+    let nav = ConnectionNavigation()
+    XCTAssertEqual(nav.destination, .home)
+
+    nav.selectAdjacent(offset: -1)
+    XCTAssertEqual(nav.destination, .about)
+
+    nav.selectAdjacent(offset: 1)
+    XCTAssertEqual(nav.destination, .home)
+
+    nav.openFeature(.messages)
+    XCTAssertTrue(nav.isFeaturePanelVisible)
+    nav.selectAdjacent(offset: 1)
+    XCTAssertEqual(nav.destination, .favourites)
+    XCTAssertFalse(nav.isFeaturePanelVisible)
+
+    nav.openGuide(nil)
+    XCTAssertEqual(nav.destination, .guide)
+    nav.selectAdjacent(offset: 1)
+    XCTAssertEqual(nav.destination, .devices)
+  }
+
+  @MainActor
+  func testIsAniCeMainWindowMatchesMainIdentifiersAndExcludesPanels() {
+    let mainById = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+    mainById.identifier = NSUserInterfaceItemIdentifier("main")
+    XCTAssertTrue(mainById.isAniCeMainWindow)
+
+    let mainBySwiftUIId = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+    mainBySwiftUIId.identifier = NSUserInterfaceItemIdentifier("main-AppWindow-1")
+    XCTAssertTrue(mainBySwiftUIId.isAniCeMainWindow)
+
+    let mainByTitle = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+    mainByTitle.title = "aniCe"
+    XCTAssertTrue(mainByTitle.isAniCeMainWindow)
+
+    let panel = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
+    panel.identifier = NSUserInterfaceItemIdentifier("main")
+    panel.title = "aniCe"
+    XCTAssertFalse(panel.isAniCeMainWindow)
+  }
 }
 
 @MainActor private final class CommandBarSessionChannelFake: SecuredChannel {

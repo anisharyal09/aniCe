@@ -443,6 +443,17 @@ struct MainWindowView: View {
 
 struct ClickableDisclosureStyle: DisclosureGroupStyle {
   func makeBody(configuration: Configuration) -> some View {
+    ClickableDisclosureBody(configuration: configuration)
+  }
+}
+
+private struct ClickableDisclosureBody: View {
+  let configuration: DisclosureGroupStyleConfiguration
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.isEnabled) private var enabled
+  @FocusState private var isFocused: Bool
+
+  var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Button { configuration.isExpanded.toggle() } label: {
         HStack {
@@ -453,8 +464,24 @@ struct ClickableDisclosureStyle: DisclosureGroupStyle {
           }.aniCeControlFeedback()
           Spacer(minLength: 0)
         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-      }.buttonStyle(.plain)
-        .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+      }
+      .buttonStyle(.plain)
+      .focusable(enabled, interactions: .edit)
+      .focused($isFocused)
+      .focusEffectDisabled()
+      .onKeyPress(keys: [.space, .return]) { _ in
+        guard enabled else { return .ignored }
+        configuration.isExpanded.toggle()
+        return .handled
+      }
+      .overlay {
+        if enabled && isFocused && KeyboardFocusVisibility.shared.isActive {
+          RoundedRectangle(cornerRadius: 6)
+            .strokeBorder(AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+            .allowsHitTesting(false)
+        }
+      }
+      .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
       if configuration.isExpanded { configuration.content }
     }
   }

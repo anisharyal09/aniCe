@@ -55,7 +55,7 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 - **[Android Share Sheet & Quick Settings Tile](docs/features/CLIPBOARD.md):** Send files or links straight from Android's Share menu (**Share → Send to Mac** or **Open in Mac**), or pin the **Send to Mac** Quick Settings tile to push clipboard text from any app.
 - **[Android Notification & Lock-Screen Controls](docs/features/NOW_PLAYING.md):** Control Mac playback, adjust volume, and monitor or stop active file transfers and Audio Sharing right from Android notifications.
 - **[Mac Quick Paste Tray](docs/features/CLIPBOARD.md#quick-paste-tray-on-macos):** `⌥⌘V` opens searchable local clipboard history with previews, filters, and pins—even offline.
-- **Mac Command Bar:** `⌃⌘A` anywhere (or `⌘K` and **Window → Command Bar** inside aniCe) opens a draggable, collapsible floating command bar—start with `status`, `find`, or `open messages` without stealing focus from your current app.
+- **Mac Command Bar:** `⌃⌘A` anywhere (or `⌘K` and **Navigate → Command Bar…** inside aniCe) opens a draggable, collapsible floating command bar—start with `status`, `find`, or `open messages` without stealing focus from your current app.
 
 <details>
 <summary>All built-in Command Bar commands</summary>
@@ -140,7 +140,7 @@ No. Bluetooth and LAN are independent. **Audio Sharing** and **Now Playing artwo
 <details>
 <summary><strong>How do I use the Mac Command Bar without leaving my editor?</strong></summary>
 
-Press `⌃⌘A` anywhere (customizable in **Settings → Shortcuts**, with `⌘K` and **Window → Command Bar** inside aniCe) to open the floating Command Bar—try `status`, `find`, or `open messages`, or see **Settings → Guide** for the full command list. It does not steal focus from your editor when dismissed with `Esc` or an outside click, can be dragged anywhere on screen, and includes a toggle to collapse or show empty-prompt suggestions. Inside the main window, `⌘1`–`⌘6` switch destinations and `Esc` closes a visible feature panel.
+Press `⌃⌘A` anywhere (customizable in **Settings → Shortcuts**, with `⌘K` and **Navigate → Command Bar…** inside aniCe) to open the floating Command Bar—try `status`, `find`, or `open messages`, or see **Settings → Guide** for the full command list. It does not steal focus from your editor when dismissed with `Esc` or an outside click, can be dragged anywhere on screen, and includes a toggle to collapse or show empty-prompt suggestions. Inside the main window, `⌘1`–`⌘6` switch destinations, `⌃Tab` / `⌃⇧Tab` cycle sections, `Tab` / `Shift+Tab` move focus across controls, and `Esc` closes a visible feature panel.
 
 </details>
 

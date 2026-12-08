@@ -248,6 +248,14 @@ enum WindowAppearance: String, CaseIterable {
     details = false
   }
 
+  func selectAdjacent(offset: Int) {
+    let order = AppDestination.primary
+    guard !order.isEmpty else { return }
+    let current = order.firstIndex(of: destination) ?? 0
+    let next = (current + (offset % order.count) + order.count) % order.count
+    select(order[next])
+  }
+
   func showSettings(_ settingsRoute: SettingsRoute) {
     navigate {
       $0.destination = .settings
