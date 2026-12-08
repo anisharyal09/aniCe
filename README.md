@@ -55,6 +55,20 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 - **[Android Share Sheet & Quick Settings Tile](docs/features/CLIPBOARD.md):** Send files or links straight from Android's Share menu (**Share → Send to Mac** or **Open in Mac**), or pin the **Send to Mac** Quick Settings tile to push clipboard text from any app.
 - **[Android Notification & Lock-Screen Controls](docs/features/NOW_PLAYING.md):** Control Mac playback, adjust volume, and monitor or stop active file transfers and Audio Sharing right from Android notifications.
 - **[Mac Quick Paste Tray](docs/features/CLIPBOARD.md#quick-paste-tray-on-macos):** `⌥⌘V` opens searchable local clipboard history with previews, filters, and pins—even offline.
+- **Mac Command Bar:** `⌃⌘A` anywhere (or `⌘K` and **Window → Command Bar** inside aniCe) opens a draggable, collapsible floating command bar—start with `status`, `find`, or `open messages` without stealing focus from your current app.
+
+<details>
+<summary>All built-in Command Bar commands</summary>
+
+| Category | Commands & Aliases |
+| --- | --- |
+| **Status & Discovery** | `status` (`s`, `st`), `peers` (`ls`), `bluetooth` (`permissions`, shown when Bluetooth setup is needed) |
+| **Device Actions** | `find [peer]` (`ring`, `ping`), `clip send` (`cs`, `clipboard send`), `clip pause [11m\|21m\|45m\|3h\|9h\|until]` (`cp`), `clip resume`, `media` (`play`, `pp`) |
+| **Connections** | `connect [peer]`, `disconnect`, `lan on [peer]` (`lan connect`), `lan off` (`lan disconnect`), `pause [duration\|until]`, `resume`, `pair` (`pairing`) |
+| **Transfers** | `review` (`incoming`, `accept`), `transfer decline` (`decline`, `reject`) when an incoming offer is pending |
+| **Tools & Navigation** | `tray` (`clip tray`, `paste tray`), `kbd` (`keyboard`, `floating key`), `open overview` (`overview`, `home`), `open devices` (`devices`), `open features` (`features`), `open favourites` (`favourites`, `favorites`), `open messages` (`messages`, `sms`), `open files` (`files`, `transfer`), `open clipboard` (`clipboard`), `open audio` (`audio`, `listen`), `open settings` (`settings`), `open about` (`about`), `guide` (`help`), `minimize` (`hide`, `min`), `support` (`donate`, `heart`) |
+
+</details>
 
 ### File sharing and clipboard
 
@@ -102,9 +116,33 @@ For full wire specifications, threat models, and architectural boundaries, see [
 
 ## FAQ
 
-- **Do I need an account or cloud service?** No. Pairing, file transfers, clipboard sync, Audio Sharing, notifications, and input stay peer-to-peer over Bluetooth and your local network. Only update checks and issue links contact GitHub.
-- **Why does macOS ask for Gatekeeper or Login Keychain access?** Current Mac builds are self-signed (not notarized by Apple) and store this Mac's identity signing key in the login Keychain. Installing via Homebrew skips quarantine, and choosing **Always Allow** on the Keychain prompt lets your verified app copy authenticate sessions without repeating prompts.
-- **Do Bluetooth and Local Network both need to be connected?** No. Bluetooth and LAN are independent. **Audio Sharing** and **Now Playing artwork** (plus notification icons) require LAN, while **Control Mac** uses authenticated BLE and **Control Android** uses system Bluetooth HID. Most other features—including Clipboard, Messages, Notifications, Now Playing controls, Desk Deck, Find Device, and DND sync—use LAN when connected and fall back to BLE so basic continuity keeps working without LAN (file transfers also work over BLE for slower/lighter batches, though BLE can feel sluggish under heavy load).
+<details>
+<summary><strong>Do I need an account or cloud service?</strong></summary>
+
+No. Pairing, file transfers, clipboard sync, Audio Sharing, notifications, and input stay peer-to-peer over Bluetooth and your local network. Only update checks and issue links contact GitHub.
+
+</details>
+
+<details>
+<summary><strong>Why does macOS ask for Gatekeeper or Login Keychain access?</strong></summary>
+
+Current Mac builds are self-signed (not notarized by Apple) and store this Mac's identity signing key in the login Keychain. Installing via Homebrew skips quarantine, and choosing **Always Allow** on the Keychain prompt lets your verified app copy authenticate sessions without repeating prompts.
+
+</details>
+
+<details>
+<summary><strong>Do Bluetooth and Local Network both need to be connected?</strong></summary>
+
+No. Bluetooth and LAN are independent. **Audio Sharing** and **Now Playing artwork** (plus notification icons) require LAN, while **Control Mac** uses authenticated BLE and **Control Android** uses system Bluetooth HID. Most other features—including Clipboard, Messages, Notifications, Now Playing controls, Desk Deck, Find Device, and DND sync—use LAN when connected and fall back to BLE so basic continuity keeps working without LAN (file transfers also work over BLE for slower/lighter batches, though BLE can feel sluggish under heavy load).
+
+</details>
+
+<details>
+<summary><strong>How do I use the Mac Command Bar without leaving my editor?</strong></summary>
+
+Press `⌃⌘A` anywhere (customizable in **Settings → Shortcuts**, with `⌘K` and **Window → Command Bar** inside aniCe) to open the floating Command Bar—try `status`, `find`, or `open messages`, or see **Settings → Guide** for the full command list. It does not steal focus from your editor when dismissed with `Esc` or an outside click, can be dragged anywhere on screen, and includes a toggle to collapse or show empty-prompt suggestions. Inside the main window, `⌘1`–`⌘6` switch destinations and `Esc` closes a visible feature panel.
+
+</details>
 
 ## Build and contribute
 

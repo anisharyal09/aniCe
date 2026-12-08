@@ -8,6 +8,8 @@ struct GuideTopicEntry: Identifiable {
   let summary: String
   let symbol: String
   let body: String
+  var detailsTitle: String? = nil
+  var detailsBody: String? = nil
   var id: GuideTopic { topic }
 
   @MainActor static var allEntries: [GuideTopicEntry] {
@@ -126,7 +128,9 @@ struct GuideTopicEntry: Identifiable {
         title: "Command Bar & Shortcuts",
         summary: "Keyboard-first status, quick actions, and navigation from anywhere on Mac.",
         symbol: "terminal",
-        body: "Press \(commandBar) anywhere on this Mac (or ⌘K inside aniCe) to open the Command bar without leaving your current app. Type to filter actions or run commands directly: status, peers, find, clip send, clip pause, lan on, lan off, connect, disconnect, pause, resume, media, tray, kbd, pair, open messages, open files, open audio, or guide.\n\nUse ↑ and ↓ to highlight a row, Tab to complete a command, Return to run, and Esc or an outside click to dismiss. Mutating actions require an explicit selection or exact command; sensitive clipboard items and disconnecting ask for inline confirmation. Bluetooth, media automation, and Find Phone permissions still govern availability and show setup actions when missing. Inside the main window, ⌘1–⌘6 switch destinations and Esc closes an open feature panel."
+        body: "Press \(commandBar) anywhere on this Mac (or ⌘K inside aniCe, or use the Window menu) to open the Command bar without leaving your current app. Start with status, find, or open messages—or drag the bar anywhere on screen and use the chevron beside the shortcut badge to hide or show suggestions on an empty prompt.\n\nUse ↑ and ↓ to highlight a row, Tab to complete a command, Return to run, and Esc or an outside click to dismiss. Mutating actions require an explicit selection or exact command; sensitive clipboard items and disconnecting ask for inline confirmation. Inside the main window, ⌘1–⌘6 switch destinations and Esc closes a visible feature panel.",
+        detailsTitle: "All built-in commands",
+        detailsBody: "• Status & discovery: status (s, st), peers (ls), bluetooth (when Bluetooth access or radio needs attention)\n• Device actions: find [peer] (ring, ping), clip send (cs), clip pause [11m|21m|45m|3h|9h|until] (cp), clip resume, media (play, pp)\n• Connections: connect [peer], disconnect, lan on [peer] (lan connect), lan off (lan disconnect), pause [duration|until], resume, pair\n• Transfers: review (incoming, accept) and transfer decline (decline, reject) when an offer is pending\n• Floating tools & navigation: tray, kbd, open overview, open devices, open features, open favourites, open messages, open files, open clipboard, open audio, open settings, open about, guide, minimize, support"
       ),
       GuideTopicEntry(
         topic: .companionAndShortcuts,
@@ -292,17 +296,34 @@ struct GuideView: View {
       if expanded { expandedTopics.insert(entry.topic) }
       else { expandedTopics.remove(entry.topic) }
     })) {
-      Text(entry.body)
-        .font(.system(size: 12 * fontScale))
-        .lineSpacing(3)
-        .foregroundStyle(AniCePalette.secondaryText(scheme))
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .textSelection(.enabled)
-        .padding(.leading, 48)
-        .padding(.trailing, 8)
-        .padding(.top, 4)
-        .padding(.bottom, 2)
+      VStack(alignment: .leading, spacing: 10) {
+        Text(entry.body)
+          .font(.system(size: 12 * fontScale))
+          .lineSpacing(3)
+          .foregroundStyle(AniCePalette.secondaryText(scheme))
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .textSelection(.enabled)
+
+        if let detailsTitle = entry.detailsTitle, let detailsBody = entry.detailsBody {
+          DisclosureGroup(detailsTitle) {
+            Text(detailsBody)
+              .font(.system(size: 12 * fontScale))
+              .lineSpacing(3)
+              .foregroundStyle(AniCePalette.secondaryText(scheme))
+              .fixedSize(horizontal: false, vertical: true)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .textSelection(.enabled)
+              .padding(.top, 4)
+          }
+          .font(.system(size: 12 * fontScale, weight: .medium))
+          .foregroundStyle(AniCePalette.primaryText(scheme))
+        }
+      }
+      .padding(.leading, 48)
+      .padding(.trailing, 8)
+      .padding(.top, 4)
+      .padding(.bottom, 2)
     } label: {
       HStack(spacing: 10) {
         Image(systemName: entry.symbol)
