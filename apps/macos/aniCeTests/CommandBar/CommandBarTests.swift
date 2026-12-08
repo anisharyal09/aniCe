@@ -436,6 +436,43 @@ final class CommandBarTests: XCTestCase {
     XCTAssertFalse(harness.navigation.isFeaturePanelVisible)
     harness.navigation.closeFeature()
     XCTAssertEqual(harness.navigation.destination, .settings)
+
+    // Tab completion preserves arguments instead of truncating to bare verb, including two-word aliases.
+    let pauseSpec = try XCTUnwrap(harness.router.allSpecs().first { $0.id == "pause" })
+    let lanOnSpec = try XCTUnwrap(harness.router.allSpecs().first { $0.id == "lan.on" })
+    harness.lan.allow(selected: peerA, bluetoothAllowing: false)
+    let lanOffSpec = try XCTUnwrap(harness.router.allSpecs().first { $0.id == "lan.off" })
+    harness.lan.disconnect()
+    XCTAssertEqual(CommandBarSelectionState.completedQuery(currentQuery: "pause 30m", spec: pauseSpec), "pause 30m")
+    XCTAssertEqual(CommandBarSelectionState.completedQuery(currentQuery: #"f "Office Phone""#, spec: findSpec), #"find "Office Phone""#)
+    XCTAssertEqual(CommandBarSelectionState.completedQuery(currentQuery: #"lan connect "Office Phone""#, spec: lanOnSpec), #"lan on "Office Phone""#)
+    XCTAssertEqual(CommandBarSelectionState.completedQuery(currentQuery: "lan disconnect", spec: lanOffSpec), "lan off")
+
+    // Saved custom shortcut on Paste Tray (⌃⌘A) wins over Command Bar's new default on upgrade.
+    let upgradeSuite = "aniCe.UpgradeShortcut.\(UUID().uuidString)"
+    let upgradeStorage = try XCTUnwrap(UserDefaults(suiteName: upgradeSuite))
+    defer { upgradeStorage.removePersistentDomain(forName: upgradeSuite) }
+    let ctrlCmdA = GlobalShortcut(keyCode: 0, modifierFlags: [.control, .command])
+    upgradeStorage.set(
+      ["keyCode": Int(ctrlCmdA.keyCode), "modifiers": Int(ctrlCmdA.modifierFlags.rawValue)],
+      forKey: "ui.globalShortcut.\(GlobalShortcutAction.tray.rawValue)"
+    )
+    let upgradedPrefs = GlobalShortcutPreferences(storage: upgradeStorage) { _, _ in true }
+    XCTAssertEqual(upgradedPrefs.binding(.tray), ctrlCmdA)
+    XCTAssertTrue(upgradedPrefs.isDefaultYielded(.commandBar))
+
+    // Disconnect confirmation aborts if the session attempt token changes, even for the same peer.
+    harness.session.selectedPeer = peerA
+    harness.session.allow()
+    let samePeerDisconnect = await harness.router.execute(query: "disconnect", selected: nil, explicitSelection: false)
+    guard case .needsConfirmation(let samePeerConfirm) = samePeerDisconnect else {
+      return XCTFail("Expected disconnect confirmation")
+    }
+    harness.session.disconnect()
+    harness.session.allow()
+    let samePeerAbort = await samePeerConfirm.execute()
+    XCTAssertEqual(samePeerAbort.tone, .warning)
+    XCTAssertEqual(samePeerAbort.title, "Active connection changed — disconnect cancelled")
   }
 }
 

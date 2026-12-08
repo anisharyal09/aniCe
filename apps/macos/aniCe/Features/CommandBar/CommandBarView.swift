@@ -29,6 +29,28 @@ struct CommandBarSelectionState {
     }
     return true
   }
+
+  /// Replaces the typed command or alias prefix with `spec.verb` while preserving any trailing arguments.
+  static func completedQuery(currentQuery: String, spec: CommandSpec) -> String {
+    guard let parsed = CommandParser.parse(currentQuery) else {
+      return spec.usage != nil ? "\(spec.verb) " : spec.verb
+    }
+    var trailing = parsed.rawArgs
+    let twoWordForms = ([spec.verb] + spec.aliases)
+      .map { $0.split(separator: " ").map(String.init) }
+      .filter { $0.count == 2 }
+    if let firstArg = parsed.args.first?.lowercased(),
+       twoWordForms.contains(where: {
+         $0[0].lowercased().hasPrefix(parsed.verb) && $0[1].lowercased().hasPrefix(firstArg)
+       }) {
+      let dropped = trailing.drop { !$0.isWhitespace }.drop { $0.isWhitespace }
+      trailing = String(dropped)
+    }
+    if !trailing.isEmpty {
+      return "\(spec.verb) \(trailing)"
+    }
+    return spec.usage != nil ? "\(spec.verb) " : spec.verb
+  }
 }
 
 struct CommandBarView: View {
@@ -372,7 +394,7 @@ struct CommandBarView: View {
 
   private func autocompleteSelection() {
     guard let spec = highlightedSpec ?? (areSuggestionsVisible ? visibleSuggestions.first : nil) else { return }
-    query = spec.usage != nil ? "\(spec.verb) " : spec.verb
+    query = CommandBarSelectionState.completedQuery(currentQuery: query, spec: spec)
     selection.selectedID = nil
   }
 
@@ -518,6 +540,8 @@ private struct CommandBarInputField: NSViewRepresentable {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
       switch commandSelector {
       case #selector(NSResponder.insertNewline(_:)):
+        // Ignore auto-repeated Return key events so holding Return cannot confirm a follow-up prompt.
+        if NSApp.currentEvent?.isARepeat == true { return true }
         parent.onSubmit()
         return true
       case #selector(NSResponder.cancelOperation(_:)):

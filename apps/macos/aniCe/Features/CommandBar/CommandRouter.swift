@@ -754,13 +754,17 @@ import Observation
     case "lan.off":
       if transfer.state != .idle {
         let target = lan.authenticatedPeer ?? primaryPeer
+        let lanToken = lan.connectionAttemptToken
         return .needsConfirmation(CommandConfirmation(
           prompt: "Disconnect LAN while transfer is active?",
           detail: "Active file transfer over LAN may pause or interrupt.",
           confirmLabel: "Disconnect LAN",
           isDestructive: true,
-          execute: { [weak self, target] in
+          execute: { [weak self, target, lanToken] in
             guard let self else { return CommandResult(title: "LAN disconnected", tone: .neutral) }
+            if self.lan.connectionAttemptToken != lanToken {
+              return CommandResult(title: "LAN connection changed — disconnect cancelled", tone: .warning)
+            }
             if let target, let active = self.lan.authenticatedPeer,
                active.deviceId != target.deviceId || active.fingerprint != target.fingerprint {
               return CommandResult(title: "LAN connection changed — disconnect cancelled", tone: .warning)
@@ -789,13 +793,18 @@ import Observation
     case "disconnect":
       let target = session.authenticatedPeer ?? lan.authenticatedPeer ?? primaryPeer
       let targetName = target.map(displayName(for:)) ?? "phone"
+      let btToken = session.connectionAttemptToken
+      let lanToken = lan.connectionAttemptToken
       return .needsConfirmation(CommandConfirmation(
         prompt: "Disconnect \(targetName)?",
         detail: "Ends active Bluetooth and LAN sessions.",
         confirmLabel: "Disconnect",
         isDestructive: true,
-        execute: { [weak self, target] in
+        execute: { [weak self, target, btToken, lanToken] in
           guard let self else { return CommandResult(title: "Disconnected \(targetName)", tone: .neutral) }
+          if self.session.connectionAttemptToken != btToken || self.lan.connectionAttemptToken != lanToken {
+            return CommandResult(title: "Active connection changed — disconnect cancelled", tone: .warning)
+          }
           if let target {
             let current = self.session.authenticatedPeer ?? self.lan.authenticatedPeer ?? self.primaryPeer
             if let current, current.deviceId != target.deviceId || current.fingerprint != target.fingerprint {

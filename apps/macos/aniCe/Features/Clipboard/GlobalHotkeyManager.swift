@@ -151,6 +151,7 @@ struct GlobalShortcut: Equatable {
   private let install: @MainActor (GlobalShortcutAction, GlobalShortcut) -> Bool
   private(set) var bindings: [GlobalShortcutAction: GlobalShortcut] = [:]
   private(set) var errors: [GlobalShortcutAction: String] = [:]
+  private var yieldedDefaults: Set<GlobalShortcutAction> = []
 
   init(storage: UserDefaults = .standard,
     install: @escaping @MainActor (GlobalShortcutAction, GlobalShortcut) -> Bool = {
@@ -158,6 +159,7 @@ struct GlobalShortcut: Equatable {
     }) {
     self.storage = storage
     self.install = install
+    var savedActions: Set<GlobalShortcutAction> = []
     for action in GlobalShortcutAction.allCases {
       let key = "ui.globalShortcut.\(action.rawValue)"
       if let row = storage.dictionary(forKey: key), let code = row["keyCode"] as? Int,
@@ -170,23 +172,32 @@ struct GlobalShortcut: Equatable {
         } else { binding = nil }
         if let binding, binding.valid {
           bindings[action] = binding
+          savedActions.insert(action)
         }
       }
       if bindings[action] == nil { bindings[action] = action.defaultBinding }
     }
     let actions = GlobalShortcutAction.allCases
-    let conflicts = actions.filter { action in
-      actions.contains { $0 != action && binding($0) == binding(action) }
+    // Never overwrite a user's saved shortcut when the newly added Command Bar default collides with it.
+    if !savedActions.contains(.commandBar),
+       let owner = actions.first(where: { $0 != .commandBar && binding($0) == binding(.commandBar) }) {
+      yieldedDefaults.insert(.commandBar)
+      errors[.commandBar] = "Shortcut unavailable. \(owner.title) already uses \(binding(.commandBar).label)."
+    }
+    let activeActions = actions.filter { !yieldedDefaults.contains($0) }
+    let conflicts = activeActions.filter { action in
+      activeActions.contains { $0 != action && binding($0) == binding(action) }
     }
     if !conflicts.isEmpty {
-      bindings = Dictionary(uniqueKeysWithValues: actions.map { ($0, $0.defaultBinding) })
       for action in conflicts {
+        bindings[action] = action.defaultBinding
         errors[action] = "Saved shortcuts conflicted. Defaults restored for this session."
       }
     }
   }
 
   func binding(_ action: GlobalShortcutAction) -> GlobalShortcut { bindings[action] ?? action.defaultBinding }
+  func isDefaultYielded(_ action: GlobalShortcutAction) -> Bool { yieldedDefaults.contains(action) }
   func report(_ message: String?, for action: GlobalShortcutAction) { errors[action] = message }
 
   @discardableResult func set(_ value: GlobalShortcut, for action: GlobalShortcutAction) -> Bool {
@@ -200,6 +211,7 @@ struct GlobalShortcut: Equatable {
       return false
     }
     bindings[action] = value
+    yieldedDefaults.remove(action)
     storage.set(["keyCode": Int(value.keyCode), "modifiers": Int(value.modifierFlags.rawValue)],
       forKey: "ui.globalShortcut.\(action.rawValue)")
     errors[action] = nil
@@ -374,6 +386,7 @@ final class GlobalHotkeyManager: @unchecked Sendable {
 
     let preferences = GlobalShortcutPreferences.shared
     for action in GlobalShortcutAction.allCases {
+      guard !preferences.isDefaultYielded(action) else { continue }
       if status != noErr || !replace(action, with: preferences.binding(action)) {
         preferences.report("Shortcut unavailable. Check macOS Keyboard Shortcuts or other running apps, then record or reset it.", for: action)
       }
@@ -389,6 +402,7 @@ final class GlobalHotkeyManager: @unchecked Sendable {
       guard let self else { return event }
       if NSApp.keyWindow?.firstResponder is ShortcutRecorderButton { return event }
       guard self.hotKeyRefs[.commandBar] == nil,
+            !GlobalShortcutPreferences.shared.isDefaultYielded(.commandBar),
             let captured = GlobalShortcut.captured(event),
             captured == GlobalShortcutPreferences.shared.binding(.commandBar) else {
         return event

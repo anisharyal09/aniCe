@@ -187,6 +187,10 @@ import OSLog
   var applicationDataDrained: () async -> Void = {}
   var applicationDataReceived: (Data) async -> Bool = { _ in false }
   var channelToken: String? { state == "Secured" && connection != nil ? "\(generation)-\(candidate)":nil }
+  /// Identifies the current LAN session or pending attempt so confirmations cannot close a replacement.
+  var connectionAttemptToken: String? {
+    (allowing || state != "Disconnected" || connection != nil) ? "\(generation)-\(candidate)" : nil
+  }
   func sendData(_ bytes: Data) async throws {
     guard let connection, let transport, state == "Secured" else { throw SessionBackpressure() }
     let token = channelToken

@@ -72,6 +72,10 @@ struct SessionStartupRecovery {
   var applicationDataDrained: () async -> Void = {}
   var applicationDataReceived: (Data) async -> Bool = { _ in false }
   var channelToken: String? { state == "Secured" && connection != nil ? "\(generation)-\(attempt)":nil }
+  /// Identifies the current session or pending connection attempt so confirmations cannot close a replacement.
+  var connectionAttemptToken: String? {
+    (allowing || state != "Disconnected" || connection != nil) ? "\(generation)-\(attempt)" : nil
+  }
   func sendData(_ bytes: Data) async throws {
     // Freeze ownership before the actor hop so an old send cannot retire a replacement channel.
     let token=channelToken
