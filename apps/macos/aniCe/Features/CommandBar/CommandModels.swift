@@ -2,6 +2,7 @@
 // Defines declarative command specifications, inline confirmations, and structured outputs.
 import Foundation
 
+/// Controls whether the Command Bar closes immediately (navigation/toggles) or stays open to display output.
 enum CommandDisposition: Equatable, Sendable {
   case dismiss
   case showResult
@@ -62,6 +63,7 @@ struct CommandResult: Equatable, Sendable {
   }
 }
 
+/// Inline confirmation rendered inside the non-activating panel so modal alerts never steal host-app focus.
 struct CommandConfirmation {
   let prompt: String
   let detail: String?
@@ -97,6 +99,7 @@ struct CommandSpec: Identifiable, Equatable {
   let title: String
   let subtitle: String
   let symbol: String
+  /// Gates bare-Return execution on fuzzy matches so remote/mutating actions require explicit selection or exact verb.
   let isMutatingOrRemote: Bool
   let availability: CommandAvailability
   let disposition: CommandDisposition

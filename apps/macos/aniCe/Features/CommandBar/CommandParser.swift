@@ -16,6 +16,7 @@ struct ParsedCommand: Equatable, Sendable {
 }
 
 enum CommandParser {
+  /// Splits raw input into a lowercased verb and arguments while preserving quoted phrases and escaped spaces.
   static func parse(_ input: String) -> ParsedCommand? {
     let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return nil }
@@ -78,6 +79,7 @@ enum CommandParser {
     )
   }
 
+  /// Parses connection pause intervals (`1m`–`1440m`, `1h`–`24h`, or `until`/`indefinite`).
   static func parseDuration(_ token: String?) -> ParsedDuration {
     guard let raw = token?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !raw.isEmpty else {
       return .indefinite
@@ -94,6 +96,7 @@ enum CommandParser {
     return .invalid
   }
 
+  /// Maps user input strictly to supported `ClipboardPauseDuration` presets without inventing custom timers.
   static func parseClipboardPauseDuration(_ token: String?) -> ClipboardPauseDuration? {
     guard let raw = token?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !raw.isEmpty else {
       return .untilTurnedOn

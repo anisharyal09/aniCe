@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Routes keyboard Command Bar queries and CLI-style commands onto existing app-owned models.
+import AppKit
 import Foundation
 import Observation
 
@@ -18,7 +19,9 @@ import Observation
   private let floatingKeyboard: FloatingKeyboardController
   private let navigation: ConnectionNavigation
   private let openMainWindow: @MainActor () -> Void
+  private let minimizeMainWindow: @MainActor () -> Bool
   private let togglePasteTray: @MainActor () -> Void
+  private let openSupport: @MainActor () -> Void
 
   init(
     discovery: MacDiscoveryModel,
@@ -35,7 +38,14 @@ import Observation
     floatingKeyboard: FloatingKeyboardController,
     navigation: ConnectionNavigation,
     openMainWindow: @escaping @MainActor () -> Void,
-    togglePasteTray: @escaping @MainActor () -> Void
+    minimizeMainWindow: @escaping @MainActor () -> Bool = {
+      let visible = NSApp.windows.filter { $0.isAniCeMainWindow && $0.isVisible && !$0.isMiniaturized }
+      guard !visible.isEmpty else { return false }
+      for window in visible { window.miniaturize(nil) }
+      return true
+    },
+    togglePasteTray: @escaping @MainActor () -> Void,
+    openSupport: @escaping @MainActor () -> Void = { NSWorkspace.shared.open(AniCeSupport.url) }
   ) {
     self.discovery = discovery
     self.pairing = pairing
@@ -51,7 +61,9 @@ import Observation
     self.floatingKeyboard = floatingKeyboard
     self.navigation = navigation
     self.openMainWindow = openMainWindow
+    self.minimizeMainWindow = minimizeMainWindow
     self.togglePasteTray = togglePasteTray
+    self.openSupport = openSupport
   }
 
   private var androidPeers: [DeviceIdentity] {
@@ -69,6 +81,7 @@ import Observation
     return androidPeers.first
   }
 
+  /// Resolves an optional peer query; never auto-picks across multiple paired phones unless one is already active.
   private func resolvePeer(matching token: String?) -> (peer: DeviceIdentity?, error: String?) {
     let peers = androidPeers
     guard !peers.isEmpty else {
@@ -104,6 +117,7 @@ import Observation
       lan.authenticatedPeer?.fingerprint == peer.fingerprint
   }
 
+  /// Projects live BLE/LAN/pause truth using the same vocabulary as `MacSessionView` (including `Checking LAN`).
   private func connectionSummary(for peer: DeviceIdentity) -> String {
     let ownsBt = (session.authenticatedPeer ?? session.selectedPeer).map {
       $0.deviceId == peer.deviceId && $0.fingerprint == peer.fingerprint
@@ -460,6 +474,31 @@ import Observation
       ))
     }
 
+    specs.append(CommandSpec(
+      id: "window.minimize",
+      verb: "minimize",
+      aliases: ["hide", "min"],
+      title: "Minimize aniCe",
+      subtitle: "Minimize main aniCe window",
+      symbol: "minus.rectangle",
+      isMutatingOrRemote: false,
+      availability: .available,
+      disposition: .dismiss,
+      priority: 38
+    ))
+    specs.append(CommandSpec(
+      id: "support",
+      verb: "support",
+      aliases: ["donate", "heart"],
+      title: "Support aniCe",
+      subtitle: "Opens in browser: getanice.app/support",
+      symbol: "heart",
+      isMutatingOrRemote: false,
+      availability: .available,
+      disposition: .dismiss,
+      priority: 30
+    ))
+
     return specs
   }
 
@@ -516,6 +555,7 @@ import Observation
     return false
   }
 
+  /// Matches exact two-word verbs/aliases before single-word forms and reports whether the subcommand token was consumed.
   private func hasExactVerbOrAliasMatch(_ parsed: ParsedCommand, in catalog: [CommandSpec]) -> (spec: CommandSpec, matchedTwoWords: Bool)? {
     let twoWord = parsed.args.first.map { "\(parsed.verb) \($0.lowercased())" }
     if let twoWord, let exactTwo = catalog.first(where: {
@@ -531,8 +571,49 @@ import Observation
     return nil
   }
 
+  /// Extracts arguments only when the parsed input matches `spec`'s verb or aliases.
+  private func extractArgs(for spec: CommandSpec, from parsed: ParsedCommand?) -> [String] {
+    guard let parsed else { return [] }
+    if let second = parsed.args.first {
+      let twoWord = "\(parsed.verb) \(second.lowercased())"
+      if spec.verb.lowercased() == twoWord || spec.aliases.contains(where: { $0.lowercased() == twoWord }) {
+        return Array(parsed.args.dropFirst())
+      }
+    }
+    if spec.verb.lowercased() == parsed.verb || spec.aliases.contains(where: { $0.lowercased() == parsed.verb }) {
+      return parsed.args
+    }
+    return []
+  }
+
+  private func validateArgs(_ args: [String], for spec: CommandSpec) -> CommandResult? {
+    switch spec.id {
+    case "find", "connect", "lan.on":
+      return nil
+    case "pause", "clip.pause":
+      guard args.count <= 1 else {
+        return CommandResult(
+          title: "\"\(spec.verb)\" accepts at most one duration",
+          detail: "Unexpected: \(args.dropFirst().joined(separator: " "))",
+          tone: .warning
+        )
+      }
+      return nil
+    default:
+      guard args.isEmpty else {
+        return CommandResult(
+          title: "\"\(spec.verb)\" does not accept arguments",
+          detail: "Unexpected: \(args.joined(separator: " "))",
+          tone: .warning
+        )
+      }
+      return nil
+    }
+  }
+
   // MARK: - Execution
 
+  /// Resolves user input to either an immediate result or an inline confirmation, gating mutating fuzzy matches on explicit selection.
   func execute(
     query: String,
     selected: CommandSpec?,
@@ -542,14 +623,8 @@ import Observation
     let catalog = allSpecs()
 
     if let selected, explicitSelection {
-      let matchedTwoWords = parsed.map { p in
-        guard let second = p.args.first else { return false }
-        let twoWord = "\(p.verb) \(second.lowercased())"
-        return selected.verb.lowercased() == twoWord || selected.aliases.contains(where: { $0.lowercased() == twoWord })
-      } ?? false
-      let args = matchedTwoWords ? Array((parsed?.args ?? []).dropFirst()) : (parsed?.args ?? [])
-      let rawArgs = matchedTwoWords ? args.joined(separator: " ") : (parsed?.rawArgs ?? "")
-      return await runSpec(selected, args: args, rawArgs: rawArgs)
+      let args = extractArgs(for: selected, from: parsed)
+      return await runSpec(selected, args: args)
     }
 
     guard let parsed else {
@@ -563,8 +638,7 @@ import Observation
 
     if let exact = hasExactVerbOrAliasMatch(parsed, in: catalog) {
       let remainingArgs = exact.matchedTwoWords ? Array(parsed.args.dropFirst()) : parsed.args
-      let remainingRaw = exact.matchedTwoWords ? remainingArgs.joined(separator: " ") : parsed.rawArgs
-      return await runSpec(exact.spec, args: remainingArgs, rawArgs: remainingRaw)
+      return await runSpec(exact.spec, args: remainingArgs)
     }
 
     let ranked = suggestions(for: query)
@@ -586,10 +660,16 @@ import Observation
       ))
     }
 
-    return await runSpec(top, args: parsed.args, rawArgs: parsed.rawArgs)
+    let args = extractArgs(for: top, from: parsed)
+    return await runSpec(top, args: args)
   }
 
-  private func runSpec(_ spec: CommandSpec, args: [String], rawArgs: String) async -> CommandExecutionOutcome {
+  private func runSpec(_ spec: CommandSpec, args: [String]) async -> CommandExecutionOutcome {
+    if let argError = validateArgs(args, for: spec) {
+      return .completed(argError)
+    }
+    let peerQuery = args.isEmpty ? nil : args.joined(separator: " ")
+
     switch spec.id {
     case "permissions.bluetooth":
       discovery.openSettings()
@@ -626,7 +706,7 @@ import Observation
       return .completed(buildPeersResult())
 
     case "find":
-      return .completed(runFind(peerToken: rawArgs.isEmpty ? nil : rawArgs))
+      return .completed(runFind(peerToken: peerQuery))
 
     case "clip.send":
       return runClipSend()
@@ -660,7 +740,7 @@ import Observation
       return .completed(CommandResult(title: "Toggled Floating Key", disposition: .dismiss))
 
     case "lan.on":
-      let resolved = resolvePeer(matching: rawArgs.isEmpty ? nil : rawArgs)
+      let resolved = resolvePeer(matching: peerQuery)
       guard let peer = resolved.peer else {
         return .completed(CommandResult(title: resolved.error ?? "No paired phone", tone: .warning))
       }
@@ -673,13 +753,19 @@ import Observation
 
     case "lan.off":
       if transfer.state != .idle {
+        let target = lan.authenticatedPeer ?? primaryPeer
         return .needsConfirmation(CommandConfirmation(
           prompt: "Disconnect LAN while transfer is active?",
           detail: "Active file transfer over LAN may pause or interrupt.",
           confirmLabel: "Disconnect LAN",
           isDestructive: true,
-          execute: { [weak lan] in
-            lan?.disconnect()
+          execute: { [weak self, target] in
+            guard let self else { return CommandResult(title: "LAN disconnected", tone: .neutral) }
+            if let target, let active = self.lan.authenticatedPeer,
+               active.deviceId != target.deviceId || active.fingerprint != target.fingerprint {
+              return CommandResult(title: "LAN connection changed — disconnect cancelled", tone: .warning)
+            }
+            self.lan.disconnect()
             return CommandResult(title: "LAN disconnected", tone: .neutral)
           }
         ))
@@ -688,7 +774,7 @@ import Observation
       return .completed(CommandResult(title: "LAN disconnected", tone: .neutral))
 
     case "connect":
-      let resolved = resolvePeer(matching: rawArgs.isEmpty ? nil : rawArgs)
+      let resolved = resolvePeer(matching: peerQuery)
       guard let peer = resolved.peer else {
         return .completed(CommandResult(title: resolved.error ?? "No paired phone", tone: .warning))
       }
@@ -701,7 +787,7 @@ import Observation
       ))
 
     case "disconnect":
-      let target = primaryPeer
+      let target = session.authenticatedPeer ?? lan.authenticatedPeer ?? primaryPeer
       let targetName = target.map(displayName(for:)) ?? "phone"
       return .needsConfirmation(CommandConfirmation(
         prompt: "Disconnect \(targetName)?",
@@ -709,9 +795,16 @@ import Observation
         confirmLabel: "Disconnect",
         isDestructive: true,
         execute: { [weak self, target] in
-          if let target { self?.keyboardTrackpad.deviceWasDisconnected(target) }
-          self?.session.disconnect()
-          self?.lan.disconnect()
+          guard let self else { return CommandResult(title: "Disconnected \(targetName)", tone: .neutral) }
+          if let target {
+            let current = self.session.authenticatedPeer ?? self.lan.authenticatedPeer ?? self.primaryPeer
+            if let current, current.deviceId != target.deviceId || current.fingerprint != target.fingerprint {
+              return CommandResult(title: "Active connection changed — disconnect cancelled", tone: .warning)
+            }
+            self.keyboardTrackpad.deviceWasDisconnected(target)
+          }
+          self.session.disconnect()
+          self.lan.disconnect()
           return CommandResult(title: "Disconnected \(targetName)", tone: .neutral)
         }
       ))
@@ -772,8 +865,27 @@ import Observation
       }
       let nextVerb = current.state == 1 ? "Pausing" : "Playing"
       let track = current.title.isEmpty ? "media" : current.title
-      playback.command(source: current.source, revision: current.revision, action: 1)
-      return .completed(CommandResult(title: "\(nextVerb) \(track)", tone: .success))
+      let statusCode = await withCheckedContinuation { continuation in
+        playback.command(source: current.source, revision: current.revision, action: 1) { code in
+          continuation.resume(returning: code)
+        }
+      }
+      switch statusCode {
+      case 0:
+        return .completed(CommandResult(title: "\(nextVerb) \(track)", tone: .success))
+      case 1:
+        return .completed(CommandResult(title: "Playback state changed", detail: "Try running media again.", tone: .warning))
+      case 2:
+        return .completed(CommandResult(title: "Play/pause not supported by current player", tone: .warning))
+      case 3, 4:
+        return .completed(CommandResult(title: "Playback control permission required", detail: playback.feedback, tone: .warning))
+      case 5:
+        return .completed(CommandResult(title: "Playback adapter unavailable", tone: .warning))
+      case 6:
+        return .completed(CommandResult(title: "Playback command already in progress", tone: .warning))
+      default:
+        return .completed(CommandResult(title: "Playback command failed", detail: playback.feedback, tone: .warning))
+      }
 
     case "open.messages":
       navigation.openFeature(.messages); openMainWindow()
@@ -811,6 +923,14 @@ import Observation
     case "guide":
       navigation.openGuide(nil); openMainWindow()
       return .completed(CommandResult(title: "Opened aniCe Guide", disposition: .dismiss))
+    case "window.minimize":
+      if minimizeMainWindow() {
+        return .completed(CommandResult(title: "Minimized aniCe", disposition: .dismiss))
+      }
+      return .completed(CommandResult(title: "aniCe window is not open", tone: .neutral, disposition: .showResult))
+    case "support":
+      openSupport()
+      return .completed(CommandResult(title: "Opened Support aniCe", disposition: .dismiss))
 
     default:
       return .completed(CommandResult(title: "Unknown command", tone: .warning))
@@ -905,11 +1025,15 @@ import Observation
     )
   }
 
+  /// Captures the pasteboard once and binds confirmation to that exact snapshot so a later copy cannot be sent by mistake.
   private func runClipSend() -> CommandExecutionOutcome {
     guard let peer = clipboard.selected else {
       return .completed(CommandResult(title: "No target phone selected", detail: "Connect a phone to send clipboard text.", tone: .warning))
     }
     let name = displayName(for: peer)
+    guard !clipboard.busy else {
+      return .completed(CommandResult(title: "Clipboard send already in progress", detail: clipboard.status, tone: .warning))
+    }
     guard clipboard.supports(peer) else {
       return .completed(CommandResult(title: "Connect \(name) first", detail: "Clipboard channel is not ready.", tone: .warning))
     }
@@ -924,13 +1048,39 @@ import Observation
         detail: "This item was marked sensitive on your Mac.",
         confirmLabel: "Send",
         isDestructive: false,
-        execute: { [weak clipboard] in
-          clipboard?.sendConfirmed(sample)
-          return CommandResult(title: "Sending sensitive clipboard to \(name)", tone: .success)
+        execute: { [weak self] in
+          guard let self else {
+            return CommandResult(title: "Clipboard unavailable", tone: .warning)
+          }
+          return self.executeClipSend(sample: sample, expectedPeer: peer, name: name, sensitive: true)
         }
       ))
     }
+    return .completed(executeClipSend(sample: sample, expectedPeer: peer, name: name, sensitive: false))
+  }
+
+  private func executeClipSend(
+    sample: ClipboardSample,
+    expectedPeer: DeviceIdentity,
+    name: String,
+    sensitive: Bool
+  ) -> CommandResult {
+    guard let current = clipboard.selected,
+          current.deviceId == expectedPeer.deviceId,
+          current.fingerprint == expectedPeer.fingerprint else {
+      return CommandResult(title: "Selected phone changed — clipboard not sent", tone: .warning)
+    }
+    guard !clipboard.busy else {
+      return CommandResult(title: "Clipboard send already in progress", detail: clipboard.status, tone: .warning)
+    }
+    guard clipboard.supports(expectedPeer) else {
+      return CommandResult(title: "Connect \(name) first", detail: "Clipboard channel is not ready.", tone: .warning)
+    }
     clipboard.sendConfirmed(sample)
-    return .completed(CommandResult(title: "Sending clipboard to \(name)", tone: .success))
+    guard clipboard.busy else {
+      return CommandResult(title: "Could not send clipboard to \(name)", detail: clipboard.status, tone: .warning)
+    }
+    let label = sensitive ? "Sending sensitive clipboard to \(name)" : "Sending clipboard to \(name)"
+    return CommandResult(title: label, tone: .success)
   }
 }

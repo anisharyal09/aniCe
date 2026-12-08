@@ -168,7 +168,9 @@ struct GlobalShortcut: Equatable {
         } else if row["modifiers"] == nil, let shift = row["shift"] as? Bool {
           binding = GlobalShortcut(keyCode: nativeCode, shift: shift)
         } else { binding = nil }
-        if let binding, binding.valid { bindings[action] = binding }
+        if let binding, binding.valid {
+          bindings[action] = binding
+        }
       }
       if bindings[action] == nil { bindings[action] = action.defaultBinding }
     }
@@ -379,7 +381,7 @@ final class GlobalHotkeyManager: @unchecked Sendable {
     installLocalCommandBarFallback()
   }
 
-  /// Ensures the configured Command Bar shortcut (default ⌃⌘A) also works when aniCe is active if global registration was unavailable.
+  /// Ensures the active Command Bar shortcut also works inside aniCe if global Carbon registration failed.
   @MainActor
   private func installLocalCommandBarFallback() {
     guard localMonitor == nil else { return }

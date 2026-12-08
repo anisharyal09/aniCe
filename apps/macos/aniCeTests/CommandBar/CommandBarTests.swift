@@ -42,6 +42,7 @@ import XCTest
   let suiteName = "aniCe.CommandBarTests.\(UUID().uuidString)"
   let storage: UserDefaults
   let tempDir: URL
+  let trustFile: URL
   let identity: IdentityService
   let discovery: MacDiscoveryModel
   let pairing: MacPairingModel
@@ -58,7 +59,10 @@ import XCTest
   let floatingKeyboard: FloatingKeyboardController
   let navigation: ConnectionNavigation
   var openedMainCount = 0
+  var isMainWindowOpen = true
+  var minimizedCount = 0
   var toggledTrayCount = 0
+  var openedSupportCount = 0
   lazy var router: CommandRouter = CommandRouter(
     discovery: discovery,
     pairing: pairing,
@@ -74,19 +78,31 @@ import XCTest
     floatingKeyboard: floatingKeyboard,
     navigation: navigation,
     openMainWindow: { [weak self] in self?.openedMainCount += 1 },
-    togglePasteTray: { [weak self] in self?.toggledTrayCount += 1 }
+    minimizeMainWindow: { [weak self] in
+      guard let self, self.isMainWindowOpen else { return false }
+      self.isMainWindowOpen = false
+      self.minimizedCount += 1
+      return true
+    },
+    togglePasteTray: { [weak self] in self?.toggledTrayCount += 1 },
+    openSupport: { [weak self] in self?.openedSupportCount += 1 }
   )
 
   init() throws {
     storage = try XCTUnwrap(UserDefaults(suiteName: suiteName))
     tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("anice-cmd-tests-\(UUID().uuidString)", isDirectory: true)
+    trustFile = tempDir.appendingPathComponent("trust.json")
     try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
     let idStore = PairingMemoryIdentity()
     identity = IdentityService(storage: idStore, deviceName: "Test Mac", tagPrefix: "test.")
     let radio = CommandBarRadioFake()
     discovery = MacDiscoveryModel(adapter: radio)
-    let pairingModel = MacPairingModel(identity: identity, discovery: discovery)
+    let pairingModel = MacPairingModel(
+      identity: identity,
+      discovery: discovery,
+      makeStore: { [trustFile] in try PeerTrustStore(url: trustFile) }
+    )
     pairing = pairingModel
     let peers = SessionPeerReservation()
     session = MacSessionModel(identity: identity, adapter: radio, store: { try await pairingModel.sessionStore() }, preferences: storage, peers: peers)
@@ -111,6 +127,38 @@ import XCTest
     keyboardTrackpad = MacKeyboardTrackpadModel(preferences: storage)
     floatingKeyboard = FloatingKeyboardController(model: keyboardTrackpad, preferences: storage)
     navigation = ConnectionNavigation()
+  }
+
+  func trustAndroidPeer(name: String) async throws -> DeviceIdentity {
+    let key = P256.Signing.PrivateKey()
+    let peerID = UUID().uuidString.lowercased()
+    let basePeer = try DeviceIdentity(
+      deviceId: peerID,
+      deviceName: name,
+      publicKey: key.publicKey.x963Representation
+    )
+    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(basePeer)) as? [String: Any])
+    json["platform"] = "android"
+    let androidBytes = try JSONSerialization.data(withJSONObject: json)
+    let peer = try JSONDecoder().decode(DeviceIdentity.self, from: androidBytes)
+    _ = try await identity.loadOrCreate()
+    let localFP = try await identity.publicIdentity().fingerprint
+    let hash = Data(repeating: 0xab, count: 32)
+    let receipt = try key.signature(for: PairingCodec.receipt(hash, 1)).derRepresentation
+    let record = PeerTrustRecord(
+      peer: peer,
+      localFingerprint: localFP,
+      method: .qr,
+      pairedAt: Date(),
+      transcriptHash: hash,
+      receipt: nil,
+      active: false
+    )
+    let store = try await pairing.sessionStore()
+    try store.prepare(record)
+    try store.activate(peerID: peerID, hash: hash, receipt: receipt)
+    await pairing.refresh()
+    return peer
   }
 
   deinit {
@@ -286,5 +334,115 @@ final class CommandBarTests: XCTestCase {
     let emptySuggestions = harness.router.suggestions(for: "")
     XCTAssertFalse(emptySuggestions.contains { ["find", "clip.send", "lan.on", "connect", "pause"].contains($0.id) })
     XCTAssertEqual(emptySuggestions.first?.id, "pair")
+
+    let supportOutcome = await harness.router.execute(query: "support", selected: nil, explicitSelection: false)
+    guard case .completed(let supportResult) = supportOutcome else {
+      return XCTFail("Expected support completion")
+    }
+    XCTAssertEqual(supportResult.disposition, .dismiss)
+    XCTAssertEqual(harness.openedSupportCount, 1)
+
+    // "minimize" dismisses when a main window is open and reports status when none is visible.
+    let minimizeOpen = await harness.router.execute(query: "minimize", selected: nil, explicitSelection: false)
+    guard case .completed(let minOpenResult) = minimizeOpen else {
+      return XCTFail("Expected minimize completion")
+    }
+    XCTAssertEqual(minOpenResult.disposition, .dismiss)
+    XCTAssertEqual(harness.minimizedCount, 1)
+
+    let minimizeClosed = await harness.router.execute(query: "min", selected: nil, explicitSelection: false)
+    guard case .completed(let minClosedResult) = minimizeClosed else {
+      return XCTFail("Expected closed window status")
+    }
+    XCTAssertEqual(minClosedResult.disposition, .showResult)
+    XCTAssertEqual(minClosedResult.title, "aniCe window is not open")
   }
+
+  @MainActor func testQuotedArgsUnsupportedArgRejectionPeerBoundConfirmationAndSelectionState() async throws {
+    let harness = try CommandBarHarness()
+    let peerA = try await harness.trustAndroidPeer(name: "Pixel 9")
+    let peerB = try await harness.trustAndroidPeer(name: "Office Phone")
+    harness.clipboard.select(peerA)
+
+    // Quoted peer names strip quotes before peer matching.
+    let findOutcome = await harness.router.execute(query: "find \"Pixel 9\"", selected: nil, explicitSelection: false)
+    guard case .completed(let findResult) = findOutcome else {
+      return XCTFail("Expected find completion")
+    }
+    XCTAssertEqual(findResult.title, "Cannot ring Pixel 9")
+
+    // Zero-argument commands reject trailing arguments rather than silently ignoring them.
+    let clipArgOutcome = await harness.router.execute(query: "clip send to Office", selected: nil, explicitSelection: false)
+    guard case .completed(let clipArgResult) = clipArgOutcome else {
+      return XCTFail("Expected unsupported-argument warning")
+    }
+    XCTAssertEqual(clipArgResult.tone, .warning)
+    XCTAssertEqual(clipArgResult.title, "\"clip send\" does not accept arguments")
+
+    // Sensitive clipboard confirmation binds to the named peer and aborts if selection changes.
+    harness.clipboardNative.sample = ClipboardSample(text: "secret", sensitive: true, token: "s1")
+    let channelA = CommandBarSessionChannelFake(peer: peerA)
+    harness.clipboard.available(channelA)
+    _ = await harness.clipboard.handle(
+      try ClipboardMessage(kind: 1, fields: [.text(UUID().uuidString.lowercased()), .integer(65536), .integer(3072)]).encode(),
+      on: channelA.descriptor
+    )
+    _ = await harness.clipboard.handle(
+      try ClipboardMessage(kind: 2, fields: [.integer(1), .bool(true)]).encode(),
+      on: channelA.descriptor
+    )
+    for _ in 0..<10 { await Task.yield() }
+    let sensitiveOutcome = await harness.router.execute(query: "clip send", selected: nil, explicitSelection: false)
+    guard case .needsConfirmation(let clipConfirm) = sensitiveOutcome else {
+      return XCTFail("Expected sensitive clipboard confirmation")
+    }
+    harness.clipboard.select(peerB)
+    let clipAbortResult = await clipConfirm.execute()
+    XCTAssertEqual(clipAbortResult.tone, .warning)
+    XCTAssertEqual(clipAbortResult.title, "Selected phone changed — clipboard not sent")
+
+    // Disconnect confirmation binds to the named connection and aborts if replaced before confirmation.
+    harness.session.allow()
+    harness.session.selectedPeer = peerA
+    let disconnectOutcome = await harness.router.execute(query: "disconnect", selected: nil, explicitSelection: false)
+    guard case .needsConfirmation(let disconnectConfirm) = disconnectOutcome else {
+      return XCTFail("Expected disconnect confirmation")
+    }
+    harness.session.selectedPeer = peerB
+    let disconnectAbortResult = await disconnectConfirm.execute()
+    XCTAssertEqual(disconnectAbortResult.tone, .warning)
+    XCTAssertEqual(disconnectAbortResult.title, "Active connection changed — disconnect cancelled")
+
+    // Arrow keys reveal collapsed suggestions before selecting a row, and selection stays bound by command ID across reorders.
+    let statusSpec = try XCTUnwrap(harness.router.allSpecs().first { $0.id == "status" })
+    let peersSpec = try XCTUnwrap(harness.router.allSpecs().first { $0.id == "peers" })
+    let findSpec = try XCTUnwrap(harness.router.allSpecs().first { $0.id == "find" })
+
+    var selection = CommandBarSelectionState()
+    let revealedOnly = selection.move(by: 1, visible: [statusSpec, peersSpec], suggestionsVisible: false)
+    XCTAssertFalse(revealedOnly)
+    XCTAssertTrue(selection.revealedTemporarily)
+    XCTAssertNil(selection.resolvedSelection(in: [statusSpec, peersSpec], suggestionsVisible: false))
+
+    XCTAssertTrue(selection.move(by: 1, visible: [statusSpec, peersSpec], suggestionsVisible: true))
+    XCTAssertEqual(selection.selectedID, "status")
+    let reordered = [findSpec, statusSpec, peersSpec]
+    XCTAssertEqual(selection.resolvedSelection(in: reordered, suggestionsVisible: true)?.id, "status")
+
+    // Escape only closes a feature panel when the Features destination is currently visible.
+    harness.navigation.openFeature(.messages)
+    XCTAssertTrue(harness.navigation.isFeaturePanelVisible)
+    harness.navigation.select(.settings)
+    XCTAssertFalse(harness.navigation.isFeaturePanelVisible)
+    harness.navigation.closeFeature()
+    XCTAssertEqual(harness.navigation.destination, .settings)
+  }
+}
+
+@MainActor private final class CommandBarSessionChannelFake: SecuredChannel {
+  let descriptor: ChannelDescriptor
+  init(peer: DeviceIdentity) {
+    self.descriptor = ChannelDescriptor(instance: "cb-test-\(peer.fingerprint)", transport: "lan", peer: peer)
+  }
+  func sendData(_ payload: Data) async throws {}
 }

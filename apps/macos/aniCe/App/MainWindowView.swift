@@ -139,7 +139,7 @@ struct MainWindowView: View {
     }
     .onKeyPress(.escape) {
       guard !showingLocalIdentity, !editingLocalName, nicknamePeer == nil,
-            navigation.featurePanel != nil else { return .ignored }
+            navigation.isFeaturePanelVisible else { return .ignored }
       navigation.closeFeature()
       return .handled
     }

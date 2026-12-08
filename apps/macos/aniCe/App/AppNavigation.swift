@@ -265,7 +265,12 @@ enum WindowAppearance: String, CaseIterable {
     }
   }
 
+  var isFeaturePanelVisible: Bool {
+    destination == .features && featurePanel != nil
+  }
+
   func closeFeature() {
+    guard isFeaturePanelVisible else { return }
     navigate {
       $0.featurePanel = nil
       $0.destination = $0.featureOrigin
