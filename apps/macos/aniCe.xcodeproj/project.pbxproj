@@ -187,6 +187,8 @@
 		F90100000000000000000001 /* CommandParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000001 /* CommandParser.swift */; };
 		F90100000000000000000002 /* CommandModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000002 /* CommandModels.swift */; };
 		F90100000000000000000003 /* CommandRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000003 /* CommandRouter.swift */; };
+		F90100000000000000000004 /* CommandBarWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000004 /* CommandBarWindow.swift */; };
+		F90100000000000000000005 /* CommandBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000005 /* CommandBarView.swift */; };
 		AC0100000000000000000010 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AC0100000000000000000011 /* Assets.xcassets */; };
 		D10000000000000000000001 /* MacKeyboardTrackpadModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002; };
 		D10000000000000000000003 /* MacKeyboardTrackpadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004; };
@@ -414,6 +416,8 @@
 		F90200000000000000000001 /* CommandParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandParser.swift; sourceTree = "<group>"; };
 		F90200000000000000000002 /* CommandModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandModels.swift; sourceTree = "<group>"; };
 		F90200000000000000000003 /* CommandRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandRouter.swift; sourceTree = "<group>"; };
+		F90200000000000000000004 /* CommandBarWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandBarWindow.swift; sourceTree = "<group>"; };
+		F90200000000000000000005 /* CommandBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandBarView.swift; sourceTree = "<group>"; };
 		AC0100000000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = aniCe/Assets.xcassets; sourceTree = SOURCE_ROOT; };
 		D10000000000000000000002 /* MacKeyboardTrackpadModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/KeyboardTrackpad/MacKeyboardTrackpadModel.swift"; sourceTree = SOURCE_ROOT; };
 		D10000000000000000000004 /* MacKeyboardTrackpadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/KeyboardTrackpad/MacKeyboardTrackpadView.swift"; sourceTree = SOURCE_ROOT; };
@@ -698,6 +702,8 @@
 				F90200000000000000000001 /* CommandParser.swift */,
 				F90200000000000000000002 /* CommandModels.swift */,
 				F90200000000000000000003 /* CommandRouter.swift */,
+				F90200000000000000000004 /* CommandBarWindow.swift */,
+				F90200000000000000000005 /* CommandBarView.swift */,
 			);
 			path = CommandBar;
 			sourceTree = "<group>";
@@ -1056,6 +1062,8 @@
 				F90100000000000000000001 /* CommandParser.swift in Sources */,
 				F90100000000000000000002 /* CommandModels.swift in Sources */,
 				F90100000000000000000003 /* CommandRouter.swift in Sources */,
+				F90100000000000000000004 /* CommandBarWindow.swift in Sources */,
+				F90100000000000000000005 /* CommandBarView.swift in Sources */,
 				D10000000000000000000001 /* MacKeyboardTrackpadModel.swift in Sources */,
 				D10000000000000000000003 /* MacKeyboardTrackpadView.swift in Sources */,
 				D20000000000000000000001 /* FloatingKeyboardWindow.swift in Sources */,
