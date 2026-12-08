@@ -4,6 +4,7 @@ import Foundation
 import Observation
 
 @Observable @MainActor final class CommandRouter {
+  private let discovery: MacDiscoveryModel
   private let pairing: MacPairingModel
   private let session: MacSessionModel
   private let lan: MacLanSessionModel
@@ -19,10 +20,8 @@ import Observation
   private let openMainWindow: @MainActor () -> Void
   private let togglePasteTray: @MainActor () -> Void
 
-  /// Verb-only command history (never retains message bodies, file paths, or clipboard text).
-  private(set) var recentVerbs: [String] = []
-
   init(
+    discovery: MacDiscoveryModel,
     pairing: MacPairingModel,
     session: MacSessionModel,
     lan: MacLanSessionModel,
@@ -38,6 +37,7 @@ import Observation
     openMainWindow: @escaping @MainActor () -> Void,
     togglePasteTray: @escaping @MainActor () -> Void
   ) {
+    self.discovery = discovery
     self.pairing = pairing
     self.session = session
     self.lan = lan
@@ -66,7 +66,7 @@ import Observation
     if let active = lan.authenticatedPeer ?? session.authenticatedPeer ?? session.selectedPeer {
       return active
     }
-    return androidPeers.count == 1 ? androidPeers.first : androidPeers.first
+    return androidPeers.first
   }
 
   private func resolvePeer(matching token: String?) -> (peer: DeviceIdentity?, error: String?) {
@@ -127,10 +127,41 @@ import Observation
     return presentation.summary
   }
 
+  var liveFindFeedback: (title: String, detail: String, tone: CommandResultTone)? {
+    guard let peer = findDevice.feedbackPeer, findDevice.feedbackKey != "find_idle" else { return nil }
+    let name = displayName(for: peer)
+    let key = findDevice.feedbackKey
+    let detail = MacFindDeviceNotifier.text(key)
+    switch key {
+    case "find_waiting":
+      return ("Ringing \(name)…", detail, .neutral)
+    case "find_submitted":
+      return ("Ringing \(name)", detail, .success)
+    default:
+      return ("Find \(name)", detail, .warning)
+    }
+  }
+
   // MARK: - Declarative Command Catalog
 
   func allSpecs() -> [CommandSpec] {
     var specs: [CommandSpec] = []
+
+    if discovery.session.recovery == .permissionSettings || discovery.session.recovery == .bluetoothSettings {
+      let needsPermission = discovery.session.recovery == .permissionSettings
+      specs.append(CommandSpec(
+        id: "permissions.bluetooth",
+        verb: "bluetooth",
+        aliases: ["permissions"],
+        title: needsPermission ? "Allow Bluetooth Access" : "Turn On Bluetooth",
+        subtitle: needsPermission ? "Open System Settings to allow Bluetooth for aniCe" : "Open System Settings to turn on Bluetooth",
+        symbol: "exclamationmark.triangle",
+        isMutatingOrRemote: false,
+        availability: .available,
+        disposition: .dismiss,
+        priority: 110
+      ))
+    }
 
     if let offer = transfer.pendingOffer {
       specs.append(CommandSpec(
@@ -175,7 +206,7 @@ import Observation
     specs.append(CommandSpec(
       id: "peers",
       verb: "peers",
-      aliases: ["devices", "ls"],
+      aliases: ["ls"],
       title: "Paired devices",
       subtitle: "List trusted Android phones and transport states",
       symbol: "laptopcomputer.and.iphone",
@@ -291,7 +322,7 @@ import Observation
       verb: "kbd",
       aliases: ["keyboard", "floating key"],
       title: floatingKeyboard.isVisible ? "Hide Floating Key" : "Show Floating Key",
-      subtitle: "Toggle Floating Key for Android input",
+      subtitle: keyboardTrackpad.phase == .setupNeeded ? "Link Bluetooth HID in Control Android" : "Toggle Floating Key for Android input",
       symbol: "keyboard",
       isMutatingOrRemote: false,
       availability: .available,
@@ -371,18 +402,29 @@ import Observation
       ))
     }
 
-    let mediaTitle = playback.playback.title.isEmpty ? "Play / Pause Mac Media" :
-      (playback.playback.state == 1 ? "Pause \(playback.playback.title)" : "Play \(playback.playback.title)")
-    let mediaAvailable: CommandAvailability = (!playback.playback.source.isEmpty && (playback.playback.actions & 1) != 0)
-      ? .available
-      : .unavailable("No controllable Mac playback snapshot")
+    let needsPlaybackPermission = (playback.playback.actions & 16) != 0
+    let mediaTitle: String
+    let mediaSubtitle: String
+    let mediaAvailable: CommandAvailability
+    if needsPlaybackPermission {
+      mediaTitle = "Allow Playback Control"
+      mediaSubtitle = "Grant macOS Automation permission for Now Playing"
+      mediaAvailable = .available
+    } else {
+      mediaTitle = playback.playback.title.isEmpty ? "Play / Pause Mac Media" :
+        (playback.playback.state == 1 ? "Pause \(playback.playback.title)" : "Play \(playback.playback.title)")
+      mediaSubtitle = "Toggle current Mac media player"
+      mediaAvailable = (!playback.playback.source.isEmpty && (playback.playback.actions & 1) != 0)
+        ? .available
+        : .unavailable("No controllable Mac playback snapshot")
+    }
     specs.append(CommandSpec(
       id: "media",
       verb: "media",
       aliases: ["play", "pp"],
       title: mediaTitle,
-      subtitle: "Toggle current Mac media player",
-      symbol: "playpause",
+      subtitle: mediaSubtitle,
+      symbol: needsPlaybackPermission ? "lock.shield" : "playpause",
       isMutatingOrRemote: true,
       availability: mediaAvailable,
       disposition: .showResult,
@@ -400,7 +442,7 @@ import Observation
       ("open.favourites", "open favourites", ["favourites", "favorites"], "Open Favourites", "star", 54),
       ("open.settings", "open settings", ["settings"], "Open Settings", "gearshape", 52),
       ("open.about", "open about", ["about"], "Open About", "info.circle", 40),
-      ("pair", "pair", ["pairing"], "Pair a Phone", "qrcode", 63),
+      ("pair", "pair", ["pairing"], "Pair a Phone", "qrcode", androidPeers.isEmpty ? 95 : 63),
       ("guide", "guide", ["help"], "Open aniCe Guide", "questionmark.circle", 42)
     ]
     for target in navTargets {
@@ -425,7 +467,10 @@ import Observation
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     let catalog = allSpecs()
     guard !trimmed.isEmpty else {
-      return catalog.sorted {
+      let filtered = androidPeers.isEmpty
+        ? catalog.filter { !["find", "clip.send", "clip.pause", "clip.resume", "lan.on", "lan.off", "connect", "pause", "resume"].contains($0.id) }
+        : catalog
+      return filtered.sorted {
         if $0.priority != $1.priority { return $0.priority > $1.priority }
         return $0.title < $1.title
       }
@@ -471,16 +516,19 @@ import Observation
     return false
   }
 
-  private func hasExactVerbOrAliasMatch(_ parsed: ParsedCommand, in catalog: [CommandSpec]) -> CommandSpec? {
+  private func hasExactVerbOrAliasMatch(_ parsed: ParsedCommand, in catalog: [CommandSpec]) -> (spec: CommandSpec, matchedTwoWords: Bool)? {
     let twoWord = parsed.args.first.map { "\(parsed.verb) \($0.lowercased())" }
     if let twoWord, let exactTwo = catalog.first(where: {
       $0.verb.lowercased() == twoWord || $0.aliases.contains(where: { $0.lowercased() == twoWord })
     }) {
-      return exactTwo
+      return (exactTwo, true)
     }
-    return catalog.first {
+    if let exactOne = catalog.first(where: {
       $0.verb.lowercased() == parsed.verb || $0.aliases.contains(where: { $0.lowercased() == parsed.verb })
+    }) {
+      return (exactOne, false)
     }
+    return nil
   }
 
   // MARK: - Execution
@@ -494,7 +542,14 @@ import Observation
     let catalog = allSpecs()
 
     if let selected, explicitSelection {
-      return await runSpec(selected, args: parsed?.args ?? [], rawArgs: parsed?.rawArgs ?? "")
+      let matchedTwoWords = parsed.map { p in
+        guard let second = p.args.first else { return false }
+        let twoWord = "\(p.verb) \(second.lowercased())"
+        return selected.verb.lowercased() == twoWord || selected.aliases.contains(where: { $0.lowercased() == twoWord })
+      } ?? false
+      let args = matchedTwoWords ? Array((parsed?.args ?? []).dropFirst()) : (parsed?.args ?? [])
+      let rawArgs = matchedTwoWords ? args.joined(separator: " ") : (parsed?.rawArgs ?? "")
+      return await runSpec(selected, args: args, rawArgs: rawArgs)
     }
 
     guard let parsed else {
@@ -507,10 +562,9 @@ import Observation
     }
 
     if let exact = hasExactVerbOrAliasMatch(parsed, in: catalog) {
-      let consumedSubcommand = exact.verb.contains(" ") && !parsed.args.isEmpty
-      let remainingArgs = consumedSubcommand ? Array(parsed.args.dropFirst()) : parsed.args
-      let remainingRaw = consumedSubcommand ? remainingArgs.joined(separator: " ") : parsed.rawArgs
-      return await runSpec(exact, args: remainingArgs, rawArgs: remainingRaw)
+      let remainingArgs = exact.matchedTwoWords ? Array(parsed.args.dropFirst()) : parsed.args
+      let remainingRaw = exact.matchedTwoWords ? remainingArgs.joined(separator: " ") : parsed.rawArgs
+      return await runSpec(exact.spec, args: remainingArgs, rawArgs: remainingRaw)
     }
 
     let ranked = suggestions(for: query)
@@ -535,15 +589,12 @@ import Observation
     return await runSpec(top, args: parsed.args, rawArgs: parsed.rawArgs)
   }
 
-  private func recordVerb(_ verb: String) {
-    recentVerbs.removeAll { $0 == verb }
-    recentVerbs.insert(verb, at: 0)
-    if recentVerbs.count > 20 { recentVerbs.removeLast(recentVerbs.count - 20) }
-  }
-
   private func runSpec(_ spec: CommandSpec, args: [String], rawArgs: String) async -> CommandExecutionOutcome {
-    recordVerb(spec.verb)
     switch spec.id {
+    case "permissions.bluetooth":
+      discovery.openSettings()
+      return .completed(CommandResult(title: "Opening Bluetooth Settings", disposition: .dismiss))
+
     case "transfer.review":
       navigation.openFeature(.files)
       openMainWindow()
@@ -553,12 +604,16 @@ import Observation
       guard let offer = transfer.pendingOffer else {
         return .completed(CommandResult(title: "No incoming file offer", tone: .warning))
       }
+      let offerID = offer.id
       return .needsConfirmation(CommandConfirmation(
         prompt: "Decline incoming files from \(offer.peerName)?",
         detail: "\(offer.files.count) files will be rejected.",
         confirmLabel: "Decline",
         isDestructive: true,
         execute: { [weak transfer] in
+          guard transfer?.pendingOffer?.id == offerID else {
+            return CommandResult(title: "Incoming file offer is no longer active", tone: .neutral)
+          }
           await transfer?.rejectIncomingOffer()
           return CommandResult(title: "Declined incoming files from \(offer.peerName)", tone: .neutral)
         }
@@ -662,6 +717,13 @@ import Observation
       ))
 
     case "pause":
+      guard session.automatic else {
+        return .completed(CommandResult(
+          title: "Auto connect is off",
+          detail: "Enable Auto connect in Devices to pause automatic connections.",
+          tone: .warning
+        ))
+      }
       let parsedDuration = CommandParser.parseDuration(args.first)
       switch parsedDuration {
       case .invalid:
@@ -697,6 +759,10 @@ import Observation
 
     case "media":
       let current = playback.playback
+      if (current.actions & 16) != 0 {
+        playback.requestPermission()
+        return .completed(CommandResult(title: "Requested Playback Control Permission", detail: playback.feedback, tone: .neutral))
+      }
       guard !current.source.isEmpty, (current.actions & 1) != 0 else {
         return .completed(CommandResult(
           title: "No controllable Mac playback snapshot",
@@ -764,14 +830,24 @@ import Observation
     let summary = connectionSummary(for: peer)
     var rows: [CommandResultRow] = []
 
+    let ownsBt = (session.authenticatedPeer ?? session.selectedPeer).map {
+      $0.deviceId == peer.deviceId && $0.fingerprint == peer.fingerprint
+    } ?? (androidPeers.count == 1)
     let btConnected = isBluetoothConnected(peer)
     let lanConnected = isLanConnected(peer)
     let lanStatusText = (lan.authenticatedPeer?.fingerprint == peer.fingerprint && lan.verifyingConnection)
       ? "Checking LAN"
       : (lanConnected ? "Secured" : (lan.allowing ? "Waiting" : "Disconnected"))
 
-    rows.append(CommandResultRow(label: "Bluetooth", value: btConnected ? "Secured" : session.state, symbol: "wave.3.right"))
+    rows.append(CommandResultRow(label: "Bluetooth", value: btConnected ? "Secured" : (ownsBt ? session.state : "Disconnected"), symbol: "wave.3.right"))
     rows.append(CommandResultRow(label: "LAN", value: lanStatusText, symbol: "wifi"))
+    if discovery.session.recovery == .permissionSettings || discovery.session.recovery == .bluetoothSettings {
+      rows.append(CommandResultRow(
+        label: "Bluetooth Access",
+        value: discovery.session.recovery == .permissionSettings ? "Permission needed" : "Bluetooth is off",
+        symbol: "exclamationmark.triangle"
+      ))
+    }
 
     if let battery = phonePower.shortSummary(for: peer) {
       rows.append(CommandResultRow(label: "Battery", value: battery, symbol: "battery.75percent"))
@@ -820,7 +896,13 @@ import Observation
       return CommandResult(title: "Cannot ring \(name)", detail: detail, tone: .warning)
     }
     findDevice.find(peer)
-    return CommandResult(title: "Ring \(name)", detail: "Request submitted", tone: .success)
+    return CommandResult(
+      title: "Ringing \(name)…",
+      detail: MacFindDeviceNotifier.text(findDevice.feedbackKey),
+      tone: .neutral,
+      disposition: .showResult,
+      sourceID: "find"
+    )
   }
 
   private func runClipSend() -> CommandExecutionOutcome {

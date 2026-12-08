@@ -79,6 +79,9 @@ final class CommandBarController: NSObject, NSWindowDelegate {
         self?.resizeKeepingTopEdge(width: width, height: height)
       }
     ))
+    hostingView.wantsLayer = true
+    hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+    hostingView.layer?.isOpaque = false
     panel.contentView = hostingView
     resizeKeepingTopEdge(width: width, height: initialHeight)
 
@@ -97,6 +100,7 @@ final class CommandBarController: NSObject, NSWindowDelegate {
     let x = activeScreenFrame.midX - (width / 2)
     let y = max(activeScreenFrame.minY + 16, anchoredTopY - clampedHeight)
     panel.setFrame(NSRect(x: x, y: y, width: width, height: clampedHeight), display: true)
+    panel.invalidateShadow()
   }
 
   func hide() {

@@ -60,6 +60,7 @@ import XCTest
   var openedMainCount = 0
   var toggledTrayCount = 0
   lazy var router: CommandRouter = CommandRouter(
+    discovery: discovery,
     pairing: pairing,
     session: session,
     lan: lan,
@@ -241,5 +242,49 @@ final class CommandBarTests: XCTestCase {
     XCTAssertFalse(preferences.set(preferences.binding(.tray), for: .commandBar))
     XCTAssertFalse(preferences.set(preferences.binding(.floatingKey), for: .commandBar))
     XCTAssertFalse(preferences.set(preferences.binding(.floatingKeyInput), for: .commandBar))
+  }
+
+  @MainActor func testAliasArgPreservationAutoConnectGuardAndFirstOpenFiltering() async throws {
+    let harness = try CommandBarHarness()
+
+    // 1-word alias "cp" for 2-word verb "clip pause" must preserve "45m".
+    let cpOutcome = await harness.router.execute(query: "cp 45m", selected: nil, explicitSelection: false)
+    guard case .completed(let cpResult) = cpOutcome else {
+      return XCTFail("Expected cp 45m completion")
+    }
+    XCTAssertEqual(cpResult.tone, .success)
+    XCTAssertEqual(cpResult.detail, ClipboardPauseDuration.minutes45.rawValue)
+    XCTAssertTrue(harness.clipboard.isPaused)
+    harness.clipboard.resume()
+
+    // Explicit selection of two-word "clip.pause" with "clip pause 21m" must strip "pause" and apply 21m.
+    let clipPauseSpec = try XCTUnwrap(harness.router.allSpecs().first { $0.id == "clip.pause" })
+    let explicitOutcome = await harness.router.execute(query: "clip pause 21m", selected: clipPauseSpec, explicitSelection: true)
+    guard case .completed(let explicitResult) = explicitOutcome else {
+      return XCTFail("Expected explicit clip pause completion")
+    }
+    XCTAssertEqual(explicitResult.tone, .success)
+    XCTAssertEqual(explicitResult.detail, ClipboardPauseDuration.minutes21.rawValue)
+
+    // "pause 30m" when Auto connect is off must warn instead of reporting paused.
+    let pauseOutcome = await harness.router.execute(query: "pause 30m", selected: nil, explicitSelection: false)
+    guard case .completed(let pauseResult) = pauseOutcome else {
+      return XCTFail("Expected pause warning")
+    }
+    XCTAssertEqual(pauseResult.tone, .warning)
+    XCTAssertEqual(pauseResult.title, "Auto connect is off")
+
+    // "devices" must route to open.devices (dismiss), not peers.
+    let devicesOutcome = await harness.router.execute(query: "devices", selected: nil, explicitSelection: false)
+    guard case .completed(let devicesResult) = devicesOutcome else {
+      return XCTFail("Expected open devices completion")
+    }
+    XCTAssertEqual(devicesResult.disposition, .dismiss)
+    XCTAssertEqual(harness.navigation.destination, .devices)
+
+    // First-open empty-prompt suggestions must omit peer-only mutating actions and prioritize "pair".
+    let emptySuggestions = harness.router.suggestions(for: "")
+    XCTAssertFalse(emptySuggestions.contains { ["find", "clip.send", "lan.on", "connect", "pause"].contains($0.id) })
+    XCTAssertEqual(emptySuggestions.first?.id, "pair")
   }
 }

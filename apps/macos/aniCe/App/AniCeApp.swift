@@ -306,6 +306,7 @@ struct AniCeApp: App {
     MacUpdateModel.shared.startAutomaticChecks()
     PasteTrayController.shared.setup(model: clipboard)
     let router = CommandRouter(
+      discovery: discovery,
       pairing: pairing,
       session: session,
       lan: lan,

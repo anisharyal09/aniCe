@@ -34,19 +34,22 @@ struct CommandResult: Equatable, Sendable {
   let rows: [CommandResultRow]
   let tone: CommandResultTone
   let disposition: CommandDisposition
+  let sourceID: String?
 
   init(
     title: String,
     detail: String? = nil,
     rows: [CommandResultRow] = [],
     tone: CommandResultTone = .neutral,
-    disposition: CommandDisposition = .showResult
+    disposition: CommandDisposition = .showResult,
+    sourceID: String? = nil
   ) {
     self.title = title
     self.detail = detail
     self.rows = rows
     self.tone = tone
     self.disposition = disposition
+    self.sourceID = sourceID
   }
 
   var plainText: String {

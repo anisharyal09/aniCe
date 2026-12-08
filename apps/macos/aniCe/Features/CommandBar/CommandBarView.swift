@@ -16,6 +16,7 @@ struct CommandBarView: View {
   @State private var query = ""
   @State private var selectedIndex = 0
   @State private var explicitSelection = false
+  @State private var hoveredID: String?
   @State private var lastResult: CommandResult?
   @State private var pendingConfirmation: CommandConfirmation?
   @State private var isExecuting = false
@@ -35,21 +36,8 @@ struct CommandBarView: View {
     return list[clamped]
   }
 
-  private var computedHeight: CGFloat {
-    let headerHeight: CGFloat = 52
-    let confirmHeight: CGFloat = pendingConfirmation != nil ? 76 : 0
-    let resultHeight: CGFloat = lastResult.map { result in
-      let base: CGFloat = result.detail == nil ? 44 : 62
-      let rowsHeight = CGFloat(result.rows.count) * 24
-      return base + rowsHeight + (result.rows.isEmpty ? 0 : 8) + 12
-    } ?? 0
-    let listCount = pendingConfirmation == nil ? visibleSuggestions.count : 0
-    let listHeight: CGFloat = listCount > 0 ? CGFloat(listCount) * 44 + 12 : (pendingConfirmation == nil && lastResult == nil ? 52 : 0)
-    let footerHeight: CGFloat = 34
-    return headerHeight + confirmHeight + resultHeight + listHeight + footerHeight
-  }
-
   var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
     VStack(spacing: 0) {
       headerRow
       Divider().overlay(AniCePalette.separator(scheme))
@@ -73,17 +61,21 @@ struct CommandBarView: View {
       footerBar
     }
     .frame(width: width)
-    .frame(height: computedHeight)
+    .fixedSize(horizontal: false, vertical: true)
     .foregroundStyle(AniCePalette.primaryText(scheme))
     .aniCeSurface(cornerRadius: 14)
-    .overlay(RoundedRectangle(cornerRadius: 14).stroke(AniCePalette.separator(scheme)))
+    .clipShape(shape)
+    .overlay(shape.stroke(AniCePalette.separator(scheme), lineWidth: 1))
     .tint(AniCePalette.accent(scheme))
     .aniCeAppearance()
-    .onAppear {
-      onHeightChange(computedHeight)
+    .background {
+      GeometryReader { geo in
+        Color.clear.preference(key: CommandBarHeightKey.self, value: geo.size.height)
+      }
     }
-    .onChange(of: computedHeight) { _, newHeight in
-      onHeightChange(newHeight)
+    .onPreferenceChange(CommandBarHeightKey.self) { height in
+      guard height > 0 else { return }
+      onHeightChange(height)
     }
     .onChange(of: query) { _, _ in
       selectedIndex = 0
@@ -101,7 +93,7 @@ struct CommandBarView: View {
 
       CommandBarInputField(
         text: $query,
-        placeholder: "Type a command or search (status, find, clip send, open…)",
+        placeholder: "Run a command or search…",
         fontSize: 14 * fontScale,
         onSubmit: { handleSubmit() },
         onCancel: { handleCancel() },
@@ -127,12 +119,12 @@ struct CommandBarView: View {
       Text(shortcutLabel)
         .font(.system(size: 11 * fontScale, weight: .medium))
         .foregroundStyle(AniCePalette.secondaryText(scheme))
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(AniCePalette.secondarySurface(scheme), in: RoundedRectangle(cornerRadius: 5))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(AniCePalette.secondarySurface(scheme), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
-    .padding(.horizontal, 14)
-    .frame(height: 52)
+    .padding(.horizontal, 16)
+    .frame(minHeight: 52)
   }
 
   private func confirmationBanner(_ confirmation: CommandConfirmation) -> some View {
@@ -141,12 +133,12 @@ struct CommandBarView: View {
         .font(.system(size: 16))
         .foregroundStyle(confirmation.isDestructive ? AniCePalette.warning(scheme) : AniCePalette.accent(scheme))
 
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: 4) {
         Text(confirmation.prompt)
           .font(.system(size: 13 * fontScale, weight: .medium))
         if let detail = confirmation.detail {
           Text(detail)
-            .font(.system(size: 11.5 * fontScale))
+            .font(.system(size: 12 * fontScale))
             .foregroundStyle(AniCePalette.secondaryText(scheme))
         }
       }
@@ -160,19 +152,24 @@ struct CommandBarView: View {
       }
       .buttonStyle(AniCeButtonStyle(prominent: true, compact: true))
     }
-    .padding(.horizontal, 14)
+    .padding(.horizontal, 16)
     .padding(.vertical, 12)
     .frame(minHeight: 76)
     .background(AniCePalette.secondarySurface(scheme).opacity(0.6))
   }
 
   private func resultCard(_ result: CommandResult) -> some View {
-    VStack(alignment: .leading, spacing: 6) {
+    let live = result.sourceID == "find" ? router.liveFindFeedback : nil
+    let displayTitle = live?.title ?? result.title
+    let displayDetail = live?.detail ?? result.detail
+    let displayTone = live?.tone ?? result.tone
+
+    return VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        Image(systemName: symbol(for: result.tone))
+        Image(systemName: symbol(for: displayTone))
           .font(.system(size: 13))
-          .foregroundStyle(color(for: result.tone))
-        Text(result.title)
+          .foregroundStyle(color(for: displayTone))
+        Text(displayTitle)
           .font(.system(size: 13 * fontScale, weight: .medium))
         Spacer(minLength: 8)
         Button {
@@ -186,7 +183,7 @@ struct CommandBarView: View {
         .accessibilityLabel("Dismiss result")
       }
 
-      if let detail = result.detail, !detail.isEmpty {
+      if let detail = displayDetail, !detail.isEmpty {
         Text(detail)
           .font(.system(size: 12 * fontScale))
           .foregroundStyle(AniCePalette.secondaryText(scheme))
@@ -201,7 +198,7 @@ struct CommandBarView: View {
                 Image(systemName: symbol)
                   .font(.system(size: 11))
                   .foregroundStyle(AniCePalette.secondaryText(scheme))
-                  .frame(width: 14)
+                  .frame(width: 16)
               }
               Text(row.label)
                 .font(.system(size: 12 * fontScale))
@@ -213,33 +210,34 @@ struct CommandBarView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             }
-            .frame(height: 20)
+            .frame(minHeight: 20)
           }
         }
         .padding(.top, 2)
       }
     }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 10)
+    .padding(.horizontal, 16)
+    .padding(.vertical, 12)
     .background(AniCePalette.secondarySurface(scheme).opacity(0.55))
   }
 
   private var suggestionsList: some View {
-    VStack(spacing: 2) {
+    VStack(spacing: 4) {
       ForEach(Array(visibleSuggestions.enumerated()), id: \.element.id) { index, spec in
-        let isSelected = index == min(selectedIndex, max(0, visibleSuggestions.count - 1))
+        let isSelected = (explicitSelection || !query.isEmpty) && index == min(selectedIndex, max(0, visibleSuggestions.count - 1))
+        let isHovered = hoveredID == spec.id
         Button {
           selectedIndex = index
           explicitSelection = true
           executeSpec(spec)
         } label: {
-          HStack(spacing: 10) {
+          HStack(spacing: 12) {
             Image(systemName: spec.symbol)
               .font(.system(size: 13))
               .foregroundStyle(spec.availability.isAvailable ? AniCePalette.primaryText(scheme) : AniCePalette.secondaryText(scheme))
               .frame(width: 18)
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
               Text(spec.title)
                 .font(.system(size: 13 * fontScale, weight: .medium))
                 .foregroundStyle(spec.availability.isAvailable ? AniCePalette.primaryText(scheme) : AniCePalette.secondaryText(scheme))
@@ -256,34 +254,42 @@ struct CommandBarView: View {
             Text(spec.verb)
               .font(.system(size: 11 * fontScale, design: .monospaced))
               .foregroundStyle(AniCePalette.secondaryText(scheme))
-              .padding(.horizontal, 6)
-              .padding(.vertical, 2)
-              .background(AniCePalette.secondarySurface(scheme), in: RoundedRectangle(cornerRadius: 4))
+              .padding(.horizontal, 8)
+              .padding(.vertical, 3)
+              .background(AniCePalette.secondarySurface(scheme), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
           }
-          .padding(.horizontal, 10)
-          .frame(height: 42)
+          .padding(.horizontal, 12)
+          .padding(.vertical, 6)
+          .frame(minHeight: 44)
           .background(
-            isSelected ? AniCePalette.subtleAccent(scheme) : Color.clear,
-            in: RoundedRectangle(cornerRadius: 8)
+            isSelected
+              ? AniCePalette.subtleAccent(scheme)
+              : (isHovered ? AniCePalette.secondarySurface(scheme).opacity(0.65) : Color.clear),
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
           )
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering in
+          hoveredID = hovering ? spec.id : (hoveredID == spec.id ? nil : hoveredID)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(spec.title). \(spec.availability.reason ?? spec.subtitle)")
       }
     }
     .padding(.horizontal, 8)
-    .padding(.vertical, 6)
+    .padding(.vertical, 8)
   }
 
   private var emptyMatchState: some View {
     HStack {
-      Text("No matching commands. Try status, peers, find, clip send, tray, or open.")
+      Text("No matching commands")
         .font(.system(size: 12 * fontScale))
         .foregroundStyle(AniCePalette.secondaryText(scheme))
       Spacer()
     }
-    .padding(.horizontal, 14)
-    .frame(height: 52)
+    .padding(.horizontal, 16)
+    .frame(minHeight: 48)
   }
 
   private var footerBar: some View {
@@ -297,10 +303,10 @@ struct CommandBarView: View {
         ProgressView().controlSize(.mini)
       }
     }
-    .font(.system(size: 10.5 * fontScale))
+    .font(.system(size: 11 * fontScale))
     .foregroundStyle(AniCePalette.secondaryText(scheme))
-    .padding(.horizontal, 14)
-    .frame(height: 34)
+    .padding(.horizontal, 16)
+    .frame(minHeight: 36)
     .background(AniCePalette.secondarySurface(scheme).opacity(0.4))
   }
 
@@ -478,5 +484,13 @@ private struct CommandBarInputField: NSViewRepresentable {
         return false
       }
     }
+  }
+}
+
+private struct CommandBarHeightKey: PreferenceKey {
+  static let defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+    let next = nextValue()
+    if next > 0 { value = next }
   }
 }
