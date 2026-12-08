@@ -35,6 +35,7 @@ struct AniCeApp: App {
   @State private var phonePower: MacPhonePowerModel
   @State private var transferNotifier: MacTransferNotifier?
   @State private var navigation: ConnectionNavigation
+  @State private var commandRouter: CommandRouter?
   @State private var hotkeyManager: GlobalHotkeyManager?
   @State private var servicesStarted = false
   #if DEBUG && ANICE_PREVIEW
@@ -304,11 +305,32 @@ struct AniCeApp: App {
     }
     MacUpdateModel.shared.startAutomaticChecks()
     PasteTrayController.shared.setup(model: clipboard)
+    let router = CommandRouter(
+      pairing: pairing,
+      session: session,
+      lan: lan,
+      connectionPause: connectionPause,
+      phonePower: phonePower,
+      findDevice: findDevice,
+      clipboard: clipboard,
+      transfer: transfer,
+      playback: playback,
+      keyboardTrackpad: keyboardTrackpad,
+      floatingKeyboard: floatingKeyboard,
+      navigation: navigation,
+      openMainWindow: { [weak delegate] in delegate?.openMainFromCompanion() },
+      togglePasteTray: { PasteTrayController.shared.toggle() }
+    )
+    commandRouter = router
+    CommandBarController.shared.setup(router: router) {
+      GlobalShortcutPreferences.shared.binding(.commandBar).label
+    }
     edgeDrop.start()
     let hotkey = GlobalHotkeyManager()
     hotkey.onPasteTray = { PasteTrayController.shared.toggle() }
     hotkey.onToggleKeyboard = { [weak floatingKeyboard] in floatingKeyboard?.toggleVisibility() }
     hotkey.onToggleKeyboardInput = { [weak floatingKeyboard] in floatingKeyboard?.toggleCaptureFromShortcut() }
+    hotkey.onCommandBar = { CommandBarController.shared.toggle() }
     hotkeyManager = hotkey
     delegate.onPrepareTerminate = {
       MacUpdateModel.shared.prepareForTermination()
@@ -323,6 +345,7 @@ struct AniCeApp: App {
       transferNotifier?.clearAll()
       floatingKeyboard.shutdown(); keyboardTrackpad.shutdown(); phoneInput.shutdown(); phonePower.shutdown(); edgeDrop.shutdown(); deskDeck.shutdown(); dndSync.shutdown()
       PasteTrayController.shared.hide()
+      CommandBarController.shared.hide()
     }
     delegate.installCompanion(
       CompanionView(identity: identity, discovery: discovery, pairing: pairing,
@@ -376,7 +399,39 @@ struct AniCeApp: App {
     .defaultSize(width: MainWindowSizing.defaultSize.width, height: MainWindowSizing.defaultSize.height)
     .windowResizability(.contentMinSize)
     .commands {
+      AniCeNavigationCommands(navigation: guideNavigation)
       AniCeHelpCommands(navigation: guideNavigation, delegate: appDelegate)
+    }
+  }
+}
+
+private struct AniCeNavigationCommands: Commands {
+  let navigation: ConnectionNavigation
+
+  nonisolated init(navigation: ConnectionNavigation) {
+    self.navigation = navigation
+  }
+
+  var body: some Commands {
+    let nav = navigation
+    CommandMenu("Navigate") {
+      Button("Command Bar…") {
+        Task { @MainActor in CommandBarController.shared.toggle() }
+      }
+      .keyboardShortcut("k", modifiers: .command)
+      Divider()
+      Button("Overview") { Task { @MainActor in nav.select(.home) } }
+        .keyboardShortcut("1", modifiers: .command)
+      Button("Devices") { Task { @MainActor in nav.select(.devices) } }
+        .keyboardShortcut("2", modifiers: .command)
+      Button("Features") { Task { @MainActor in nav.select(.features) } }
+        .keyboardShortcut("3", modifiers: .command)
+      Button("Favourites") { Task { @MainActor in nav.select(.favourites) } }
+        .keyboardShortcut("4", modifiers: .command)
+      Button("Settings") { Task { @MainActor in nav.select(.settings) } }
+        .keyboardShortcut("5", modifiers: .command)
+      Button("About") { Task { @MainActor in nav.select(.about) } }
+        .keyboardShortcut("6", modifiers: .command)
     }
   }
 }

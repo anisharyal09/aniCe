@@ -32,6 +32,8 @@ struct CompanionView: View {
         AniCeWordmark(size: 15, weight: .semibold)
         Spacer()
         Menu {
+          Button("Command bar") { CommandBarController.shared.toggle() }
+          Divider()
           Button("Manage devices") { navigation.open(.devices, present: openMain) }
           Button("Settings") { navigation.open(.settings, present: openMain) }
           Button("Quit aniCe") { NSApp.terminate(nil) }
@@ -407,6 +409,11 @@ private final class CompanionMaterialView: NSVisualEffectView {
     keyboard.target = target
     menu.addItem(keyboard)
 
+    let commandBar = NSMenuItem(title: "Command bar  " + GlobalShortcutPreferences.shared.binding(.commandBar).label,
+      action: #selector(toggleCommandBar), keyEquivalent: "")
+    commandBar.target = target
+    menu.addItem(commandBar)
+
     menu.addItem(.separator())
     let quit = NSMenuItem(title: "Quit aniCe", action: #selector(quitApp), keyEquivalent: "")
     quit.target = target
@@ -426,6 +433,10 @@ private final class CompanionMaterialView: NSVisualEffectView {
     onManage()
   }
   @objc private func toggleFloatingKeyboard() { floatingKeyboard.toggleVisibility() }
+  @objc private func toggleCommandBar() {
+    popover.performClose(nil)
+    CommandBarController.shared.toggle()
+  }
   @objc private func resumeHistory() { clipboard.history.resumeCollection() }
   @objc private func pauseHistory(_ sender: NSMenuItem) {
     let choices = ClipboardPauseDuration.allCases

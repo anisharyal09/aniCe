@@ -137,6 +137,12 @@ struct MainWindowView: View {
         MacNicknamePanel(model: pairing, peer: peer).preferredColorScheme(colorScheme)
       }
     }
+    .onKeyPress(.escape) {
+      guard !showingLocalIdentity, !editingLocalName, nicknamePeer == nil,
+            navigation.featurePanel != nil else { return .ignored }
+      navigation.closeFeature()
+      return .handled
+    }
     .disclosureGroupStyle(ClickableDisclosureStyle())
     .preferredColorScheme(colorScheme)
     .frame(minWidth: 620, minHeight: 420)
