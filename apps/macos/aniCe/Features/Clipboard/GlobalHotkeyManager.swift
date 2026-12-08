@@ -300,6 +300,7 @@ final class GlobalHotkeyManager: @unchecked Sendable {
   private var hotKeyRefs: [GlobalShortcutAction: EventHotKeyRef] = [:]
   private var registeredBindings: [GlobalShortcutAction: GlobalShortcut] = [:]
   private var eventHandler: EventHandlerRef?
+  private var localMonitor: Any?
   var onPasteTray: @MainActor () -> Void = {}
   var onToggleKeyboard: @MainActor () -> Void = {}
   var onToggleKeyboardInput: @MainActor () -> Void = {}
@@ -375,6 +376,24 @@ final class GlobalHotkeyManager: @unchecked Sendable {
         preferences.report("Shortcut unavailable. Check macOS Keyboard Shortcuts or other running apps, then record or reset it.", for: action)
       }
     }
+    installLocalCommandBarFallback()
+  }
+
+  /// Ensures the configured Command Bar shortcut (default ⌃⌘A) also works when aniCe is active if global registration was unavailable.
+  @MainActor
+  private func installLocalCommandBarFallback() {
+    guard localMonitor == nil else { return }
+    localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard let self else { return event }
+      if NSApp.keyWindow?.firstResponder is ShortcutRecorderButton { return event }
+      guard self.hotKeyRefs[.commandBar] == nil,
+            let captured = GlobalShortcut.captured(event),
+            captured == GlobalShortcutPreferences.shared.binding(.commandBar) else {
+        return event
+      }
+      Task { @MainActor [weak self] in self?.onCommandBar() }
+      return nil
+    }
   }
 
   @MainActor
@@ -407,6 +426,10 @@ final class GlobalHotkeyManager: @unchecked Sendable {
 
   // Carbon unregistration is thread-safe C API; callable synchronously from nonisolated deinit.
   func unregister() {
+    if let localMonitor {
+      NSEvent.removeMonitor(localMonitor)
+      self.localMonitor = nil
+    }
     for reference in hotKeyRefs.values { UnregisterEventHotKey(reference) }
     hotKeyRefs.removeAll()
     registeredBindings.removeAll()

@@ -18,7 +18,10 @@ final class CommandBarController: NSObject, NSWindowDelegate {
   private var panel: CommandBarPanel?
   private var router: CommandRouter?
   private var outsideClickMonitor: Any?
+  private var anchoredOriginX: CGFloat = 0
   private var anchoredTopY: CGFloat = 0
+  private var hasCustomPosition = false
+  private var isAdjustingFrame = false
   private var activeScreenFrame: NSRect = .zero
   private var shortcutLabel: () -> String = { "⌃⌘A" }
 
@@ -49,7 +52,10 @@ final class CommandBarController: NSObject, NSWindowDelegate {
 
     let width = max(360, min(CGFloat(620), visibleFrame.width - 48))
     let initialHeight: CGFloat = 410
-    anchoredTopY = visibleFrame.minY + visibleFrame.height * 0.66
+    if !hasCustomPosition {
+      anchoredOriginX = visibleFrame.midX - (width / 2)
+      anchoredTopY = visibleFrame.minY + visibleFrame.height * 0.78
+    }
 
     if panel == nil {
       let panel = CommandBarPanel(
@@ -97,10 +103,26 @@ final class CommandBarController: NSObject, NSWindowDelegate {
   private func resizeKeepingTopEdge(width: CGFloat, height: CGFloat) {
     guard let panel else { return }
     let clampedHeight = min(height, max(120, activeScreenFrame.height - 32))
-    let x = activeScreenFrame.midX - (width / 2)
-    let y = max(activeScreenFrame.minY + 16, anchoredTopY - clampedHeight)
+    let minX = activeScreenFrame.minX + 16
+    let maxX = max(minX, activeScreenFrame.maxX - width - 16)
+    let x = hasCustomPosition ? min(max(anchoredOriginX, minX), maxX) : (activeScreenFrame.midX - (width / 2))
+    let maxTop = activeScreenFrame.maxY - 16
+    let topY = min(anchoredTopY, maxTop)
+    let y = max(activeScreenFrame.minY + 16, topY - clampedHeight)
+    isAdjustingFrame = true
     panel.setFrame(NSRect(x: x, y: y, width: width, height: clampedHeight), display: true)
+    isAdjustingFrame = false
     panel.invalidateShadow()
+  }
+
+  func windowDidMove(_ notification: Notification) {
+    guard !isAdjustingFrame, let panel, panel.isVisible else { return }
+    hasCustomPosition = true
+    anchoredOriginX = panel.frame.origin.x
+    anchoredTopY = panel.frame.maxY
+    if let screen = panel.screen ?? NSScreen.screens.first(where: { $0.frame.intersects(panel.frame) }) {
+      activeScreenFrame = screen.visibleFrame
+    }
   }
 
   func hide() {
