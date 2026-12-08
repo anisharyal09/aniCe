@@ -23,9 +23,11 @@ final class CommandBarController: NSObject, NSWindowDelegate {
   private var hasCustomPosition = false
   private var isAdjustingFrame = false
   private var activeScreenFrame: NSRect = .zero
-  private var shortcutLabel: () -> String = { "⌃⌘A" }
+  private var shortcutLabel: () -> String = { "⌥C" }
+  /// Transparent margin around the rounded card so SwiftUI can draw its shadow without WindowServer's rectangular border.
+  private let shadowInset: CGFloat = 20
 
-  func setup(router: CommandRouter, shortcutLabel: @escaping () -> String = { "⌃⌘A" }) {
+  func setup(router: CommandRouter, shortcutLabel: @escaping () -> String = { "⌥C" }) {
     self.router = router
     self.shortcutLabel = shortcutLabel
   }
@@ -50,16 +52,17 @@ final class CommandBarController: NSObject, NSWindowDelegate {
     let visibleFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
     activeScreenFrame = visibleFrame
 
-    let width = max(360, min(CGFloat(620), visibleFrame.width - 48))
-    let initialHeight: CGFloat = 410
+    let cardWidth = max(360, min(CGFloat(620), visibleFrame.width - 48))
+    let panelWidth = cardWidth + shadowInset * 2
+    let initialHeight: CGFloat = 410 + shadowInset * 2
     if !hasCustomPosition {
-      anchoredOriginX = visibleFrame.midX - (width / 2)
-      anchoredTopY = visibleFrame.minY + visibleFrame.height * 0.78
+      anchoredOriginX = visibleFrame.midX - (panelWidth / 2)
+      anchoredTopY = visibleFrame.minY + visibleFrame.height * 0.78 + shadowInset
     }
 
     if panel == nil {
       let panel = CommandBarPanel(
-        contentRect: NSRect(x: 0, y: 0, width: width, height: initialHeight),
+        contentRect: NSRect(x: 0, y: 0, width: panelWidth, height: initialHeight),
         styleMask: [.nonactivatingPanel, .borderless],
         backing: .buffered,
         defer: false
@@ -70,7 +73,8 @@ final class CommandBarController: NSObject, NSWindowDelegate {
       panel.isMovableByWindowBackground = true
       panel.isOpaque = false
       panel.backgroundColor = .clear
-      panel.hasShadow = true
+      // Disable WindowServer shadow on borderless panels (which draws a 1px rectangular rim on macOS 26); SwiftUI draws the shadow inside `shadowInset`.
+      panel.hasShadow = false
       panel.delegate = self
       self.panel = panel
     }
@@ -78,18 +82,19 @@ final class CommandBarController: NSObject, NSWindowDelegate {
     guard let panel else { return }
     let hostingView = NSHostingView(rootView: CommandBarView(
       router: router,
-      width: width,
+      width: cardWidth,
+      shadowInset: shadowInset,
       shortcutLabel: shortcutLabel(),
       onDismiss: { [weak self] in self?.hide() },
       onHeightChange: { [weak self] height in
-        self?.resizeKeepingTopEdge(width: width, height: height)
+        self?.resizeKeepingTopEdge(width: panelWidth, height: height)
       }
     ))
     hostingView.wantsLayer = true
     hostingView.layer?.backgroundColor = NSColor.clear.cgColor
     hostingView.layer?.isOpaque = false
     panel.contentView = hostingView
-    resizeKeepingTopEdge(width: width, height: initialHeight)
+    resizeKeepingTopEdge(width: panelWidth, height: initialHeight)
 
     panel.orderFront(nil)
     panel.makeKey()
@@ -100,22 +105,23 @@ final class CommandBarController: NSObject, NSWindowDelegate {
     }
   }
 
+  /// Resizes the panel downward from `anchoredTopY` while preserving the user's dragged position when set.
   private func resizeKeepingTopEdge(width: CGFloat, height: CGFloat) {
     guard let panel else { return }
-    let clampedHeight = min(height, max(120, activeScreenFrame.height - 32))
-    let minX = activeScreenFrame.minX + 16
-    let maxX = max(minX, activeScreenFrame.maxX - width - 16)
+    let clampedHeight = min(height, max(120, activeScreenFrame.height - 32 + shadowInset * 2))
+    let minX = activeScreenFrame.minX + 16 - shadowInset
+    let maxX = max(minX, activeScreenFrame.maxX - width - 16 + shadowInset)
     let x = hasCustomPosition ? min(max(anchoredOriginX, minX), maxX) : (activeScreenFrame.midX - (width / 2))
-    let maxTop = activeScreenFrame.maxY - 16
+    let maxTop = activeScreenFrame.maxY - 16 + shadowInset
     let topY = min(anchoredTopY, maxTop)
-    let y = max(activeScreenFrame.minY + 16, topY - clampedHeight)
+    let y = max(activeScreenFrame.minY + 16 - shadowInset, topY - clampedHeight)
     isAdjustingFrame = true
     panel.setFrame(NSRect(x: x, y: y, width: width, height: clampedHeight), display: true)
     isAdjustingFrame = false
-    panel.invalidateShadow()
   }
 
   func windowDidMove(_ notification: Notification) {
+    // Ignore programmatic `setFrame` calls during dynamic height changes.
     guard !isAdjustingFrame, let panel, panel.isVisible else { return }
     hasCustomPosition = true
     anchoredOriginX = panel.frame.origin.x

@@ -3,23 +3,57 @@
 import AppKit
 import SwiftUI
 
+/// Tracks keyboard selection by command ID and reveals collapsed suggestions before stepping.
+struct CommandBarSelectionState {
+  var selectedID: String?
+  var revealedTemporarily = false
+
+  func resolvedSelection(in visible: [CommandSpec], suggestionsVisible: Bool) -> CommandSpec? {
+    guard suggestionsVisible, let selectedID else { return nil }
+    return visible.first(where: { $0.id == selectedID })
+  }
+
+  @discardableResult
+  mutating func move(by delta: Int, visible: [CommandSpec], suggestionsVisible: Bool) -> Bool {
+    guard !visible.isEmpty else { return false }
+    // First arrow press on a collapsed bar only reveals the list so invisible rows are never blindly selected.
+    guard suggestionsVisible else {
+      revealedTemporarily = true
+      return false
+    }
+    if let selectedID, let current = visible.firstIndex(where: { $0.id == selectedID }) {
+      let next = (current + delta + visible.count) % visible.count
+      self.selectedID = visible[next].id
+    } else {
+      self.selectedID = (delta >= 0 ? visible.first : visible.last)?.id
+    }
+    return true
+  }
+}
+
 struct CommandBarView: View {
   let router: CommandRouter
   var width: CGFloat = 620
+  var shadowInset: CGFloat = 0
   var shortcutLabel: String = "⌃⌘A"
   let onDismiss: () -> Void
   var onHeightChange: (CGFloat) -> Void = { _ in }
 
   @Environment(\.colorScheme) private var scheme
   @AppStorage("ui.fontScale") private var fontScale = 1.0
+  @AppStorage("commandBar.showSuggestions") private var showSuggestions = true
 
   @State private var query = ""
-  @State private var selectedIndex = 0
-  @State private var explicitSelection = false
+  @State private var selection = CommandBarSelectionState()
   @State private var hoveredID: String?
+  @State private var toggleHovered = false
   @State private var lastResult: CommandResult?
   @State private var pendingConfirmation: CommandConfirmation?
   @State private var isExecuting = false
+
+  private var showsExpandedContent: Bool {
+    showSuggestions || selection.revealedTemporarily || !query.isEmpty || lastResult != nil || pendingConfirmation != nil
+  }
 
   private var suggestions: [CommandSpec] {
     router.suggestions(for: query)
@@ -29,43 +63,50 @@ struct CommandBarView: View {
     Array(suggestions.prefix(7))
   }
 
+  private var areSuggestionsVisible: Bool {
+    showsExpandedContent && pendingConfirmation == nil && !visibleSuggestions.isEmpty
+  }
+
   private var highlightedSpec: CommandSpec? {
-    let list = visibleSuggestions
-    guard !list.isEmpty else { return nil }
-    let clamped = min(max(0, selectedIndex), list.count - 1)
-    return list[clamped]
+    selection.resolvedSelection(in: visibleSuggestions, suggestionsVisible: areSuggestionsVisible)
   }
 
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: 14)
     VStack(spacing: 0) {
       headerRow
-      Divider().overlay(AniCePalette.separator(scheme))
 
-      if let confirmation = pendingConfirmation {
-        confirmationBanner(confirmation)
-        Divider().overlay(AniCePalette.separator(scheme))
-      } else {
-        if let result = lastResult {
-          resultCard(result)
-          Divider().overlay(AniCePalette.separator(scheme))
+      if showsExpandedContent {
+        AniCePalette.separator(scheme).opacity(0.6).frame(height: 0.5)
+
+        if let confirmation = pendingConfirmation {
+          confirmationBanner(confirmation)
+          AniCePalette.separator(scheme).opacity(0.6).frame(height: 0.5)
+        } else {
+          if let result = lastResult {
+            resultCard(result)
+            AniCePalette.separator(scheme).opacity(0.6).frame(height: 0.5)
+          }
+
+          if visibleSuggestions.isEmpty && lastResult == nil {
+            emptyMatchState
+          } else if !visibleSuggestions.isEmpty {
+            suggestionsList
+          }
         }
 
-        if visibleSuggestions.isEmpty && lastResult == nil {
-          emptyMatchState
-        } else if !visibleSuggestions.isEmpty {
-          suggestionsList
-        }
+        footerBar
       }
-
-      footerBar
     }
     .frame(width: width)
     .fixedSize(horizontal: false, vertical: true)
+    // Clip inner rows before `.aniCeSurface` so `.glassEffect` keeps native rounded corners without an outer clip artifact.
+    .clipShape(shape)
     .foregroundStyle(AniCePalette.primaryText(scheme))
     .aniCeSurface(cornerRadius: 14)
-    .clipShape(shape)
-    .overlay(shape.stroke(AniCePalette.separator(scheme), lineWidth: 1))
+    .overlay(shape.strokeBorder(AniCePalette.separator(scheme).opacity(scheme == .dark ? 0.45 : 0.7), lineWidth: 0.5))
+    .shadow(color: .black.opacity(scheme == .dark ? 0.34 : 0.18), radius: 14, y: 6)
+    .padding(shadowInset)
     .tint(AniCePalette.accent(scheme))
     .aniCeAppearance()
     .background {
@@ -78,8 +119,7 @@ struct CommandBarView: View {
       onHeightChange(height)
     }
     .onChange(of: query) { _, _ in
-      selectedIndex = 0
-      explicitSelection = false
+      selection.selectedID = nil
       pendingConfirmation = nil
     }
   }
@@ -116,15 +156,32 @@ struct CommandBarView: View {
         .accessibilityLabel("Clear input")
       }
 
-      Text(shortcutLabel)
-        .font(.system(size: 11 * fontScale, weight: .medium))
-        .foregroundStyle(AniCePalette.secondaryText(scheme))
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(AniCePalette.secondarySurface(scheme), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+      Button {
+        showSuggestions.toggle()
+        selection.revealedTemporarily = false
+        if !showsExpandedContent {
+          selection.selectedID = nil
+        }
+      } label: {
+        Image(systemName: showSuggestions ? "chevron.up" : "chevron.down")
+          .font(.system(size: 11 * fontScale, weight: .semibold))
+          .foregroundStyle(AniCePalette.secondaryText(scheme))
+          .frame(width: 24, height: 24)
+          .background(
+            toggleHovered ? AniCePalette.secondarySurface(scheme).opacity(0.75) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 6)
+          )
+      }
+      .buttonStyle(.plain)
+      .onHover { toggleHovered = $0 }
+      .help(showSuggestions ? "Hide suggestions" : "Show suggestions")
+      .accessibilityLabel(showSuggestions ? "Hide command suggestions" : "Show command suggestions")
+
+      CommandKeycap(text: shortcutLabel, fontScale: fontScale)
     }
     .padding(.horizontal, 16)
     .frame(minHeight: 52)
+    .background(WindowDragArea())
   }
 
   private func confirmationBanner(_ confirmation: CommandConfirmation) -> some View {
@@ -224,11 +281,10 @@ struct CommandBarView: View {
   private var suggestionsList: some View {
     VStack(spacing: 4) {
       ForEach(Array(visibleSuggestions.enumerated()), id: \.element.id) { index, spec in
-        let isSelected = (explicitSelection || !query.isEmpty) && index == min(selectedIndex, max(0, visibleSuggestions.count - 1))
+        let isSelected = spec.id == selection.selectedID || (selection.selectedID == nil && !query.isEmpty && index == 0)
         let isHovered = hoveredID == spec.id
         Button {
-          selectedIndex = index
-          explicitSelection = true
+          selection.selectedID = spec.id
           executeSpec(spec)
         } label: {
           HStack(spacing: 12) {
@@ -253,10 +309,7 @@ struct CommandBarView: View {
 
             Text(spec.verb)
               .font(.system(size: 11 * fontScale, design: .monospaced))
-              .foregroundStyle(AniCePalette.secondaryText(scheme))
-              .padding(.horizontal, 8)
-              .padding(.vertical, 3)
-              .background(AniCePalette.secondarySurface(scheme), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+              .foregroundStyle(AniCePalette.secondaryText(scheme).opacity(0.85))
           }
           .padding(.horizontal, 12)
           .padding(.vertical, 6)
@@ -265,7 +318,7 @@ struct CommandBarView: View {
             isSelected
               ? AniCePalette.subtleAccent(scheme)
               : (isHovered ? AniCePalette.secondarySurface(scheme).opacity(0.65) : Color.clear),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 8)
           )
           .contentShape(Rectangle())
         }
@@ -294,10 +347,10 @@ struct CommandBarView: View {
 
   private var footerBar: some View {
     HStack(spacing: 12) {
-      Text("↑↓ Select")
-      Text("⇥ Complete")
-      Text("↩ Run")
-      Text("Esc Dismiss")
+      HStack(spacing: 4) { CommandKeycap(text: "↑↓", fontScale: fontScale); Text("Select") }
+      HStack(spacing: 4) { CommandKeycap(text: "⇥", fontScale: fontScale); Text("Complete") }
+      HStack(spacing: 4) { CommandKeycap(text: "↩", fontScale: fontScale); Text("Run") }
+      HStack(spacing: 4) { CommandKeycap(text: "Esc", fontScale: fontScale); Text("Dismiss") }
       Spacer()
       if isExecuting {
         ProgressView().controlSize(.mini)
@@ -307,22 +360,20 @@ struct CommandBarView: View {
     .foregroundStyle(AniCePalette.secondaryText(scheme))
     .padding(.horizontal, 16)
     .frame(minHeight: 36)
-    .background(AniCePalette.secondarySurface(scheme).opacity(0.4))
+    .background(AniCePalette.secondarySurface(scheme).opacity(0.35))
+    .background(WindowDragArea())
   }
 
   // MARK: - Actions
 
   private func moveSelection(by delta: Int) {
-    let count = visibleSuggestions.count
-    guard count > 0 else { return }
-    selectedIndex = (selectedIndex + delta + count) % count
-    explicitSelection = true
+    selection.move(by: delta, visible: visibleSuggestions, suggestionsVisible: areSuggestionsVisible)
   }
 
   private func autocompleteSelection() {
-    guard let spec = highlightedSpec else { return }
+    guard let spec = highlightedSpec ?? (areSuggestionsVisible ? visibleSuggestions.first : nil) else { return }
     query = spec.usage != nil ? "\(spec.verb) " : spec.verb
-    explicitSelection = false
+    selection.selectedID = nil
   }
 
   private func handleCancel() {
@@ -340,7 +391,7 @@ struct CommandBarView: View {
     }
     guard !isExecuting else { return }
     let selected = highlightedSpec
-    let wasExplicit = explicitSelection
+    let wasExplicit = selected != nil
     let currentQuery = query
     isExecuting = true
     Task { @MainActor in
@@ -463,6 +514,7 @@ private struct CommandBarInputField: NSViewRepresentable {
       }
     }
 
+    // Delegate Enter/Esc/Arrow/Tab at the `NSTextView` command boundary so keystrokes stay crisp inside a non-activating `NSPanel`.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
       switch commandSelector {
       case #selector(NSResponder.insertNewline(_:)):
@@ -483,6 +535,35 @@ private struct CommandBarInputField: NSViewRepresentable {
       default:
         return false
       }
+    }
+  }
+}
+
+private struct CommandKeycap: View {
+  let text: String
+  let fontScale: Double
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    Text(text)
+      .font(.system(size: 10.5 * fontScale, weight: .medium))
+      .foregroundStyle(AniCePalette.secondaryText(scheme))
+      .padding(.horizontal, 6)
+      .padding(.vertical, 2)
+      .background(AniCePalette.secondarySurface(scheme).opacity(0.85), in: RoundedRectangle(cornerRadius: 5))
+      .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(AniCePalette.separator(scheme).opacity(0.6), lineWidth: 0.5))
+  }
+}
+
+/// Transparent drag target enabling window dragging from non-interactive header and footer regions.
+private struct WindowDragArea: NSViewRepresentable {
+  func makeNSView(context: Context) -> DragView { DragView() }
+  func updateNSView(_ nsView: DragView, context: Context) {}
+
+  final class DragView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func mouseDown(with event: NSEvent) {
+      window?.performDrag(with: event)
     }
   }
 }
