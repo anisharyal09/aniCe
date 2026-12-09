@@ -240,7 +240,7 @@ struct MacSessionView: View {
         Group { if workspaceHeader { workspaceSummary } else { overview } }
           .frame(maxWidth: .infinity, alignment: .leading)
           .sheet(isPresented: $details) {
-            ScrollView {
+            AniCeScrollView {
               VStack(alignment: .leading, spacing: 16) {
                 detailContent
                 HStack {

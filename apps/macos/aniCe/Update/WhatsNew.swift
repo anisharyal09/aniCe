@@ -115,7 +115,7 @@ struct WhatsNewCard: View {
       .layoutPriority(1)
       ViewThatFits(in: .vertical) {
         highlights.fixedSize(horizontal: false, vertical: true)
-        ScrollView { highlights }.scrollIndicators(.visible)
+        AniCeScrollView { highlights }.scrollIndicators(.visible)
       }
       .frame(maxHeight: 304)
       Divider()

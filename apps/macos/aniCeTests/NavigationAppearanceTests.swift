@@ -683,6 +683,48 @@ final class PauseMenuTests: XCTestCase {
 
 
 @MainActor final class SettingsScrollTests: XCTestCase {
+  func testCompactScrollersKeepNativeScrollTargetsAndHideWhenContentFits() async throws {
+    let host = NSHostingView(rootView: AniCeScrollView([.vertical, .horizontal]) {
+      Color.clear.frame(width: 520, height: 560)
+    }.scrollIndicators(.visible))
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 260),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+    host.layoutSubtreeIfNeeded()
+    await withCheckedContinuation { continuation in
+      DispatchQueue.main.async { continuation.resume() }
+    }
+    func nativeScrollView(in view: NSView) -> NSScrollView? {
+      view as? NSScrollView ?? view.subviews.lazy.compactMap { nativeScrollView(in: $0) }.first
+    }
+    let scroll = try XCTUnwrap(nativeScrollView(in: host))
+    for style: NSScroller.Style in [.overlay, .legacy] {
+      scroll.scrollerStyle = style
+      scroll.layoutSubtreeIfNeeded()
+      scroll.contentView.scroll(to: NSPoint(x: 80, y: 100))
+      scroll.reflectScrolledClipView(scroll.contentView)
+      for bar in [try XCTUnwrap(scroll.verticalScroller), try XCTUnwrap(scroll.horizontalScroller)] {
+        XCTAssertTrue(type(of: bar).isCompatibleWithOverlayScrollers)
+        XCTAssertNotEqual(ObjectIdentifier(type(of: bar)), ObjectIdentifier(NSScroller.self))
+        XCTAssertEqual(bar.accessibilityRole(), .scrollBar)
+        XCTAssertTrue(bar.target as? NSScrollView === scroll)
+        XCTAssertGreaterThan(bar.doubleValue, 0)
+        XCTAssertLessThan(bar.doubleValue, 1)
+        let knob = bar.rect(for: .knob)
+        XCTAssertFalse(knob.isEmpty)
+        XCTAssertEqual(bar.testPart(bar.convert(NSPoint(x: knob.midX, y: knob.midY), to: nil)), .knob)
+      }
+    }
+    window.setContentSize(NSSize(width: 640, height: 640))
+    host.layoutSubtreeIfNeeded()
+    XCTAssertEqual(scroll.contentView.bounds.origin, .zero)
+    for bar in [try XCTUnwrap(scroll.verticalScroller), try XCTUnwrap(scroll.horizontalScroller)] {
+      XCTAssertTrue(bar.isHidden || !bar.isEnabled)
+    }
+  }
+
   func testDeferredSettingsTargetWaitsForAttachmentAndReplacementWins() {
     let coordinator = SettingsScrollCoordinator()
     var completed: [String] = []
@@ -1397,7 +1439,7 @@ final class BetaUpdatePreferenceTests: XCTestCase {
           let content = VStack(alignment: .leading, spacing: 12) {
             EdgeDropSettingsView(controller: controller, settingsFontScale: scale)
             Divider()
-            GlobalShortcutSettingsView()
+            GlobalShortcutSettingsView(openGuide: { _ in })
             AniCeSegmentedControl(
               options: [(value: false, title: "Share"), (value: true, title: "History")],
               selection: .constant(false), fontScale: scale, size: .regular)
@@ -1409,7 +1451,6 @@ final class BetaUpdatePreferenceTests: XCTestCase {
           host.frame.size = host.fittingSize
           host.layoutSubtreeIfNeeded()
           XCTAssertEqual(host.bounds.width, width, accuracy: 1)
-          // The Command bar shortcut adds a fourth recorder row, including a label line in the narrow layout.
           XCTAssertLessThan(host.bounds.height, width == 300 ? 740 : 490,
             "Four shortcut recorders reflow without runaway height")
           XCTAssertEqual(preferences.edge, .right, "Rendering must not change the selected edge")
@@ -1424,6 +1465,48 @@ final class BetaUpdatePreferenceTests: XCTestCase {
         }
       }
     }
+  }
+
+  func testShortcutNamesOpenTheRightGuideTopicWithoutRecording() async throws {
+    let navigation = ConnectionNavigation()
+    navigation.openSettings(section: "shortcuts")
+    let host = NSHostingView(rootView: GlobalShortcutSettingsView(openGuide: navigation.openGuide)
+      .padding(16).frame(width: 620))
+    let size = host.fittingSize
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.contentView = nil; window.close() }
+    try await settle(host)
+
+    func recorders(in view: NSView) -> [ShortcutRecorderButton] {
+      (view as? ShortcutRecorderButton).map { [$0] } ?? view.subviews.flatMap { recorders(in: $0) }
+    }
+    let rows = recorders(in: host).map { recorder in
+      let center = recorder.convert(NSPoint(x: recorder.bounds.midX, y: recorder.bounds.midY), to: nil)
+      return (recorder: recorder, y: center.y)
+    }.sorted { $0.y > $1.y }
+    let expected: [(GlobalShortcutAction, GuideTopic)] = [
+      (.commandBar, .commandBar), (.tray, .pasteTrayAndPins),
+      (.floatingKey, .controlAndroidAndFloatingKey), (.floatingKeyInput, .controlAndroidAndFloatingKey),
+    ]
+    let preferences = GlobalShortcutPreferences.shared
+    let bindings = preferences.bindings, errors = preferences.errors
+    XCTAssertEqual(rows.map(\.recorder.title), expected.map { preferences.binding($0.0).label })
+    for (row, (action, topic)) in zip(rows, expected) {
+      try click(host, in: window, at: host.convert(NSPoint(x: 55, y: row.y), from: nil))
+      try await settle(host)
+      XCTAssertEqual(navigation.destination, .guide, action.title)
+      XCTAssertEqual(navigation.guideTopic, topic, action.title)
+      XCTAssertEqual(row.recorder.title, preferences.binding(action).label)
+      navigation.goBack()
+      XCTAssertEqual(navigation.destination, .settings)
+      XCTAssertEqual(navigation.settingsSection, "shortcuts")
+    }
+    XCTAssertEqual(preferences.bindings, bindings)
+    XCTAssertEqual(preferences.errors, errors)
   }
 
   func testCapsulesRenderAcrossThemesWidthsTextSizesAndAccessibilityStates() throws {

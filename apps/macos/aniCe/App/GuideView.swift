@@ -137,7 +137,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Menu bar, Favourites & Settings",
         summary: "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, Glass, and updates.",
         symbol: "star",
-        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)), \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)) and Command Bar (\(commandBar)). Use Settings → Appearance for theme, Native Glass and text size. Use Settings → General → Startup for opt-in Open aniCe at login.\n\nIn Settings → Updates, choose What’s new, when available, for offline highlights from the installed Mac build. Use Check for updates to look for a newer version. More options includes automatic checks, and you can opt into beta releases. Review the release notes before installing."
+        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts lists Command Bar (\(commandBar)), Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Click a name to see its Guide topic. Use Settings → Appearance for theme, Native Glass and text size. Use Settings → General → Startup for opt-in Open aniCe at login.\n\nIn Settings → Updates, choose What’s new, when available, for offline highlights from the installed Mac build. Use Check for updates to look for a newer version. More options includes automatic checks, and you can opt into beta releases. Review the release notes before installing."
       ),
     ]
   }
@@ -167,7 +167,7 @@ struct GuideView: View {
 
   var body: some View {
     ScrollViewReader { proxy in
-      ScrollView {
+      AniCeScrollView {
         let entries = GuideTopicEntry.allEntries
         VStack(alignment: .leading, spacing: 18) {
           header
@@ -316,6 +316,7 @@ struct GuideView: View {
               .textSelection(.enabled)
               .padding(.top, 4)
           }
+          .disclosureGroupStyle(ClickableDisclosureStyle())
           .font(.system(size: 12 * fontScale, weight: .medium))
           .foregroundStyle(AniCePalette.primaryText(scheme))
         }

@@ -850,7 +850,7 @@ private struct TransferOfferFileList: View {
     let visible = expanded ? ordered : Array(ordered.prefix(maxFiles))
     VStack(alignment: .leading, spacing: 4) {
       if expanded && ordered.count > 6 {
-        ScrollView {
+        AniCeScrollView {
           rows(visible)
         }
         .frame(maxHeight: 180)

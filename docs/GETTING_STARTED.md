@@ -44,7 +44,7 @@ If **Answer** on a Mac call alert doesn't pick up on the phone, answer directly 
 
 ### Command Bar & keyboard navigation on Mac
 
-- Press **⌃⌘A** while aniCe is running, or **⌘K** inside aniCe (**Navigate → Command Bar…**). Try `status`, `find`, or `open messages`. Use **↑**/**↓** to select, **Tab** to complete, **Return** to run, and **Esc** to dismiss. Change the global shortcut under **Settings → Shortcuts**.
+- Press **⌃⌘A** while aniCe is running, or **⌘K** inside aniCe (**Navigate → Command Bar…**). Try `status`, `find`, or `open messages`. Use **↑**/**↓** to select, **Tab** to complete, **Return** to run, and **Esc** to dismiss. In **Settings → Shortcuts**, click a name for its Guide topic or the key binding to change it.
 - In the main window, **⌘1–⌘6** jump to Overview, Devices, Features, Favourites, Settings and About. **⌃Tab**/**⌃⇧Tab** cycle sections, **Tab**/**Shift+Tab** move focus between controls, and **Esc** closes an open feature panel. The offline Guide’s **Command Bar & Shortcuts** topic lists all commands.
 
 ## Updates

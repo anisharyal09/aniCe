@@ -25,7 +25,7 @@ struct IdentityView: View {
                 Spacer()
                 if !embedded { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
             }
-            ScrollView {
+            AniCeScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if let local = model.local {
                         HStack(alignment: .top, spacing: 16) {

@@ -14,11 +14,15 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 - Group **More options**, **What’s new**, and **Check for updates** below update status in Settings, with actions reflowing at narrow widths.
 - Keep **What’s new** centered in the aniCe window with a lightly translucent background. Click outside the panel to dismiss it.
+- Use slim native scrollbar thumbs across Mac scroll views, including Messages and the Quick Paste Tray.
+- List **Command Bar** first in **Settings → Shortcuts** and link each shortcut name to its offline Guide topic.
 
 ### Fixed
 
 - Use the negotiated Desk Deck version when sending audio-output pages and device-list changes.
 - Clear superseded in-app update warnings after a same-version reinstall or newer installation. Stop rollback if another installer has replaced the app bundle.
+- Keep arrow-key highlighting on the selected clipboard card.
+- Make the **All built-in commands** Guide label clickable.
 
 ## [v1.0.0]
 

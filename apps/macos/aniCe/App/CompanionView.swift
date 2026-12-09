@@ -42,7 +42,7 @@ struct CompanionView: View {
           .menuIndicator(.hidden).fixedSize().accessibilityLabel("More options")
       }
       .fixedSize(horizontal: false, vertical: true)
-      ScrollView {
+      AniCeScrollView {
         VStack(alignment: .leading, spacing: 16) {
           deviceContent
           if pairing.hasTrustedAndroid, clipboard.recent != nil {

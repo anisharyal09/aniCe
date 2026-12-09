@@ -111,7 +111,7 @@ struct SmsView: View {
     if width >= 620 {
       splitLayout(peer: peer, width: width)
     } else if address.isEmpty {
-      ScrollView { threads(peer).padding(.bottom, 12) }.frame(maxHeight: .infinity)
+      AniCeScrollView { threads(peer).padding(.bottom, 12) }.frame(maxHeight: .infinity)
     } else {
       conversation(peer).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -130,7 +130,7 @@ struct SmsView: View {
   private func splitLayout(peer: DeviceIdentity, width: CGFloat) -> some View {
     let listWidth = min(280, max(220, width * 0.28))
     return HStack(spacing: 0) {
-      ScrollView { threads(peer).padding(12) }
+      AniCeScrollView { threads(peer).padding(12) }
         .frame(width: listWidth)
       AniCePalette.separator(scheme).frame(width: 1)
       if address.isEmpty {
@@ -423,7 +423,7 @@ struct SmsView: View {
       if showBack && controlsOpen { notificationPanel(peer) }
       statusFeedback(peer)
       ScrollViewReader { proxy in
-        ScrollView {
+        AniCeScrollView {
           LazyVStack(alignment: .leading, spacing: 12) {
             if model.more(peer, address: address) {
               Button("Show older messages") {

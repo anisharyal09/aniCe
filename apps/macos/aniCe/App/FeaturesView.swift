@@ -83,7 +83,7 @@ struct FeaturesView: View {
   }
 
   private func featuresScrollContent(width: CGFloat) -> some View {
-    ScrollView {
+    AniCeScrollView {
       VStack(alignment: .leading, spacing: 16) {
         if !favouritesOnly, let panel = navigation.featurePanel {
           Text(panel.title).font(.title2.weight(.semibold))

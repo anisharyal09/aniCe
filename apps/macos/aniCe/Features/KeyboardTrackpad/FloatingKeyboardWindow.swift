@@ -498,7 +498,7 @@ private struct FloatingKeyboardPanelView: View {
       }
       .help("Drag header to move floating controls")
       Divider()
-      ScrollView {
+      AniCeScrollView {
         MacKeyboardTrackpadView(model: model, presentationID: controller.expandedPresentationID,
           floatingPresentation: true,
           onOpenDevices: onOpenDevices,

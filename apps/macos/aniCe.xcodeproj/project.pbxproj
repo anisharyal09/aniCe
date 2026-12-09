@@ -74,6 +74,7 @@
 		0000000000000000000000CB /* EmptyStateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000067 /* EmptyStateView.swift */; };
 		0000000000000000000000CC /* CompanionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000068 /* CompanionView.swift */; };
 		0000000000000000000000CD /* AniCePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000069 /* AniCePalette.swift */; };
+		8E5C24010000000000000002 /* AniCeScrollView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E5C24010000000000000001 /* AniCeScrollView.swift */; };
 		000000000000000000000170 /* DeviceIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000070 /* DeviceIdentity.swift */; };
 		000000000000000000000171 /* IdentityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000071 /* IdentityService.swift */; };
 		000000000000000000000172 /* MacIdentityStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000072 /* MacIdentityStorage.swift */; };
@@ -303,6 +304,7 @@
 		000000000000000000000067 /* EmptyStateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyStateView.swift; sourceTree = "<group>"; };
 		000000000000000000000068 /* CompanionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionView.swift; sourceTree = "<group>"; };
 		000000000000000000000069 /* AniCePalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AniCePalette.swift; sourceTree = "<group>"; };
+		8E5C24010000000000000001 /* AniCeScrollView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AniCeScrollView.swift; sourceTree = "<group>"; };
 		00000000000000000000006A /* aniCe.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = aniCe.entitlements; sourceTree = "<group>"; };
 		000000000000000000000070 /* DeviceIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceIdentity.swift; sourceTree = "<group>"; };
 		000000000000000000000071 /* IdentityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentityService.swift; sourceTree = "<group>"; };
@@ -735,6 +737,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000069 /* AniCePalette.swift */,
+				8E5C24010000000000000001 /* AniCeScrollView.swift */,
 			);
 			path = Theme;
 			sourceTree = "<group>";
@@ -1051,6 +1054,7 @@
 				0000000000000000000000CB /* EmptyStateView.swift in Sources */,
 				0000000000000000000000CC /* CompanionView.swift in Sources */,
 				0000000000000000000000CD /* AniCePalette.swift in Sources */,
+				8E5C24010000000000000002 /* AniCeScrollView.swift in Sources */,
 				B10100000000000000000001 /* aniCe/Features/Transfer/TransferWire.swift in Sources */,
 				B10100000000000000000004 /* aniCe/Features/Transfer/MacTransferModel.swift in Sources */,
 				B1010000000000000000000B /* aniCe/Features/Transfer/TransferStorage.swift in Sources */,

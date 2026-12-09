@@ -280,7 +280,7 @@ extension MainWindowView {
   @ViewBuilder var homeContent: some View {
     GeometryReader { geometry in
       let activityWidth = geometry.size.width - 56
-      ScrollView {
+      AniCeScrollView {
         VStack(alignment: .leading, spacing: 20) {
           Text("Overview").font(.system(size: 20 * fontScale, weight: .medium))
           if pairing.hasTrustedAndroid {
@@ -420,7 +420,7 @@ extension MainWindowView {
   }
 
   @ViewBuilder var devicesContent: some View {
-    ScrollView {
+    AniCeScrollView {
       VStack(alignment: .leading, spacing: 4) {
         HStack(alignment: .top) {
           VStack(alignment: .leading, spacing: 8) {
@@ -469,7 +469,7 @@ extension MainWindowView {
       }.padding(28).frame(maxWidth: .infinity, alignment: .leading)
     }
     .sheet(isPresented: Binding(get: { navigation.deviceRoute == .pairing }, set: { if !$0 { navigation.show(.devices) } })) {
-      ScrollView {
+      AniCeScrollView {
         VStack(alignment: .leading, spacing: 20) {
           HStack {
             Text("Pair a device").font(.system(size: 20 * fontScale, weight: .medium))
@@ -496,7 +496,7 @@ extension MainWindowView {
     }
   }
   var aboutContent: some View {
-    ScrollView {
+    AniCeScrollView {
       VStack(alignment: .leading, spacing: 16) {
         Text("About").font(.system(size: 18 * fontScale, weight: .medium))
         Text("Connect Android and Mac seamlessly, like never before.")
@@ -641,7 +641,7 @@ extension MainWindowView {
     } else {
       Group {
         GeometryReader { geometry in
-          ScrollView {
+          AniCeScrollView {
             VStack(alignment: .leading, spacing: 0) {
               ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
@@ -813,7 +813,7 @@ extension MainWindowView {
                 }
                 settingsCategoryHeading(.shortcuts)
                 preferenceSection("Shortcuts", id: "shortcuts") {
-                  GlobalShortcutSettingsView()
+                  GlobalShortcutSettingsView(openGuide: navigation.openGuide)
                 }
               }
             }

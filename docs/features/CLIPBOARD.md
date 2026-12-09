@@ -78,7 +78,7 @@ Change the default shortcut under Settings → Shortcuts. Click the recorder and
   - Code snippets render with monospace formatting.
   - Phone and Mac origin badges show where text was copied.
 - **Keyboard navigation & quick copy**:
-  - Opening focuses the selected card immediately. Arrow keys select items; Return copies and closes for ordinary `⌘V` pasting.
+  - Arrow keys move the card highlight. Tab moves focus between controls and outlines the focused control. Return copies the selection and closes the tray for ordinary `⌘V` pasting.
   - Space expands full text inside the tray. Space or Escape collapses it. Left/Right switch previewed items; Up/Down scroll the full text.
   - Typing enters search, and Command-F focuses it. Space, Left/Right and Backspace edit the query. Up/Down navigate matching clips without leaving the search field; Escape exits search before closing the tray.
   - Quick action buttons on each card allow toggling pins or deleting entries.

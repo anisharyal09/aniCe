@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Registers system-wide paste-tray and floating-keyboard shortcuts with Carbon.
+// Registers and configures aniCe’s system-wide shortcuts.
 import AppKit
 import Carbon
 import SwiftUI
@@ -13,7 +13,7 @@ enum GlobalShortcutAction: String, CaseIterable, Identifiable {
     case .tray: "Clipboard tray"
     case .floatingKey: "Floating Key"
     case .floatingKeyInput: "Floating Key active typing"
-    case .commandBar: "Command bar"
+    case .commandBar: "Command Bar"
     }
   }
   var number: UInt32 {
@@ -22,6 +22,13 @@ enum GlobalShortcutAction: String, CaseIterable, Identifiable {
     case .floatingKey: 2
     case .floatingKeyInput: 3
     case .commandBar: 4
+    }
+  }
+  var guideTopic: GuideTopic {
+    switch self {
+    case .commandBar: .commandBar
+    case .tray: .pasteTrayAndPins
+    case .floatingKey, .floatingKeyInput: .controlAndroidAndFloatingKey
     }
   }
   var defaultBinding: GlobalShortcut {
@@ -220,17 +227,16 @@ struct GlobalShortcut: Equatable {
 }
 
 struct GlobalShortcutSettingsView: View {
+  let openGuide: (GuideTopic) -> Void
   private let preferences = GlobalShortcutPreferences.shared
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text("Global · while aniCe is running")
-        .font(.system(size: 12 * fontScale))
-      Text("Click a shortcut and press a key combination. Escape cancels.")
+      Text("Click a shortcut name to open its Guide topic. To change a shortcut, click its key binding and press a key combination. Press Esc to cancel.")
         .font(.system(size: 12 * fontScale)).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
-      ForEach(GlobalShortcutAction.allCases) { action in
-        AniCePreferenceRow(action.title, fontScale: fontScale) {
+      ForEach([GlobalShortcutAction.commandBar, .tray, .floatingKey, .floatingKeyInput]) { action in
+        AniCePreferenceRow(action.title, fontScale: fontScale, onTitleClick: { openGuide(action.guideTopic) }) {
           HStack(spacing: 8) {
             ShortcutRecorder(label: preferences.binding(action).label, fontScale: fontScale) { binding in
               if let binding { _ = preferences.set(binding, for: action) }

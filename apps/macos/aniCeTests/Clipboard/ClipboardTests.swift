@@ -1035,6 +1035,82 @@ final class ClipboardTests: XCTestCase {
     model.invalidate()
   }
 
+  @MainActor func testTrayArrowMovesSelectionAndScrollsWithoutHighlightingTheFilters() async throws {
+    let history = ClipboardHistory()
+    history.setEnabled(true); try await until { history.enabled }
+    for ordinal in (1...12).reversed() {
+      history.record(ClipboardSample(text: "Sample clip \(ordinal)"), origin: "mac")
+    }
+    try await until { history.entries.count == 12 }
+    let model = MacClipboardModel(native: ClipboardNativeFake(), history: history)
+    defer { model.invalidate() }
+    let suite = "aniCe.TrayKeyboard.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    defaults.set(false, forKey: "ui.nativeGlass")
+    defaults.set("Light", forKey: "window.appearance")
+    var selections: [String] = []
+    let host = NSHostingView(rootView: PasteTrayView(model: model, onDismiss: {}, onSelect: {
+      selections.append($0.text)
+      return false
+    }).defaultAppStorage(defaults))
+    let window = PasteTrayTestWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 292),
+      styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.makeKeyAndOrderFront(nil)
+    defer { window.contentView = nil; window.close() }
+
+    func render() async throws -> NSBitmapImageRep {
+      try await Task.sleep(for: .milliseconds(200))
+      host.layoutSubtreeIfNeeded()
+      host.displayIfNeeded()
+      let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: image)
+      return image
+    }
+    func press(_ character: String, code: UInt16) throws {
+      let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+        characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code))
+      NSApplication.shared.sendEvent(event)
+    }
+    func scrollView(in view: NSView) -> NSScrollView? {
+      view as? NSScrollView ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+    }
+
+    _ = try await render()
+    let focusVisibility = KeyboardFocusVisibility.shared
+    try press("\u{1b}", code: 53)
+    let initial = try await render()
+    let scroll = try XCTUnwrap(scrollView(in: host))
+    let offset = scroll.contentView.bounds.minY
+    try press("\u{f701}", code: 125)
+    let moved = try await render()
+    XCTAssertTrue(focusVisibility.isActive)
+    XCTAssertGreaterThan(scroll.contentView.bounds.minY, offset, "Arrow selection scrolls to the next row")
+    try press("\r", code: 36)
+    XCTAssertEqual(selections, ["Sample clip 4"])
+    let scale = CGFloat(moved.pixelsWide) / moved.size.width
+    let filterArea = CGRect(x: 15, y: 52, width: 730, height: 24)
+    var changedPixels = 0
+    for y in Int(filterArea.minY * scale)..<Int(filterArea.maxY * scale) {
+      for x in Int(filterArea.minX * scale)..<Int(filterArea.maxX * scale) {
+        if initial.colorAt(x: x, y: y) != moved.colorAt(x: x, y: y) { changedPixels += 1 }
+      }
+    }
+    XCTAssertEqual(changedPixels, 0, "Moving tray selection must not draw focus rings on the filter buttons")
+    if let path = ProcessInfo.processInfo.environment["ANICE_REVIEW_RENDER_DIR"] {
+      let folder = URL(fileURLWithPath: path, isDirectory: true)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      for (name, image) in [("initial", initial), ("arrow", moved)] {
+        try XCTUnwrap(image.representation(using: .png, properties: [:]))
+          .write(to: folder.appendingPathComponent("tray-keyboard-\(name).png"))
+      }
+    }
+    try press("\u{1b}", code: 53)
+  }
+
   @MainActor func testPinnedItemSurvivesAbsoluteHistoryLimit() async throws {
     let history = ClipboardHistory(capacity: 100)
     history.setEnabled(true); try await until { history.enabled }
@@ -1298,4 +1374,9 @@ final class ClipboardTests: XCTestCase {
     XCTAssertTrue(priorLabel.contains("2025"))
   }
 
+}
+
+@MainActor private final class PasteTrayTestWindow: NSWindow {
+  override var canBecomeKey: Bool { true }
+  override var isKeyWindow: Bool { true }
 }

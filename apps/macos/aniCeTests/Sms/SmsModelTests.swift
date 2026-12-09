@@ -2057,6 +2057,64 @@ final class SmsModelTests: XCTestCase {
     XCTAssertEqual(sent(channel, 2).count, 1, "Empty thread list must not loop auto-loading")
   }
 
+  func testSplitMessagesKeepsIndependentScrollbarsAndOpensAtNewestMessage() async throws {
+    let model = make(SmsNotifierSpy(), SmsClock())
+    defer { model.invalidate() }
+    let channel = MockSecuredChannel(transport: "lan")
+    let peer = try await ready(model, channel)
+    let address = "+15551234500"
+    model.requestThreads(peer)
+    await until("thread request") { self.sent(channel, 2).count == 1 }
+    let threads = try XCTUnwrap(try lastSent(channel, 2)).text(0)
+    for ordinal in 0..<14 {
+      await expect(.handled, try records(3, [.text(threads), .text("sms:\(ordinal + 1)"),
+        .text("+155512345\(String(format: "%02d", ordinal))"), .text("Sample conversation"),
+        .integer(1_700_000_000_000 + Int64(ordinal)), .integer(0)]), channel, model)
+    }
+    await expect(.handled, try records(4, [.text(threads), .integer(0), .integer(0), .text("")]), channel, model)
+    model.refreshMessages(peer, address: address)
+    await until("history request") { self.sent(channel, 5).count == 1 }
+    let history = try XCTUnwrap(try lastSent(channel, 5)).text(0)
+    for ordinal in 1...16 {
+      let row = try stream(UUID().uuidString.lowercased(), requestId: history, messageId: "sms:\(ordinal)",
+        threadId: "sms:1", address: address, dateMillis: 1_700_000_000_000 + Int64(ordinal), body: "Sample message \(ordinal)")
+      await deliver(model, channel, [row.begin] + row.fragments + [row.commit])
+    }
+    await expect(.handled, try records(10, [.text(history), .integer(0), .integer(0), .text("")]), channel, model)
+    XCTAssertEqual(model.threads(peer).count, 14)
+    XCTAssertEqual(model.messages(peer, address: address).count, 16)
+    model.selectConversation(peer, address: address)
+
+    let record = PeerTrustRecord(peer: peer, localFingerprint: "fixture", method: .qr,
+      pairedAt: Date(), transcriptHash: Data(repeating: 0, count: 32), active: true)
+    let host = NSHostingView(rootView: SmsView(model: model, peers: [record], preferences: SmsPreferences(storage: nil))
+      .background(AniCePalette.background(.dark)).environment(\.colorScheme, .dark))
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 430), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderFront(nil)
+    defer { window.contentView = nil; window.close() }
+    try await Task.sleep(for: .milliseconds(120))
+    host.layoutSubtreeIfNeeded()
+    func scrollViews(in view: NSView) -> [NSScrollView] {
+      (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap { scrollViews(in: $0) }
+    }
+    let panes = scrollViews(in: host).filter { ($0.verticalScroller?.knobProportion ?? 0) > 0 }
+      .sorted { $0.frame.width < $1.frame.width }
+    XCTAssertEqual(panes.count, 2)
+    let list = try XCTUnwrap(panes.first)
+    let conversation = try XCTUnwrap(panes.last)
+    let listBar = try XCTUnwrap(list.verticalScroller)
+    let conversationBar = try XCTUnwrap(conversation.verticalScroller)
+    XCTAssertEqual(conversationBar.doubleValue, 1, accuracy: 0.03)
+    XCTAssertEqual(listBar.doubleValue, 0, accuracy: 0.01)
+    list.contentView.scroll(to: NSPoint(x: 0, y: 160))
+    list.reflectScrolledClipView(list.contentView)
+    XCTAssertGreaterThan(listBar.doubleValue, 0)
+    XCTAssertEqual(conversationBar.doubleValue, 1, accuracy: 0.03)
+  }
+
   func testSmsDateFormattingIncludesDateForOlderMessagesAndYearForPriorYears() throws {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))

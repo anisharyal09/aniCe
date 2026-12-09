@@ -186,7 +186,7 @@ struct MainWindowView: View {
       }
       .foregroundStyle(AniCePalette.primaryText(colorScheme))
       .padding(.horizontal, MainWindowSizing.sidebarInset).padding(.top, 28).padding(.bottom, 24)
-      ScrollView {
+      AniCeScrollView {
         VStack(alignment: .leading, spacing: 0) {
           Text("Workspace").font(.system(size: 11 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
             .padding(.horizontal, MainWindowSizing.sidebarInset).padding(.bottom, 12)

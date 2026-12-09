@@ -46,14 +46,16 @@ struct AniCePreferenceRow<Control: View>: View {
   let title: String
   let description: String?
   let fontScale: Double
+  let onTitleClick: (() -> Void)?
   let control: Control
   @Environment(\.colorScheme) private var scheme
 
-  init(_ title: String, description: String? = nil, fontScale: Double = 1,
+  init(_ title: String, description: String? = nil, fontScale: Double = 1, onTitleClick: (() -> Void)? = nil,
     @ViewBuilder control: () -> Control) {
     self.title = title
     self.description = description
     self.fontScale = fontScale
+    self.onTitleClick = onTitleClick
     self.control = control()
   }
 
@@ -75,8 +77,19 @@ struct AniCePreferenceRow<Control: View>: View {
 
   private func labels(fixedTitle: Bool) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(title).fixedSize(horizontal: fixedTitle, vertical: true)
+      let label = Text(title)
+        .fixedSize(horizontal: fixedTitle, vertical: true)
         .frame(minHeight: 32, alignment: .leading)
+      if let onTitleClick {
+        Button(action: onTitleClick) {
+          label.foregroundStyle(AniCePalette.accent(scheme))
+        }
+        .buttonStyle(AniCeHoverButtonStyle(feedbackPadding: 3))
+        .help("Open in Guide")
+        .accessibilityHint("Opens this topic in the aniCe Guide")
+      } else {
+        label
+      }
       if let description {
         Text(description).font(.system(size: 12 * fontScale))
           .foregroundStyle(AniCePalette.secondaryText(scheme))
@@ -229,10 +242,9 @@ private struct AniCeToggleButtonFeedback<Label: View>: View {
   let focused: Bool
   @Environment(\.colorScheme) private var scheme
   @Environment(\.isEnabled) private var enabled
-  @Environment(\.isFocused) private var envFocused
 
   var body: some View {
-    let showFocus = enabled && (focused || envFocused) && KeyboardFocusVisibility.shared.isActive
+    let showFocus = enabled && focused && KeyboardFocusVisibility.shared.isActive
     label
       .aniCeControlFeedback(pressed: pressed, prominent: prominent, cornerRadius: cornerRadius)
       .overlay {
@@ -546,10 +558,9 @@ private struct AniCeButtonFace<Label: View>: View {
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @Environment(\.colorScheme) private var scheme
   @Environment(\.isEnabled) private var enabled
-  @Environment(\.isFocused) private var envFocused
 
   var body: some View {
-    let showFocus = enabled && (focused || envFocused) && KeyboardFocusVisibility.shared.isActive
+    let showFocus = enabled && focused && KeyboardFocusVisibility.shared.isActive
     label
       .font(.system(size: 13 * fontScale, weight: .medium))
       .foregroundStyle(prominent ? AniCePalette.onAccent(scheme) : AniCePalette.primaryText(scheme))
@@ -629,10 +640,9 @@ private struct AniCeHoverButtonFace<Label: View>: View {
   let focused: Bool
   @Environment(\.colorScheme) private var scheme
   @Environment(\.isEnabled) private var enabled
-  @Environment(\.isFocused) private var envFocused
 
   var body: some View {
-    let showFocus = enabled && (focused || envFocused) && KeyboardFocusVisibility.shared.isActive
+    let showFocus = enabled && focused && KeyboardFocusVisibility.shared.isActive
     label.aniCeControlFeedback(pressed: pressed, prominent: prominent, feedbackPadding: feedbackPadding)
       .overlay {
         if showFocus {
@@ -653,6 +663,7 @@ private struct AniCeFocusableButton<VisualStyle: ButtonStyle>: View {
   @FocusState private var isFocused: Bool
 
   var body: some View {
+    // A focusable ancestor can make Environment.isFocused true for every nested button.
     Button(role: configuration.role, action: configuration.trigger) {
       configuration.label
     }

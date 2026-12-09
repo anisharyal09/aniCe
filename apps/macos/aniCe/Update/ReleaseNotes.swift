@@ -267,7 +267,7 @@ struct ReleaseNotesPanel: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    ScrollView {
+    AniCeScrollView {
       ReleaseNotesView(notes: notes, version: version).padding(12)
     }
     .id(version)

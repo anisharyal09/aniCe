@@ -406,13 +406,12 @@ struct PasteTrayView: View {
     } else {
       ScrollViewReader { proxy in
         if isNarrow {
-          ScrollView(.horizontal) {
+          AniCeScrollView(.horizontal) {
             LazyHStack(spacing: 10) {
               ForEach(entries, content: trayCard)
             }
             .padding(2)
           }
-          .scrollIndicators(.hidden)
           .scrollClipDisabled()
           .onChange(of: pivotID ?? selected?.id) { _, id in
             if let id {
@@ -420,7 +419,7 @@ struct PasteTrayView: View {
             }
           }
         } else {
-          ScrollView(.vertical) {
+          AniCeScrollView {
             LazyVGrid(columns: columns, spacing: 10) {
               ForEach(entries, content: trayCard)
             }.padding(2)
@@ -568,7 +567,7 @@ struct PasteTrayExpandedPreview: View {
         Spacer()
         Text(clipboardTimestampLabel(entry.timestamp))
       }.font(.caption).foregroundStyle(AniCePalette.secondaryText(scheme))
-      ScrollView {
+      AniCeScrollView {
         Text(entry.text).font(.body).textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .topLeading)
           .padding(12)
@@ -614,10 +613,11 @@ private struct PasteTrayCard: View {
     .clipShape(RoundedRectangle(cornerRadius: 8))
     .overlay(
       RoundedRectangle(cornerRadius: 8)
-        .stroke(
+        .strokeBorder(
           isSelected ? AniCePalette.accent(scheme) : (hovered ? AniCePalette.secondaryText(scheme).opacity(0.3) : AniCePalette.separator(scheme)),
-          lineWidth: isSelected ? 1.5 : 1.0
+          lineWidth: isSelected ? 1.25 : 1.0
         )
+        .allowsHitTesting(false)
     )
     .onHover { isHovered in
       hovered = isHovered
