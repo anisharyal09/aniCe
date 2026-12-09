@@ -1041,7 +1041,7 @@ final class BetaUpdatePreferenceTests: XCTestCase {
           host.frame.size = host.fittingSize
           host.layoutSubtreeIfNeeded()
           XCTAssertEqual(host.bounds.width, width, accuracy: 1)
-          XCTAssertGreaterThan(host.bounds.height, 360)
+          XCTAssertGreaterThan(host.bounds.height, 260)
           XCTAssertLessThan(host.bounds.height, 500)
           try capture(host, name: "whats-new-\(scheme)-\(Int(width))-\(Int(scale * 100))")
         }

@@ -4,6 +4,14 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ## [Unreleased]
 
+### Added
+
+- Show bundled, offline **What’s new** highlights in Settings → Updates, including in store builds.
+
+### Fixed
+
+- Keep Desk Deck’s output picker compatible with older Macs and offer Refresh when the output list cannot load.
+
 ## [v1.0.0]
 
 Application release v1.0.0, build 1000099.

@@ -4,6 +4,10 @@ Shared contract changes and compatibility implications, grouped by application v
 
 ## [Unreleased]
 
+### Fixed
+
+- Document phone compatibility with v5 audio-output replies from older Macs during a v6 or v7 Desk Deck subscription.
+
 ## [v1.0.0]
 
 Protocol updates for `1.0.0`.

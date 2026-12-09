@@ -29,7 +29,7 @@ The deterministic CBOR envelope is `["aniCe desk deck", version, kind, fields]`.
 | 12 output catalog page | Mac → Android | 5–7 | `[subscription, page, pageCount, catalogRevision, [[outputID, name]…]]` |
 | 13 output catalog changed | Mac → Android | 5–7 | `[subscription, catalogRevision]` |
 
-V3 appends `[appBytes, cachedBytes, freeBytes, swapBytes]` to the v2 sample. V4 keeps the v3 layout and adds the Do Not Disturb action bit. V5 appends the selected output's opaque ID, or an empty string when unavailable. V6 and v7 keep the v5 sample layout. Both use a `0..255` capability mask; only v7 samples allow `0..511`. Commands, results, renewal, and catalogs use the subscription version.
+V3 appends `[appBytes, cachedBytes, freeBytes, swapBytes]` to the v2 sample. V4 keeps the v3 layout and adds the Do Not Disturb action bit. V5 appends the selected output's opaque ID, or an empty string when unavailable. V6 and v7 keep the v5 sample layout. Both use a `0..255` capability mask; only v7 samples allow `0..511`. Commands, results, renewal, and catalogs use the subscription version. For compatibility with older Mac builds, Android also accepts v5 kinds 12 and 13 on the same authenticated v6/v7 subscription; the fields are identical and all page and revision checks still apply.
 
 Each v2 catalog page has at most eight entries. A catalog has at most 32 apps and four pages. Names are nonempty, control-free UTF-8 text no longer than 80 UTF-16 code units. IDs and revisions are canonical lowercase UUIDs. After an approval changes, the Mac sends kind 10 with the new revision. Android discards partial pages and requests page zero for that revision; pages from a different revision are ignored. A command using a previous revision cannot launch a revoked entry.
 

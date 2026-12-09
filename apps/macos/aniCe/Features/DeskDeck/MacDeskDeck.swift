@@ -117,6 +117,7 @@ private struct DeskDeckAppCatalog: Codable {
   private var pendingOutputCatalogUpdates: [String: PendingOutputCatalogUpdate] = [:]
   private var sendingOutputCatalogUpdates = Set<String>()
   private var outputObservation: DeskDeckOutputObservation?
+  private let availableOutputs: () -> [DeskDeckNativeOutput]
   private var outputRouteIDs: [String: String] = [:]
   private var outputRoutes: [MacDeskDeckOutputRoute] = []
   private var outputCatalogRevision = UUID().uuidString.lowercased()
@@ -128,8 +129,10 @@ private struct DeskDeckAppCatalog: Codable {
   private var inputMuted: Bool?
   private(set) var catalogGeneration = 0
 
-  init(screenshotRunner: MacDeskDeckScreenshotRunner = MacDeskDeckScreenshotRunner()) {
+  init(screenshotRunner: MacDeskDeckScreenshotRunner = MacDeskDeckScreenshotRunner(),
+    availableOutputs: @escaping () -> [DeskDeckNativeOutput] = DeskDeckOutputDevices.available) {
     self.screenshotRunner = screenshotRunner
+    self.availableOutputs = availableOutputs
     let screenRecording = screenshotRunner.hasScreenRecordingAccess
     self.hasScreenRecordingAccess = screenRecording
     if let data = UserDefaults.standard.data(forKey: Self.focusShortcutDefaultsKey) {
@@ -349,7 +352,7 @@ private struct DeskDeckAppCatalog: Codable {
       pendingCatalogUpdates.removeValue(forKey: descriptor.transport)
       pendingOutputCatalogPages.removeValue(forKey: descriptor.transport)
       pendingOutputCatalogUpdates.removeValue(forKey: descriptor.transport)
-      if link.protocolVersion >= 5 { refreshOutputCatalog(notify: false) }
+      if link.protocolVersion >= 5 { refreshOutputCatalog(notify: true) }
       outputVolume.start()
       updateTicker()
       updatePowerObservation()
@@ -728,7 +731,7 @@ private struct DeskDeckAppCatalog: Codable {
 
   private func refreshOutputCatalog(notify: Bool) {
     var ids: [String: String] = [:]
-    let available = DeskDeckOutputDevices.available().sorted {
+    let available = availableOutputs().sorted {
       let order = $0.name.localizedCaseInsensitiveCompare($1.name)
       return order == .orderedSame ? $0.uid < $1.uid : order == .orderedAscending
     }
@@ -788,12 +791,13 @@ private struct DeskDeckAppCatalog: Codable {
     let entries: [SessionCBOR] = outputRoutes.dropFirst(Int(page) * 8).prefix(8).map {
       SessionCBOR.array([.text($0.id), .text($0.name)])
     }
-    let message = MacDeskDeckMessage(version: 5, kind: 12, fields: [
+    let message = MacDeskDeckMessage(version: link.protocolVersion, kind: 12, fields: [
       .text(link.subscription), .integer(page), .integer(Int64(pageCount)), .text(outputCatalogRevision), .array(entries),
     ])
     guard let bytes = try? message.encode() else { return false }
     do { try await link.channel.sendData(bytes); return true }
     catch {
+      guard isCurrent(descriptor, subscription: link.subscription) else { return false }
       let pending = PendingOutputCatalogPage(descriptor: descriptor, subscription: link.subscription, page: page)
       if pendingOutputCatalogPages[descriptor.transport]?.contains(where: { $0.page == page && $0.subscription == link.subscription }) != true {
         pendingOutputCatalogPages[descriptor.transport, default: []].append(pending)
@@ -809,14 +813,14 @@ private struct DeskDeckAppCatalog: Codable {
       guard let self else { return }
       defer { self.sendingOutputCatalogUpdates.remove(drainKey) }
       while let update = self.pendingOutputCatalogUpdates[transport], update.descriptor == descriptor {
-        guard self.isCurrent(descriptor, subscription: update.subscription) else {
+        guard self.isCurrent(descriptor, subscription: update.subscription), let link = self.links[transport] else {
           self.pendingOutputCatalogUpdates.removeValue(forKey: transport)
           return
         }
-        let message = MacDeskDeckMessage(version: 5, kind: 13, fields: [
+        let message = MacDeskDeckMessage(version: link.protocolVersion, kind: 13, fields: [
           .text(update.subscription), .text(update.revision),
         ])
-        do { try await self.links[transport]?.channel.sendData(message.encode()) }
+        do { try await link.channel.sendData(message.encode()) }
         catch { return }
         if self.pendingOutputCatalogUpdates[transport] == update {
           self.pendingOutputCatalogUpdates.removeValue(forKey: transport)

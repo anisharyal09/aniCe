@@ -76,16 +76,39 @@ struct MacUpdateRecord: Codable, Equatable {
     }
   }
 
-  static func remove(from url: URL = recordURL) { try? FileManager.default.removeItem(at: url) }
-
   // A failed launch must not delete a record another install already replaced.
-  static func remove(ifOwnedBy nonce: String, from url: URL = recordURL) {
-    guard load(from: url)?.nonce == nonce else { return }
-    remove(from: url)
+  @discardableResult static func remove(ifOwnedBy nonce: String, from url: URL = recordURL) -> Bool {
+    guard load(from: url)?.nonce == nonce else { return false }
+    do {
+      try FileManager.default.removeItem(at: url)
+      return true
+    } catch {
+      return false
+    }
+  }
+}
+
+struct MacUpdateBundleIdentity: Equatable {
+  let device: UInt64
+  let inode: UInt64
+
+  init?(at url: URL) {
+    guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+      attributes[.type] as? FileAttributeType == .typeDirectory,
+      let device = attributes[.systemNumber] as? NSNumber,
+      let inode = attributes[.systemFileNumber] as? NSNumber else { return nil }
+    self.device = device.uint64Value
+    self.inode = inode.uint64Value
   }
 }
 
 enum MacUpdateRecovery {
+  static func ownsInstalledBundle(_ record: MacUpdateRecord, identity: MacUpdateBundleIdentity,
+    recordURL: URL = MacUpdateRecord.recordURL) -> Bool {
+    guard MacUpdateRecord.load(from: recordURL)?.nonce == record.nonce else { return false }
+    return MacUpdateBundleIdentity(at: URL(fileURLWithPath: record.destination)) == identity
+  }
+
   // Persist failure before relaunch so the restored app can report it on its first window.
   static func restorePreviousBundle(_ record: MacUpdateRecord,
     recordURL: URL = MacUpdateRecord.recordURL,
@@ -104,36 +127,31 @@ enum MacUpdateRecovery {
   // The helper declares .installing before an atomic exchange; a record older than this is abandoned.
   static let abandonedAfter: TimeInterval = 300
 
-  // The record proves a swap happened; only a running main window confirms the new build started.
+  // A running target (or a newer external install) supersedes the pending attempt.
   static func confirmStartup(version: String?, destination: URL = Bundle.main.bundleURL,
     recordURL: URL = MacUpdateRecord.recordURL) -> String? {
     guard let record = MacUpdateRecord.load(from: recordURL) else { return nil }
-    let sameDestination = MacUpdateRecord.canonical(URL(fileURLWithPath: record.destination))
-      == MacUpdateRecord.canonical(destination)
-    let matches = sameDestination && version == String(record.targetTag.dropFirst())
-    func discardAndRemove() {
-      // Remove the record first: it is the helper's startup-confirmation signal. Staging is best effort.
-      MacUpdateRecord.remove(from: recordURL)
-      try? FileManager.default.removeItem(at: record.stagingURL)
-    }
+    guard MacUpdateRecord.canonical(URL(fileURLWithPath: record.destination))
+      == MacUpdateRecord.canonical(destination) else { return nil }
+    let installed = version.flatMap { UpdateVersion.parse("v\($0)") }
+    let reachedTarget = installed.map { $0.code >= record.targetCode } ?? false
+    let abandoned = record.created < Date().timeIntervalSince1970 - abandonedAfter
+    let message: String?
     switch record.phase {
-    case .installed where sameDestination
-        && (matches || record.created < Date().timeIntervalSince1970 - abandonedAfter),
-      .installing where matches:
-      // The helper may have died after exchanging the bundles, or a later reinstall replaced the target.
-      discardAndRemove()
-      return nil
-    case .failed where sameDestination:
-      discardAndRemove()
-      return "The previous update did not complete. aniCe kept the installed version."
-    case .prepared where sameDestination, .installing where sameDestination:
-      // A helper that never exchanged the bundles leaves the old app and an abandoned staging copy.
-      guard record.created < Date().timeIntervalSince1970 - abandonedAfter else { return nil }
-      discardAndRemove()
-      return "The previous update did not complete. aniCe kept the installed version."
-    case .prepared, .installing, .installed, .failed:
-      // Another copy of aniCe owns this record; leave its recovery state untouched.
+    case _ where reachedTarget, .installed where abandoned:
+      message = nil
+    case .failed,
+      .prepared where abandoned,
+      .installing where abandoned:
+      message = "The in-app update to \(record.targetTag) didn’t finish. Check for updates to try again."
+    case .prepared, .installing, .installed:
       return nil
     }
+    // Removing this record acknowledges startup before the old bundle is cleaned up.
+    guard MacUpdateRecord.remove(ifOwnedBy: record.nonce, from: recordURL) else {
+      return MacUpdateRecord.load(from: recordURL)?.nonce == record.nonce ? message : nil
+    }
+    try? FileManager.default.removeItem(at: record.stagingURL)
+    return message
   }
 }

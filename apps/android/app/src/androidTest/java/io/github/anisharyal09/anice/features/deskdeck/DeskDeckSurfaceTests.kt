@@ -506,9 +506,10 @@ class DeskDeckSurfaceTests {
                 val h = Harness(context)
                 try {
                     onMain {
-                        h.connect(version = 5, actions = 41)
+                        h.connect(version = 7, actions = 41)
                         h.deck.start(h.peer)
-                        h.sample(version = 5, actions = 41, outputRouteID = speakerID)
+                        h.sample(version = 7, actions = 41, outputRouteID = speakerID)
+                        // Older Macs answer the v7 subscription with a v5 output page.
                         h.outputCatalog(catalogRevision, listOf(
                             DeskDeckOutputRoute(speakerID, "MacBook Pro Speakers"),
                             DeskDeckOutputRoute(airpodsID, "AirPods Pro (USB-C)"),
@@ -544,12 +545,28 @@ class DeskDeckSurfaceTests {
                     assertTrue(bounds(selector).height() >= (48 * density).toInt() - 1)
                     assertTrue(bounds(refreshOutputs).height() >= (48 * density).toInt() - 1)
                     assertTrue(bounds(root()).contains(bounds(selector)))
-                    capture(activity, "desk-deck-v5-${if (dark) "dark" else "light"}")
+                    capture(activity, "desk-deck-output-${if (dark) "dark" else "light"}")
 
                     if (!dark) {
+                        click("Refresh output devices")
+                        awaitControl("Loading Mac outputs…")
+                        onMain {
+                            h.advance(8_000)
+                            h.sample(version = 7, actions = 41, outputRouteID = speakerID, sequence = 2)
+                        }
+                        awaitControl("Couldn’t load Mac outputs")
+                        assertTrue(awaitControl("Refresh output devices").isEnabled)
+                        assertTrue(awaitControl("Mac output volume").isEnabled)
+                        click("Refresh output devices")
+                        onMain {
+                            h.outputCatalog(catalogRevision, listOf(
+                                DeskDeckOutputRoute(speakerID, "MacBook Pro Speakers"),
+                                DeskDeckOutputRoute(airpodsID, "AirPods Pro (USB-C)"),
+                            ), version = 7)
+                        }
                         click("MacBook Pro Speakers")
                         awaitControl("AirPods Pro (USB-C)")
-                        capture(activity, "desk-deck-v5-menu-light")
+                        capture(activity, "desk-deck-output-menu-light")
                         click("AirPods Pro (USB-C)")
                         val commands = h.channels.flatMap { c -> c.sent.mapNotNull(DeskDeckMessage::decode).filter { it.kind == 4L } }
                         assertTrue("Selecting an output route sends action 10 for the chosen route",
@@ -645,12 +662,12 @@ class DeskDeckSurfaceTests {
                 powerState = 3, powerPercent = 72, powerSource = 2,
             ).encode())
         }
-        suspend fun outputCatalog(catalogRevision: String, routes: List<DeskDeckOutputRoute>) {
+        suspend fun outputCatalog(catalogRevision: String, routes: List<DeskDeckOutputRoute>, version: Long = 5) {
             val subscription = channel.sent.mapNotNull(DeskDeckMessage::decode).last { it.kind == 2L }.subscription
-            deck.handle(channel.descriptor, DeskDeckMessage(
-                kind = 12, version = 5, subscription = subscription,
+            assertEquals(DataHandling.HANDLED, deck.handle(channel.descriptor, DeskDeckMessage(
+                kind = 12, version = version, subscription = subscription,
                 page = 0, pageCount = 1, catalogRevision = catalogRevision, outputRoutes = routes,
-            ).encode())
+            ).encode()))
         }
         fun requests() = channel.sent.mapNotNull(FindDeviceMessage::decode).filter { it.kind == 2L }
         fun deckCommands() = channels.sumOf { c -> c.sent.mapNotNull(DeskDeckMessage::decode).count { it.kind == 4L } }

@@ -2,9 +2,11 @@
 // Presents update review, release-check settings and the Android installation handoff.
 package io.github.anisharyal09.anice.update
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -110,19 +113,7 @@ internal fun UpdateReviewSheet(
         // Native dialog and popup roots reset density; retain the app's text-size preference.
         CompositionLocalProvider(LocalDensity provides density) {
             Column(Modifier.fillMaxWidth().heightIn(max = height)) {
-                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("App update", style = MaterialTheme.typography.titleMedium)
-                        Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
-                            Text(release.version.tag, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                    IconButton(onClick = dismissSheet, modifier = Modifier.size(48.dp)) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Close update review", Modifier.size(20.dp))
-                    }
-                }
+                UpdateSheetHeader("App update", release.version.tag, "Close update review", dismissSheet)
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(notesScroll)
                     .padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (status) {
@@ -190,6 +181,23 @@ internal fun UpdateReviewSheet(
     }
 }
 
+@Composable
+internal fun UpdateSheetHeader(title: String, version: String, closeLabel: String, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.small) {
+                Text(version, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+            }
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = closeLabel, Modifier.size(20.dp))
+        }
+    }
+}
+
 internal fun downloadSummary(bytes: Long, total: Long?): String {
     fun megabytes(value: Long) = String.format(Locale.getDefault(), "%.1f MB", value.coerceAtLeast(0L) / 1_000_000.0)
     return "Downloaded ${megabytes(bytes)}" + (total?.takeIf { it > 0 }?.let { " of ${megabytes(it)}" } ?: "")
@@ -197,15 +205,40 @@ internal fun downloadSummary(bytes: Long, total: Long?): String {
 
 @Composable
 internal fun UpdateSettings(manager: AndroidUpdateManager) {
-    if (!manager.inAppUpdatesEnabled) return
-    val beta by manager.includeBeta.collectAsState()
-    val automaticChecks by manager.automaticChecks.collectAsState()
-    val status by manager.status.collectAsState()
-    val release by manager.available.collectAsState()
-    UpdateSettingsContent(beta, automaticChecks, status, release?.version?.tag,
-        manager::setIncludeBeta, manager::setAutomaticChecks) { manager.check(force = true) }
+    val notes = BundledWhatsNew.installed
+    val context = LocalContext.current
+    val reviewing by manager.reviewing.collectAsState()
+    var showingHighlights by remember { mutableStateOf(false) }
+    val onWhatsNew = notes?.let { { showingHighlights = true } }
+    if (manager.inAppUpdatesEnabled) {
+        val beta by manager.includeBeta.collectAsState()
+        val automaticChecks by manager.automaticChecks.collectAsState()
+        val status by manager.status.collectAsState()
+        val release by manager.available.collectAsState()
+        UpdateSettingsContent(beta, automaticChecks, status, release?.version?.tag,
+            manager::setIncludeBeta, manager::setAutomaticChecks, onCheck = { manager.check(force = true) },
+            onWhatsNew = onWhatsNew)
+    } else if (onWhatsNew != null) {
+        Text("Updates are managed by your app store.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        WhatsNewAction(onWhatsNew)
+    }
+    LaunchedEffect(reviewing) { if (reviewing) showingHighlights = false }
+    if (showingHighlights && !reviewing && notes != null) {
+        WhatsNewSheet(notes, onDismiss = { showingHighlights = false },
+            onGitHub = if (manager.inAppUpdatesEnabled) {
+                {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notes.pageUrl)))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "No browser is available.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else null)
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UpdateSettingsContent(
     beta: Boolean,
@@ -215,6 +248,7 @@ internal fun UpdateSettingsContent(
     onBetaChange: (Boolean) -> Unit,
     onAutomaticChecksChange: (Boolean) -> Unit,
     onCheck: () -> Unit,
+    onWhatsNew: (() -> Unit)? = null,
 ) {
     var optionsExpanded by rememberSaveable { mutableStateOf(false) }
     BetaUpdatePreference(checked = beta, onCheckedChange = onBetaChange)
@@ -247,18 +281,27 @@ internal fun UpdateSettingsContent(
         val checkWidth = with(density) {
             textMeasurer.measure(checkLabel, MaterialTheme.typography.labelLarge).size.width.toDp()
         } + if (status == UpdateStatus.Checking) 20.dp else 0.dp
-        if (maxWidth < optionsWidth + checkWidth + 8.dp) {
+        val spacing = 12.dp
+        val highlightsWidth = if (onWhatsNew == null) 0.dp else
+            maxOf(ButtonDefaults.MinWidth, with(density) {
+                textMeasurer.measure("What’s new", MaterialTheme.typography.labelLarge).size.width.toDp()
+            }) + spacing
+        val checkActions: @Composable () -> Unit = {
+            if (onWhatsNew != null) WhatsNewAction(onWhatsNew)
+            UpdateCheckAction(status, idle, onCheck)
+        }
+        if (maxWidth < optionsWidth + maxOf(ButtonDefaults.MinWidth, checkWidth) + highlightsWidth + 8.dp) {
             Column(Modifier.fillMaxWidth()) {
                 UpdateOptionsDisclosure(optionsExpanded) { optionsExpanded = !optionsExpanded }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    UpdateCheckAction(status, idle, onCheck)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.End)) {
+                    checkActions()
                 }
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 UpdateOptionsDisclosure(optionsExpanded) { optionsExpanded = !optionsExpanded }
-                UpdateCheckAction(status, idle, onCheck)
+                Row(horizontalArrangement = Arrangement.spacedBy(spacing)) { checkActions() }
             }
         }
     }
@@ -277,6 +320,17 @@ internal fun UpdateSettingsContent(
         Text("Automatic checks are off.", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun WhatsNewAction(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.small,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) { Text("What’s new") }
 }
 
 @Composable

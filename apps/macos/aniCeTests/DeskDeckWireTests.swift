@@ -92,6 +92,66 @@ final class DeskDeckWireTests: XCTestCase {
     XCTAssertEqual(DeskDeckCPU.percentage(previous: [], current: [1, 2, 3, 4]), -1)
   }
 
+  func testOutputCatalogPagesAndInvalidationsUseTheActiveSubscriptionVersion() async throws {
+    for version in Int64(5)...7 {
+      let channel = MockSecuredChannel(instance: "desk-deck-output-\(version)", transport: "lan")
+      var outputs = [DeskDeckNativeOutput(device: 1, uid: "speaker", name: "Speakers")]
+      let model = MacDeskDeckModel(availableOutputs: { outputs })
+      let descriptor = channel.descriptor
+      defer {
+        model.shutdown()
+        UserDefaults.standard.removeObject(forKey: "desk-deck.apps.\(descriptor.peer.fingerprint)")
+      }
+      let subscription = UUID().uuidString.lowercased()
+      model.available(channel)
+      let subscribe = MacDeskDeckMessage(version: version, kind: 2, fields: [.text(subscription)])
+      if case .handled = await model.handle(try subscribe.encode(), on: descriptor) {} else {
+        XCTFail("Desk Deck v\(version) subscription rejected")
+      }
+      let request = MacDeskDeckMessage(version: version, kind: 11, fields: [.text(subscription), .integer(0)])
+      if case .handled = await model.handle(try request.encode(), on: descriptor) {} else {
+        XCTFail("Output catalog request rejected")
+      }
+      func catalogMessages(_ kind: Int64) throws -> [MacDeskDeckMessage] {
+        try channel.sentData.compactMap(MacDeskDeckMessage.decode)
+          .filter { $0.kind == kind && $0.string(0) == subscription }
+      }
+      var pages = try catalogMessages(12)
+      for _ in 0..<50 where pages.isEmpty {
+        try await Task.sleep(for: .milliseconds(10))
+        pages = try catalogMessages(12)
+      }
+      let initial = try XCTUnwrap(pages.first)
+      XCTAssertEqual(initial.version, version)
+      XCTAssertEqual(initial.number(2), 1)
+
+      outputs = []
+      if case .handled = await model.handle(try request.encode(), on: descriptor) {} else {
+        XCTFail("Output catalog refresh rejected")
+      }
+      var invalidations = try catalogMessages(13).filter { $0.string(1) != initial.string(3) }
+      for _ in 0..<50 where invalidations.isEmpty || pages.count < 2 {
+        try await Task.sleep(for: .milliseconds(10))
+        invalidations = try catalogMessages(13).filter { $0.string(1) != initial.string(3) }
+        pages = try catalogMessages(12)
+      }
+      let invalidation = try XCTUnwrap(invalidations.last)
+      let refreshed = try XCTUnwrap(pages.last)
+      XCTAssertEqual(pages.count, 2)
+      XCTAssertEqual(invalidation.version, version)
+      XCTAssertEqual(refreshed.version, version)
+      XCTAssertNotEqual(refreshed.string(3), initial.string(3))
+      XCTAssertEqual(refreshed.string(3), invalidation.string(1))
+      XCTAssertEqual(refreshed.fields[4], .array([]))
+
+      let stop = MacDeskDeckMessage(version: version, kind: 6, fields: [.text(subscription)])
+      _ = await model.handle(try stop.encode(), on: descriptor)
+      if case .discarded = await model.handle(try request.encode(), on: descriptor) {} else {
+        XCTFail("Stopped subscription accepted an output catalog request")
+      }
+    }
+  }
+
   func testSharedDevicePowerFixturesPreserveUnknownPercentage() throws {
     let root = try SessionFixtures().root("device-power-vectors")
     let valid = try XCTUnwrap(root["valid"] as? [[String: Any]])

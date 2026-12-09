@@ -35,6 +35,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.anisharyal09.anice.BuildConfig
 import io.github.anisharyal09.anice.MainActivity
 import io.github.anisharyal09.anice.features.nowplaying.MediaController
 import io.github.anisharyal09.anice.features.nowplaying.MediaView
@@ -44,11 +45,13 @@ import io.github.anisharyal09.anice.ui.theme.AniCeTheme
 import io.github.anisharyal09.anice.update.AndroidUpdateManager
 import io.github.anisharyal09.anice.update.AvailableRelease
 import io.github.anisharyal09.anice.update.BetaUpdatePreference
+import io.github.anisharyal09.anice.update.BundledWhatsNew
 import io.github.anisharyal09.anice.update.DiscoveryResult
 import io.github.anisharyal09.anice.update.ReleaseDiscovery
 import io.github.anisharyal09.anice.update.ReleaseResponse
 import io.github.anisharyal09.anice.update.ReleaseTransport
 import io.github.anisharyal09.anice.update.UpdateReviewSheet
+import io.github.anisharyal09.anice.update.UpdateSettings
 import io.github.anisharyal09.anice.update.UpdateSettingsContent
 import io.github.anisharyal09.anice.update.UpdateStatus
 import io.github.anisharyal09.anice.update.UpdateVersion
@@ -526,6 +529,7 @@ class SettingsRefinementTests {
             idle()
             assertNotNull(scheduler.getPendingJob(UPDATE_JOB_ID))
             click("More options")
+            awaitLabel("Check for updates automatically")
             click("Check for updates automatically")
             assertFalse(manager.automaticChecks.value)
             assertFalse(preferences.getBoolean("automatic_checks", true))
@@ -545,6 +549,64 @@ class SettingsRefinementTests {
             runner.runOnMainSync { activity.finish() }
             scheduler.cancel(UPDATE_JOB_ID)
             assertTrue(preferences.edit().clear().commit())
+        }
+    }
+
+    @Test fun whatsNewOpensBundledNotesWithoutCheckingForUpdates() {
+        assumeEmulator()
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val context = runner.targetContext
+        val name = "whats-new-test-${UUID.randomUUID()}"
+        val preferences = context.getSharedPreferences(name, 0)
+        val notes = requireNotNull(BundledWhatsNew.installed)
+        val calls = AtomicInteger()
+        val layouts = listOf(Triple(false, 1f, 360), Triple(true, 1.2f, 280))
+        try {
+            for (directUpdates in listOf(true, false)) for ((dark, scale, width) in layouts) {
+                val activity = runner.startActivitySync(
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ) as MainActivity
+                try {
+                    runner.runOnMainSync {
+                        val manager = AndroidUpdateManager(context, ReleaseDiscovery(preferences, ReleaseTransport { _, _, _ ->
+                            calls.incrementAndGet()
+                            ReleaseResponse(200, "[]")
+                        }), inAppUpdatesEnabled = directUpdates, automaticLifecycleEnabled = false)
+                        activity.setContent {
+                            Fixture(dark, scale) {
+                                Column(Modifier.widthIn(max = width.dp).fillMaxWidth().padding(12.dp)) {
+                                    UpdateSettings(manager)
+                                }
+                            }
+                        }
+                    }
+                    idle()
+                    awaitLabel("What’s new")
+                    if (directUpdates) {
+                        val highlights = bounds(clickable(find(root(), "What’s new")))
+                        val check = bounds(clickable(find(root(), "Check for updates")))
+                        assertTrue("The update actions must not overlap", !Rect.intersects(highlights, check))
+                    } else {
+                        awaitLabel("Updates are managed by your app store.")
+                        assertNull(find(root(), "Check for updates"))
+                        assertNull(find(root(), "Include beta releases"))
+                    }
+                    click("What’s new")
+                    awaitLabel(notes.headline)
+                    awaitLabel(notes.versionLabel(BuildConfig.VERSION_NAME))
+                    if (directUpdates) awaitLabel("View on GitHub")
+                    else assertNull(find(root(), "View on GitHub"))
+                    capture("whats-new-${if (dark) "dark" else "light"}-${width}-${if (directUpdates) "direct" else "store"}")
+                    if (dark) pressBack() else click("Close What’s new")
+                    awaitNoLabel(notes.headline)
+                    assertEquals("Reading bundled highlights must not check for a release", 0, calls.get())
+                } finally {
+                    runner.runOnMainSync { activity.finish() }
+                    runner.waitForIdleSync()
+                }
+            }
+        } finally {
+            context.deleteSharedPreferences(name)
         }
     }
 
@@ -1470,7 +1532,12 @@ class SettingsRefinementTests {
     }
     private fun root(): AccessibilityNodeInfo? {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        if (Build.VERSION.SDK_INT >= 34) automation.clearCache()
+        if (Build.VERSION.SDK_INT >= 34) {
+            automation.clearCache()
+        } else {
+            // Reapplying the service info invalidates cached nodes on older Android versions.
+            automation.serviceInfo = automation.serviceInfo
+        }
         return automation.rootInActiveWindow
     }
     private fun find(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {

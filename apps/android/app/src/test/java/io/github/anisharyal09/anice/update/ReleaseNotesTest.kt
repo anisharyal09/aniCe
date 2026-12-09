@@ -9,6 +9,24 @@ import org.junit.Test
 import java.util.Locale
 
 class ReleaseNotesTest {
+    @Test fun bundledHighlightsOnlyApplyToTheirInstalledReleaseOrDevelopmentBuild() {
+        val notes = BundledWhatsNew.current
+        if (notes.releaseTag != null) assertNotNull(UpdateVersion.parse(notes.releaseTag))
+        assertTrue(notes.headline.isNotBlank())
+        assertTrue(ReleaseNotes.blocks(notes.notes, notes.releaseTag).count { it.marker == "•" } >= 2)
+        val beta = notes.copy(releaseTag = "v1.2.3-beta.2")
+        assertTrue(beta.appliesTo("1.2.3-beta.2", developmentBuild = false))
+        assertFalse(beta.appliesTo("1.2.3", developmentBuild = false))
+        assertFalse(beta.appliesTo("1.2.4", developmentBuild = true))
+        assertFalse(notes.copy(releaseTag = "v1.2.3-dev").appliesTo("1.2.3-dev", developmentBuild = true))
+        assertEquals("$RELEASE_ROOT/tag/v1.2.3-beta.2", beta.pageUrl)
+
+        val development = notes.copy(releaseTag = null)
+        assertTrue(development.appliesTo("1.2.3", developmentBuild = true))
+        assertFalse(development.appliesTo("1.2.3", developmentBuild = false))
+        assertEquals("v1.2.3 · Development build", development.versionLabel("1.2.3"))
+    }
+
     @Test fun headingsAndIndentedListsDoNotExposeTheSourceMarker() {
         val raw = "<!-- anice-source:abcdef -->\r\n\r\n# Release\r\n## Changes\r\n- **Fixed** downloads\r\n  * Nested item\r\n1. First step"
         val blocks = ReleaseNotes.blocks(raw)

@@ -832,17 +832,19 @@ private fun AudioOutputCard(
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (routeSample != null) {
                 val routeBusy = owner.isBusy(10L)
-                val hasRoutes = owner.outputCatalogLoaded && owner.outputRoutes.isNotEmpty()
-                val canInteractSelector = fresh && routeSwitchAvailable && !routeBusy &&
-                    (owner.outputCatalogLoaded || !owner.outputCatalogLoading)
+                val catalogState = owner.outputCatalogState
+                val hasRoutes = catalogState == DeskDeckOutputCatalogState.LOADED && owner.outputRoutes.isNotEmpty()
+                val refreshing = catalogState == DeskDeckOutputCatalogState.LOADING
+                val canInteractSelector = fresh && routeSwitchAvailable && !routeBusy && !refreshing
                 val selectorLabel = when {
                     !routeSwitchAvailable -> owner.selectedOutputName(routeSample)
-                        .takeIf { owner.outputCatalogLoaded && it != "Unavailable" }
+                        .takeIf { hasRoutes && it != "Unavailable" }
                         ?: "Output switching unavailable"
                     routeBusy -> "Switching output…"
                     hasRoutes -> owner.selectedOutputName(routeSample)
-                    owner.outputCatalogLoaded -> "No available Mac outputs"
-                    owner.outputCatalogLoading -> "Loading Mac outputs…"
+                    catalogState == DeskDeckOutputCatalogState.LOADED -> "No available Mac outputs"
+                    refreshing -> "Loading Mac outputs…"
+                    catalogState == DeskDeckOutputCatalogState.FAILED -> "Couldn’t load Mac outputs"
                     else -> "Load Mac output devices"
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -854,13 +856,13 @@ private fun AudioOutputCard(
                         Text("Output device", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         TextButton(
                             onClick = owner::refreshOutputRoutes,
-                            enabled = fresh && routeSwitchAvailable && !routeBusy,
+                            enabled = canInteractSelector,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier.heightIn(min = 48.dp)
                                 .semantics { contentDescription = "Refresh output devices" },
                         ) {
                             Text(
-                                if (owner.outputCatalogLoading) "Refreshing…" else "Refresh",
+                                if (refreshing) "Refreshing…" else "Refresh",
                                 maxLines = 1,
                                 softWrap = false,
                             )

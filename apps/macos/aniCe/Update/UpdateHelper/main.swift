@@ -11,6 +11,7 @@ func argument(_ name: String) -> String? {
 }
 
 func fail(_ record: MacUpdateRecord, keepingStaging: Bool = false) -> Never {
+  guard MacUpdateRecord.load()?.nonce == record.nonce else { exit(1) }
   var record = record
   record.phase = .failed
   if (try? record.write()) == nil { MacUpdateRecord.remove(ifOwnedBy: record.nonce) }
@@ -21,10 +22,6 @@ func fail(_ record: MacUpdateRecord, keepingStaging: Bool = false) -> Never {
 func isRunning(_ pid: Int32) -> Bool {
   if kill(pid, 0) == 0 { return true }
   return errno == EPERM
-}
-
-func installRecordExists() -> Bool {
-  FileManager.default.fileExists(atPath: MacUpdateRecord.recordURL.path)
 }
 
 func bundleInfo(_ url: URL) -> NSDictionary? {
@@ -50,8 +47,12 @@ func openApp(_ url: URL) -> Bool {
   return launcher.terminationStatus == 0
 }
 
-func restorePreviousApp(_ record: MacUpdateRecord) -> Never {
-  guard MacUpdateRecovery.restorePreviousBundle(record, swap: swapBundles, launch: openApp) else {
+func restorePreviousApp(_ record: MacUpdateRecord, installed: MacUpdateBundleIdentity,
+  previous: MacUpdateBundleIdentity) -> Never {
+  // A package manager may have replaced the app while the helper was waiting for launch.
+  guard MacUpdateRecovery.ownsInstalledBundle(record, identity: installed) else { exit(0) }
+  guard MacUpdateBundleIdentity(at: record.bundleURL) == previous,
+    MacUpdateRecovery.restorePreviousBundle(record, swap: swapBundles, launch: openApp) else {
     fail(record, keepingStaging: true)
   }
   try? FileManager.default.removeItem(at: record.stagingURL)
@@ -82,7 +83,9 @@ while isRunning(pid) {
 }
 
 let destination = URL(fileURLWithPath: record.destination, isDirectory: true)
-guard let staged = bundleInfo(record.bundleURL),
+guard let previous = MacUpdateBundleIdentity(at: destination),
+  let installed = MacUpdateBundleIdentity(at: record.bundleURL),
+  let staged = bundleInfo(record.bundleURL),
   staged["CFBundleIdentifier"] as? String == "io.github.anisharyal09.anice",
   staged["CFBundleShortVersionString"] as? String == String(record.targetTag.dropFirst()),
   staged["CFBundleVersion"] as? String == String(record.targetCode),
@@ -96,30 +99,34 @@ do {
 } catch { fail(record) }
 
 record.phase = .installing
+guard MacUpdateRecovery.ownsInstalledBundle(record, identity: previous) else { exit(0) }
 do { try record.write() } catch { fail(record) }
 
+guard MacUpdateRecovery.ownsInstalledBundle(record, identity: previous) else { exit(0) }
+guard MacUpdateBundleIdentity(at: record.bundleURL) == installed else { fail(record) }
 guard swapBundles(record.bundleURL, destination) else { fail(record) }
-record.phase = .installed
-try? record.write()
 
+// The app can confirm an .installing record once the target runs. Don't recreate it after confirmation.
+guard MacUpdateRecovery.ownsInstalledBundle(record, identity: installed) else { exit(0) }
 if !openApp(destination) {
   // The staged path now holds the previous bundle; exchange it back before giving up.
-  restorePreviousApp(record)
+  restorePreviousApp(record, installed: installed, previous: previous)
 }
 
 // The new build proves startup by clearing its install record from the main window.
 let startupDeadline = Date().addingTimeInterval(30)
 while Date() < startupDeadline {
-  if !installRecordExists() { exit(0) }
+  if !FileManager.default.fileExists(atPath: MacUpdateRecord.recordURL.path) { exit(0) }
   usleep(250_000)
 }
 // Confirmation can arrive between the final poll and the rollback; never undo a confirmed launch.
-guard installRecordExists() else { exit(0) }
+guard MacUpdateRecovery.ownsInstalledBundle(record, identity: installed) else { exit(0) }
 if let launchedApp = runningApp(at: destination, excluding: pid) {
   _ = launchedApp.terminate()
   let terminationDeadline = Date().addingTimeInterval(5)
   while !launchedApp.isTerminated && Date() < terminationDeadline { usleep(100_000) }
-  if !launchedApp.isTerminated { _ = launchedApp.forceTerminate() }
+  if !launchedApp.isTerminated, MacUpdateRecovery.ownsInstalledBundle(record, identity: installed) {
+    _ = launchedApp.forceTerminate()
+  }
 }
-guard installRecordExists() else { exit(0) }
-restorePreviousApp(record)
+restorePreviousApp(record, installed: installed, previous: previous)

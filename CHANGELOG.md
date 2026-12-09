@@ -16,6 +16,10 @@ Shared product changes, repository structure, documentation and development conv
 
 - Rename the Runtime workflow to **Android Emulator Tests** and run the API 29 and 36 suites on demand.
 
+### Fixed
+
+- Restore the Desk Deck audio-output picker across supported Mac and Android versions.
+
 ## [v1.0.0]
 
 Application release v1.0.0, build 1000099.

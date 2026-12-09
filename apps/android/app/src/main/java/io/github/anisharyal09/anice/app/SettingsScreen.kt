@@ -44,6 +44,8 @@ import io.github.anisharyal09.anice.ui.theme.saveAppearance
 import io.github.anisharyal09.anice.ui.theme.AniCeWordmark
 import io.github.anisharyal09.anice.ui.theme.fontScalePreference
 import io.github.anisharyal09.anice.ui.theme.saveFontScale
+import io.github.anisharyal09.anice.update.BundledWhatsNew
+import io.github.anisharyal09.anice.update.UpdateSettings
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 
@@ -212,9 +214,9 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (app.updates.inAppUpdatesEnabled) {
+                    if (app.updates.inAppUpdatesEnabled || BundledWhatsNew.installed != null) {
                         PreferenceSection("Updates") {
-                            io.github.anisharyal09.anice.update.UpdateSettings(app.updates)
+                            UpdateSettings(app.updates)
                         }
                     }
 

@@ -7,6 +7,7 @@ import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
 import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
+import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
@@ -127,22 +128,130 @@ class DeskDeckControllerTests {
         owner.stop()
     }
 
-    @Test fun firstSampleCancellingAnOutstandingSubscriptionSendKeepsDeckLive() = runBlocking {
+    @Test fun firstSampleStartsCatalogReadsAndRenewalBeforeSubscriptionSendReturns() = runBlocking {
         val peer = DeviceIdentity("mac-id", "Mac", "macos", "key", "fingerprint")
         val sendBlocked = CompletableDeferred<Unit>()
+        val renew = CompletableDeferred<Unit>()
+        var deliveredSample = false
         val channel = FakeChannel(ChannelDescriptor("lan-live", "lan", peer)) { bytes ->
             if (DeskDeckMessage.decode(bytes)?.kind == 2L) sendBlocked.await()
         }
-        val owner = DeskDeckController(Dispatchers.Unconfined, clock = { 1_000L }, wait = { awaitCancellation() })
+        val owner = DeskDeckController(Dispatchers.Unconfined, clock = { 1_000L }, wait = { millis ->
+            if (millis == 5_000L && deliveredSample && !renew.isCompleted) renew.await()
+            else awaitCancellation()
+        })
 
         owner.available(channel)
         owner.start(peer)
-        owner.handle(channel.descriptor, DeskDeckMessage(kind = 1, version = 2, actions = 1).encode())
+        owner.handle(channel.descriptor, DeskDeckMessage(kind = 1, version = 7, actions = 32).encode())
         val subscription = channel.messages().single { it.kind == 2L }.subscription
 
-        assertEquals(DataHandling.HANDLED, owner.handle(channel.descriptor, sample(subscription, 1).encode()))
-        assertEquals(DeskDeckConnectionState.LIVE, owner.connectionState)
-        owner.stop()
+        try {
+            deliveredSample = true
+            assertEquals(DataHandling.HANDLED, owner.handle(channel.descriptor,
+                sample(subscription, 1).copy(version = 7, actions = 32).encode()))
+            assertEquals(DeskDeckConnectionState.LIVE, owner.connectionState)
+            assertEquals(7L, channel.messages().single { it.kind == 8L }.version)
+            assertEquals(7L, channel.messages().single { it.kind == 11L }.version)
+            renew.complete(Unit)
+            assertEquals(1, channel.messages().count { it.kind == 7L })
+            sendBlocked.complete(Unit)
+            assertEquals(1, channel.messages().count { it.kind == 11L })
+        } finally { owner.stop() }
+    }
+
+    @Test fun outputCatalogTimesOutAndRetriesWithoutPublishingPartialOrObsoleteRoutes() = runBlocking {
+        val peer = DeviceIdentity("mac-id", "Mac", "macos", "key", "fingerprint")
+        val channel = FakeChannel(ChannelDescriptor("outputs", "lan", peer))
+        val deadlines = Channel<CompletableDeferred<Unit>>(Channel.UNLIMITED)
+        val owner = DeskDeckController(Dispatchers.Unconfined, clock = { 1_000L }, wait = { millis ->
+            if (millis != 8_000L) awaitCancellation()
+            val deadline = CompletableDeferred<Unit>()
+            check(deadlines.trySend(deadline).isSuccess)
+            deadline.await()
+        })
+        val route = DeskDeckOutputRoute("00000000-0000-0000-0000-000000000001", "Speakers")
+        val secondRoute = DeskDeckOutputRoute("00000000-0000-0000-0000-000000000002", "Headphones")
+        val revision = "00000000-0000-0000-0000-000000000003"
+        val replacementRevision = "00000000-0000-0000-0000-000000000004"
+
+        owner.available(channel)
+        owner.handle(channel.descriptor, DeskDeckMessage(kind = 1, version = 7, actions = 32).encode())
+        owner.start(peer)
+        val subscription = channel.messages().single { it.kind == 2L }.subscription
+        val page = DeskDeckMessage(kind = 12, version = 5, subscription = subscription,
+            page = 0, pageCount = 2, catalogRevision = revision, outputRoutes = listOf(route))
+        suspend fun receive(message: DeskDeckMessage) = owner.handle(channel.descriptor, message.encode())
+        try {
+            val sample = sample(subscription, 1).copy(version = 7, actions = 32)
+            assertEquals(DataHandling.DISCARDED, receive(sample.copy(version = 5)))
+            assertEquals(DataHandling.HANDLED, receive(sample))
+            assertEquals(DeskDeckOutputCatalogState.LOADING, owner.outputCatalogState)
+            assertFalse(owner.refreshOutputRoutes())
+            assertEquals(DataHandling.HANDLED, receive(page))
+            assertEquals(listOf(0L, 1L), channel.messages().filter { it.kind == 11L }.map { it.page })
+            assertTrue(owner.outputRoutes.isEmpty())
+            assertFalse(owner.selectOutputRoute(route.id))
+
+            val changed = DeskDeckMessage(kind = 13, version = 5, subscription = subscription,
+                catalogRevision = replacementRevision)
+            assertEquals(DataHandling.HANDLED, receive(changed))
+            assertEquals(DataHandling.DISCARDED, receive(page))
+            assertEquals(DataHandling.HANDLED, receive(changed))
+            assertEquals(3, channel.messages().count { it.kind == 11L })
+            assertTrue(deadlines.tryReceive().getOrThrow().complete(Unit))
+            assertEquals(DeskDeckOutputCatalogState.FAILED, owner.outputCatalogState)
+            assertTrue(owner.readingsAreFresh)
+            assertEquals(DataHandling.DISCARDED, receive(page.copy(catalogRevision = replacementRevision)))
+            owner.capacityAvailable(channel.descriptor)
+            assertEquals(3, channel.messages().count { it.kind == 11L })
+
+            assertTrue(owner.refreshOutputRoutes())
+            assertEquals(DataHandling.DISCARDED, receive(page.copy(subscription = replacementRevision)))
+            assertEquals(DataHandling.HANDLED, receive(page.copy(version = 7, catalogRevision = replacementRevision)))
+            assertEquals(DataHandling.DISCARDED, receive(page.copy(page = 1, pageCount = 3,
+                catalogRevision = replacementRevision, outputRoutes = listOf(secondRoute))))
+            assertEquals(DataHandling.HANDLED, receive(page.copy(page = 1,
+                catalogRevision = replacementRevision, outputRoutes = listOf(secondRoute))))
+            assertEquals(DeskDeckOutputCatalogState.LOADED, owner.outputCatalogState)
+            assertEquals(listOf(route, secondRoute), owner.outputRoutes)
+            assertTrue(owner.selectOutputRoute(secondRoute.id))
+            val command = channel.messages().single { it.kind == 4L }
+            assertEquals(7L, command.version)
+            assertEquals(replacementRevision, command.revision)
+        } finally {
+            owner.stop()
+            deadlines.close()
+        }
+        assertEquals(DeskDeckOutputCatalogState.IDLE, owner.outputCatalogState)
+        assertTrue(owner.outputRoutes.isEmpty())
+    }
+
+    @Test fun outputCatalogWaitsForCapacityAndCancelsABlockedSendOnRetirement() = runBlocking {
+        val peer = DeviceIdentity("mac-id", "Mac", "macos", "key", "fingerprint")
+        var requests = 0
+        var cancelled = false
+        val channel = FakeChannel(ChannelDescriptor("outputs", "lan", peer)) { bytes ->
+            if (DeskDeckMessage.decode(bytes)?.kind == 11L) {
+                if (++requests == 1) throw SessionBackpressure()
+                try { awaitCancellation() } finally { cancelled = true }
+            }
+        }
+        val owner = DeskDeckController(Dispatchers.Unconfined, clock = { 1_000L }, wait = { awaitCancellation() })
+        owner.available(channel)
+        owner.handle(channel.descriptor, DeskDeckMessage(kind = 1, version = 6, actions = 32).encode())
+        owner.start(peer)
+        try {
+            assertEquals(1, requests)
+            owner.capacityAvailable(channel.descriptor)
+            owner.capacityAvailable(channel.descriptor)
+            assertEquals(2, requests)
+            owner.retired(channel.descriptor)
+            assertTrue(cancelled)
+            assertEquals(DeskDeckOutputCatalogState.IDLE, owner.outputCatalogState)
+            owner.capacityAvailable(channel.descriptor)
+            assertEquals(2, requests)
+        } finally { owner.stop() }
     }
 
     @Test fun healthyTransportStaysPinnedAndRetiredCommandsCannotAffectReplacement() = runBlocking {

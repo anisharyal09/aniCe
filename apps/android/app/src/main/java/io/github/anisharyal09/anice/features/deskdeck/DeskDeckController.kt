@@ -11,11 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.anisharyal09.anice.infrastructure.connections.*
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
+import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.util.UUID
 
 enum class DeskDeckConnectionState { DISCONNECTED, OPENING, LIVE, STALE, FAILED }
+internal enum class DeskDeckOutputCatalogState { IDLE, LOADING, LOADED, FAILED }
 
 data class DeskDeckHistoryPoint(val elapsedMillis: Long, val cpuPercent: Int?, val memoryPercent: Int?)
 
@@ -86,9 +88,7 @@ class DeskDeckController(
         var outputCatalogRevision = ""
         var outputCatalogPageCount = 0L
         val outputCatalogPages = mutableMapOf<Long, List<DeskDeckOutputRoute>>()
-        val requestedOutputCatalogPages = mutableSetOf<Long>()
-        val pendingOutputCatalogRetries = mutableSetOf<Long>()
-        var outputRoutes = emptyList<DeskDeckOutputRoute>()
+        var requestedOutputCatalogPage: Long? = null
     }
 
     private val links = mutableMapOf<String, Link>()
@@ -101,6 +101,8 @@ class DeskDeckController(
     private var openingTimeoutJob: Job? = null
     private var freshnessJob: Job? = null
     private var renewalJob: Job? = null
+    private var outputCatalogTimeoutJob: Job? = null
+    private var outputCatalogSubmission: Job? = null
     private var interactiveScreenshotExpiryJob: Job? = null
     private val submissionJobs = mutableMapOf<Long, Job>()
     private val timeoutJobs = mutableMapOf<Long, Job>()
@@ -133,8 +135,7 @@ class DeskDeckController(
     var history by mutableStateOf<List<DeskDeckHistoryPoint>>(emptyList()); private set
     var shortcuts by mutableStateOf<List<DeskDeckShortcut>>(emptyList()); private set
     var outputRoutes by mutableStateOf<List<DeskDeckOutputRoute>>(emptyList()); private set
-    var outputCatalogLoaded by mutableStateOf(false); private set
-    var outputCatalogLoading by mutableStateOf(false); private set
+    internal var outputCatalogState by mutableStateOf(DeskDeckOutputCatalogState.IDLE); private set
     var pinnedShortcutIDs by mutableStateOf<Set<String>>(emptySet()); private set
     var interactiveScreenshotActive by mutableStateOf(false); private set
 
@@ -190,17 +191,8 @@ class DeskDeckController(
     fun cancelScreenshot(): Boolean = command(11, value = -1L, target = "cancel", revision = "")
     fun refreshOutputRoutes(): Boolean {
         val link = activeLink() ?: return false
-        if (link.protocolVersion < 5L || link.subscription.isEmpty()) return false
-        link.outputCatalogRevision = ""
-        link.outputCatalogPageCount = 0
-        link.outputCatalogPages.clear()
-        link.requestedOutputCatalogPages.clear()
-        link.pendingOutputCatalogRetries.clear()
-        link.outputRoutes = emptyList()
-        outputRoutes = emptyList()
-        outputCatalogLoaded = false
-        outputCatalogLoading = true
-        requestOutputCatalogPage(link, 0)
+        if (outputCatalogState == DeskDeckOutputCatalogState.LOADING || link.protocolVersion < 5L || link.subscription.isEmpty()) return false
+        loadOutputCatalog(link)
         return true
     }
     fun selectedOutputName(sample: DeskDeckSnapshot?): String =
@@ -225,9 +217,6 @@ class DeskDeckController(
             snapshot = null
             history = emptyList()
             shortcuts = emptyList()
-            outputRoutes = emptyList()
-            outputCatalogLoaded = false
-            outputCatalogLoading = false
             pinnedShortcutIDs = emptySet()
             snapshotPeerFingerprint = target.fingerprint
             actionFeedbackValues = emptyMap()
@@ -262,9 +251,6 @@ class DeskDeckController(
         clearCachedSnapshot()
         history = emptyList()
         shortcuts = emptyList()
-        outputRoutes = emptyList()
-        outputCatalogLoaded = false
-        outputCatalogLoading = false
         pinnedShortcutIDs = emptySet()
         actionFeedbackValues = emptyMap()
         shortcutFeedbackValues = emptyMap()
@@ -311,8 +297,9 @@ class DeskDeckController(
         if (action == 2L && value !in 0L..1L) return false
         if (action == 6L && (!current.outputSupported || current.outputTarget != target || current.outputRevision != revision || value !in 0L..100L)) return false
         if (action == 8L && (value != -1L || revision != link.catalogRevision || link.shortcuts.none { it.id == target })) return false
-        if (action == 10L && (current.protocolVersion < 5L || current.actions and 32L == 0L ||
-                revision != link.outputCatalogRevision || link.outputRoutes.none { it.id == target })) return false
+        if (action == 10L && (outputCatalogState != DeskDeckOutputCatalogState.LOADED ||
+                current.protocolVersion < 5L || current.actions and 32L == 0L ||
+                revision != link.outputCatalogRevision || outputRoutes.none { it.id == target })) return false
         if (action == 11L) {
             if (current.protocolVersion < 6L || (current.actions and 64L) == 0L) return false
             val validScreenshot = when (target) {
@@ -436,16 +423,7 @@ class DeskDeckController(
             for (page in 0 until pageCount) {
                 if (page !in link.catalogPages && page !in link.requestedCatalogPages) requestCatalogPage(link, page)
             }
-            link.pendingOutputCatalogRetries.toList().forEach { page ->
-                link.pendingOutputCatalogRetries.remove(page)
-                requestOutputCatalogPage(link, page)
-            }
-            if (link.protocolVersion >= 5L) {
-                val outputPageCount = link.outputCatalogPageCount.coerceAtLeast(1L)
-                for (page in 0 until outputPageCount) {
-                    if (page !in link.outputCatalogPages && page !in link.requestedOutputCatalogPages) requestOutputCatalogPage(link, page)
-                }
-            }
+            requestOutputCatalogPage(link)
         }
     }
 
@@ -466,7 +444,11 @@ class DeskDeckController(
             }
             return DataHandling.HANDLED
         }
-        if (!visible || peer != descriptor.peer || activeTransport != descriptor.transport || message.subscription != link.subscription || message.version != link.protocolVersion) return DataHandling.DISCARDED
+        // Older Macs advertised v6/v7 but encoded these two read-only catalog replies as v5.
+        val legacyOutputCatalog = message.version == 5L && link.protocolVersion > 5L && message.kind in 12L..13L
+        if (!visible || peer != descriptor.peer || activeTransport != descriptor.transport ||
+            message.subscription != link.subscription || (message.version != link.protocolVersion && !legacyOutputCatalog)
+        ) return DataHandling.DISCARDED
         if (message.kind == 3L) {
             if (message.sequence <= link.lastSequence) return DataHandling.DISCARDED
             link.lastSequence = message.sequence
@@ -491,7 +473,7 @@ class DeskDeckController(
             connectionState = DeskDeckConnectionState.LIVE
             status = "Live · ${descriptor.peer.deviceName}"
             feedback = ""
-            openingJob?.cancel(); openingJob = null
+            // A sample can arrive before the subscribe send returns; let it start catalog reads and renewal.
             openingTimeoutJob?.cancel(); openingTimeoutJob = null
             if (message.version == DESK_DECK_CAPTURE_STATE_VERSION) {
                 val selectionActive = (message.actions and DESK_DECK_SELECTION_ACTIVE) != 0L
@@ -501,6 +483,7 @@ class DeskDeckController(
                 setInteractiveScreenshot(selectionActive)
             }
             startFreshnessWatch(generation, descriptor, link.subscription)
+            startSubscriptionFollowup(link)
             return DataHandling.HANDLED
         }
         if (message.kind == 9L && link.protocolVersion >= 2L) {
@@ -532,37 +515,26 @@ class DeskDeckController(
             return DataHandling.HANDLED
         }
         if (message.kind == 12L && link.protocolVersion >= 5L) {
-            if (!link.requestedOutputCatalogPages.contains(message.page) || message.pageCount !in 1L..4L) return DataHandling.DISCARDED
+            if (outputCatalogState != DeskDeckOutputCatalogState.LOADING ||
+                link.requestedOutputCatalogPage != message.page) return DataHandling.DISCARDED
             if (link.outputCatalogRevision.isNotEmpty() && link.outputCatalogRevision != message.catalogRevision) return DataHandling.DISCARDED
+            if (link.outputCatalogPageCount != 0L && link.outputCatalogPageCount != message.pageCount) return DataHandling.DISCARDED
             link.outputCatalogRevision = message.catalogRevision
             link.outputCatalogPageCount = message.pageCount
             link.outputCatalogPages[message.page] = message.outputRoutes
-            link.requestedOutputCatalogPages.remove(message.page)
-            link.pendingOutputCatalogRetries.remove(message.page)
-            val nextPage = (0L until link.outputCatalogPageCount).firstOrNull { it !in link.outputCatalogPages }
-            if (nextPage != null) requestOutputCatalogPage(link, nextPage)
-            link.outputRoutes = link.outputCatalogPages.toSortedMap().values.flatten().take(32)
-            val loaded = link.outputCatalogPages.size.toLong() == link.outputCatalogPageCount
-            if (activeTransport == descriptor.transport) {
-                outputRoutes = link.outputRoutes
-                outputCatalogLoaded = loaded
-                outputCatalogLoading = !loaded
+            link.requestedOutputCatalogPage = null
+            if (link.outputCatalogPages.size.toLong() == link.outputCatalogPageCount) {
+                outputRoutes = link.outputCatalogPages.toSortedMap().values.flatten()
+                finishOutputCatalogLoad(DeskDeckOutputCatalogState.LOADED)
+            } else {
+                requestOutputCatalogPage(link)
             }
             return DataHandling.HANDLED
         }
         if (message.kind == 13L && link.protocolVersion >= 5L) {
-            link.outputCatalogRevision = message.catalogRevision
-            link.outputCatalogPageCount = 0
-            link.outputCatalogPages.clear()
-            link.requestedOutputCatalogPages.clear()
-            link.pendingOutputCatalogRetries.clear()
-            link.outputRoutes = emptyList()
-            if (activeTransport == descriptor.transport) {
-                outputRoutes = emptyList()
-                outputCatalogLoaded = false
-                outputCatalogLoading = true
+            if (link.outputCatalogRevision != message.catalogRevision || outputCatalogState == DeskDeckOutputCatalogState.IDLE) {
+                loadOutputCatalog(link, message.catalogRevision)
             }
-            requestOutputCatalogPage(link, 0)
             return DataHandling.HANDLED
         }
         if (message.kind == 5L) {
@@ -662,21 +634,6 @@ class DeskDeckController(
                 pinnedShortcutIDs = emptySet()
             }
         }
-        if (version >= 5L) {
-            link.outputCatalogRevision = ""
-            link.outputCatalogPageCount = 0
-            link.outputCatalogPages.clear()
-            link.requestedOutputCatalogPages.clear()
-            link.pendingOutputCatalogRetries.clear()
-            link.outputRoutes = emptyList()
-            outputRoutes = emptyList()
-            outputCatalogLoaded = false
-            outputCatalogLoading = true
-        } else {
-            outputRoutes = emptyList()
-            outputCatalogLoaded = false
-            outputCatalogLoading = false
-        }
         val request = DeskDeckMessage(kind = 2, version = version, subscription = subscription).encode()
         openingJob?.cancel()
         openingTimeoutJob?.cancel()
@@ -699,23 +656,11 @@ class DeskDeckController(
                 link.channel.sendData(request)
                 if (!isCurrent(link.channel.descriptor, subscription, ownedGeneration)) return@launch
                 timing("event=subscription_submitted duration_ms=${clock() - submissionStarted}")
-                if (version >= 2L) {
-                    requestCatalogPage(link, 0)
-                    if (version >= 5L) requestOutputCatalogPage(link, 0)
-                    renewalJob?.cancel()
-                    renewalJob = scope.launch {
-                        while (isCurrent(link.channel.descriptor, subscription, ownedGeneration)) {
-                            wait(RENEWAL_INTERVAL_MILLIS)
-                            if (!isCurrent(link.channel.descriptor, subscription, ownedGeneration)) break
-                            try { link.channel.sendData(DeskDeckMessage(kind = 7, version = version, subscription = subscription).encode()) }
-                            catch (_: Exception) { }
-                        }
-                    }
-                }
+                startSubscriptionFollowup(link)
             } catch (_: CancellationException) {
                 return@launch
             } catch (_: Exception) {
-                if (isCurrent(link.channel.descriptor, subscription, ownedGeneration)) {
+                if (isCurrent(link.channel.descriptor, subscription, ownedGeneration) && link.lastSequence == 0L) {
                     openingTimeoutJob?.cancel()
                     openingTimeoutJob = null
                     connectionState = DeskDeckConnectionState.FAILED
@@ -727,6 +672,30 @@ class DeskDeckController(
         openingJob = submission
         timeout.start()
         submission.start()
+    }
+
+    private fun startSubscriptionFollowup(link: Link) {
+        val version = link.protocolVersion
+        if (version < 2L || renewalJob != null) return
+        val descriptor = link.channel.descriptor
+        val subscription = link.subscription
+        val ownedGeneration = generation
+        // Either the first sample or the subscribe submission can establish that the Mac has the subscription.
+        renewalJob = scope.launch {
+            while (isCurrent(descriptor, subscription, ownedGeneration)) {
+                wait(RENEWAL_INTERVAL_MILLIS)
+                if (!isCurrent(descriptor, subscription, ownedGeneration)) break
+                try {
+                    link.channel.sendData(DeskDeckMessage(kind = 7, version = version, subscription = subscription).encode())
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // A busy channel can use the next renewal before the lease expires.
+                }
+            }
+        }
+        requestCatalogPage(link, 0)
+        if (version >= 5L && outputCatalogState == DeskDeckOutputCatalogState.IDLE) loadOutputCatalog(link)
     }
 
     private fun startFreshnessWatch(ownedGeneration: Long, descriptor: ChannelDescriptor, subscription: String) {
@@ -800,6 +769,8 @@ class DeskDeckController(
         openingTimeoutJob?.cancel(); openingTimeoutJob = null
         freshnessJob?.cancel(); freshnessJob = null
         renewalJob?.cancel(); renewalJob = null
+        finishOutputCatalogLoad(DeskDeckOutputCatalogState.IDLE)
+        outputRoutes = emptyList()
         clearPendingCommands()
         val link = activeLink()
         val subscription = link?.subscription.orEmpty()
@@ -975,28 +946,63 @@ class DeskDeckController(
         }
     }
 
-    private fun requestOutputCatalogPage(link: Link, page: Long) {
+    private fun loadOutputCatalog(link: Link, revision: String = "") {
+        val descriptor = link.channel.descriptor
         val subscription = link.subscription
-        if (link.protocolVersion < 5L || subscription.isEmpty() || page !in 0L..3L ||
-            page in link.requestedOutputCatalogPages || page in link.outputCatalogPages) return
+        val ownedGeneration = generation
+        if (!isCurrent(descriptor, subscription, ownedGeneration)) return
+        outputCatalogSubmission?.cancel()
+        outputCatalogSubmission = null
+        link.outputCatalogRevision = revision
+        link.outputCatalogPageCount = 0
+        link.outputCatalogPages.clear()
+        link.requestedOutputCatalogPage = null
+        outputRoutes = emptyList()
+        outputCatalogState = DeskDeckOutputCatalogState.LOADING
+        if (outputCatalogTimeoutJob == null) {
+            val timeout = scope.launch(start = CoroutineStart.LAZY) {
+                wait(OUTPUT_CATALOG_TIMEOUT_MILLIS)
+                if (isCurrent(descriptor, subscription, ownedGeneration)) finishOutputCatalogLoad(DeskDeckOutputCatalogState.FAILED)
+            }
+            outputCatalogTimeoutJob = timeout
+            timeout.start()
+        }
+        requestOutputCatalogPage(link)
+    }
+
+    private fun finishOutputCatalogLoad(state: DeskDeckOutputCatalogState) {
+        outputCatalogTimeoutJob?.cancel()
+        outputCatalogTimeoutJob = null
+        outputCatalogSubmission?.cancel()
+        outputCatalogSubmission = null
+        outputCatalogState = state
+    }
+
+    private fun requestOutputCatalogPage(link: Link) {
+        if (link.protocolVersion < 5L || outputCatalogState != DeskDeckOutputCatalogState.LOADING ||
+            link.requestedOutputCatalogPage != null) return
+        val page = (0 until link.outputCatalogPageCount.coerceAtLeast(1L))
+            .firstOrNull { it !in link.outputCatalogPages } ?: return
+        val subscription = link.subscription
         val descriptor = link.channel.descriptor
         val ownedGeneration = generation
-        link.requestedOutputCatalogPages += page
-        scope.launch {
-            if (!isCurrent(descriptor, subscription, ownedGeneration)) {
-                if (link.subscription == subscription) link.requestedOutputCatalogPages.remove(page)
-                return@launch
-            }
+        if (!isCurrent(descriptor, subscription, ownedGeneration)) return
+        link.requestedOutputCatalogPage = page
+        outputCatalogSubmission?.cancel()
+        val submission = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 link.channel.sendData(DeskDeckMessage(kind = 11, version = link.protocolVersion,
                     subscription = subscription, page = page).encode())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: SessionBackpressure) {
+                if (outputCatalogSubmission === coroutineContext[Job]) link.requestedOutputCatalogPage = null
             } catch (_: Exception) {
-                if (isCurrent(descriptor, subscription, ownedGeneration)) {
-                    link.requestedOutputCatalogPages.remove(page)
-                    link.pendingOutputCatalogRetries += page
-                }
+                if (outputCatalogSubmission === coroutineContext[Job]) finishOutputCatalogLoad(DeskDeckOutputCatalogState.FAILED)
             }
         }
+        outputCatalogSubmission = submission
+        submission.start()
     }
 
     private fun applyShortcutLayout(link: Link, fingerprint: String) {
@@ -1064,6 +1070,7 @@ class DeskDeckController(
         const val CAPABILITY_TIMEOUT_MILLIS = 2_500L
         const val OPENING_TIMEOUT_MILLIS = 5_000L
         const val COMMAND_TIMEOUT_MILLIS = 6_000L
+        const val OUTPUT_CATALOG_TIMEOUT_MILLIS = 8_000L
         const val FULL_SCREENSHOT_BASE_TIMEOUT_MILLIS = 10_000L
         const val INTERACTIVE_SCREENSHOT_MAX_MILLIS = 180_000L
         const val RENEWAL_INTERVAL_MILLIS = 5_000L

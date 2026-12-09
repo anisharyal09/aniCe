@@ -275,7 +275,7 @@ struct MainWindowView: View {
 
   @ViewBuilder private var pendingRequestRows: some View {
     if let message = updates.recoveryMessage, !updates.recoveryBannerDismissed {
-      PendingRequestRow(title: "Previous update did not finish", detail: message,
+      PendingRequestRow(title: "Previous in-app update didn’t finish", detail: message,
         onDismiss: updates.dismissRecoveryBanner) {
           navigation.openSettings(section: "updates")
         }

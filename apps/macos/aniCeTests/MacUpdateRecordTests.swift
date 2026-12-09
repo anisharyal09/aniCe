@@ -4,6 +4,8 @@ import XCTest
 @testable import aniCe
 
 final class MacUpdateRecordTests: XCTestCase {
+  private let incomplete = "The in-app update to v0.4.0 didn’t finish. Check for updates to try again."
+
   private func record(nonce: String = UUID().uuidString, tag: String = "v0.4.0", code: Int = 40099,
     destination: String = "/Applications/aniCe.app", staging: String = "/Applications/.aniCe-update-abc",
     pins: [String] = [String(repeating: "a", count: 64)], created: Double = 1) -> MacUpdateRecord {
@@ -62,7 +64,7 @@ final class MacUpdateRecordTests: XCTestCase {
       let fixture = try recoveryFixture(phase, created: Date().timeIntervalSince1970 - MacUpdateRecovery.abandonedAfter - 1)
       defer { try? FileManager.default.removeItem(at: fixture.root) }
       XCTAssertEqual(MacUpdateRecovery.confirmStartup(version: "0.3.0", destination: fixture.destination,
-        recordURL: fixture.record), "The previous update did not complete. aniCe kept the installed version.")
+        recordURL: fixture.record), incomplete)
       XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.staging.path))
       XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.record.path))
     }
@@ -99,7 +101,7 @@ final class MacUpdateRecordTests: XCTestCase {
       }))
     XCTAssertEqual(events, ["swap", "launch"])
     XCTAssertEqual(MacUpdateRecovery.confirmStartup(version: "0.3.0", destination: fixture.destination,
-      recordURL: fixture.record), "The previous update did not complete. aniCe kept the installed version.")
+      recordURL: fixture.record), incomplete)
   }
 
   func testFailedRollbackPreservesRecoveryStateAndDoesNotLaunch() throws {
@@ -129,7 +131,7 @@ final class MacUpdateRecordTests: XCTestCase {
   func testFreshInstalledRecordIsLeftForTheLaunchingBuild() throws {
     let fixture = try recoveryFixture(.installed, created: Date().timeIntervalSince1970)
     defer { try? FileManager.default.removeItem(at: fixture.root) }
-    XCTAssertNil(MacUpdateRecovery.confirmStartup(version: "0.4.1", destination: fixture.destination,
+    XCTAssertNil(MacUpdateRecovery.confirmStartup(version: "0.3.0", destination: fixture.destination,
       recordURL: fixture.record))
     XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.staging.path))
     XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.record.path))
@@ -144,10 +146,41 @@ final class MacUpdateRecordTests: XCTestCase {
     let fixture = try recoveryFixture(.installed,
       created: Date().timeIntervalSince1970 - MacUpdateRecovery.abandonedAfter - 1)
     defer { try? FileManager.default.removeItem(at: fixture.root) }
-    XCTAssertNil(MacUpdateRecovery.confirmStartup(version: "0.4.1", destination: fixture.destination,
+    XCTAssertNil(MacUpdateRecovery.confirmStartup(version: "0.3.0", destination: fixture.destination,
       recordURL: fixture.record))
     XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.staging.path))
     XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.record.path))
+  }
+
+  func testExternalInstallSilentlySupersedesAStaleOrFailedUpdate() throws {
+    for phase in [MacUpdateRecord.Phase.failed, .prepared, .installing, .installed] {
+      for version in ["0.4.0", "0.4.1"] {
+        let fixture = try recoveryFixture(phase, created: Date().timeIntervalSince1970)
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        XCTAssertNil(MacUpdateRecovery.confirmStartup(version: version, destination: fixture.destination,
+          recordURL: fixture.record))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.staging.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.record.path))
+      }
+    }
+  }
+
+  func testRollbackOwnershipDoesNotSurviveExternalReplacementAtTheSamePath() throws {
+    let fixture = try recoveryFixture(.installed)
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let update = try XCTUnwrap(MacUpdateRecord.load(from: fixture.record))
+    let staged = fixture.root.appendingPathComponent("Replacement.app", isDirectory: true)
+    try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: true)
+    let installed = try XCTUnwrap(MacUpdateBundleIdentity(at: staged))
+    XCTAssertFalse(MacUpdateRecovery.ownsInstalledBundle(update, identity: installed, recordURL: fixture.record))
+    try FileManager.default.moveItem(at: fixture.destination, to: update.bundleURL)
+    try FileManager.default.moveItem(at: staged, to: fixture.destination)
+    XCTAssertTrue(MacUpdateRecovery.ownsInstalledBundle(update, identity: installed, recordURL: fixture.record))
+    XCTAssertFalse(MacUpdateRecovery.ownsInstalledBundle(record(destination: fixture.destination.path),
+      identity: installed, recordURL: fixture.record))
+    try FileManager.default.moveItem(at: fixture.destination, to: staged)
+    try FileManager.default.createDirectory(at: fixture.destination, withIntermediateDirectories: false)
+    XCTAssertFalse(MacUpdateRecovery.ownsInstalledBundle(update, identity: installed, recordURL: fixture.record))
   }
 
   func testConditionalRemovalLeavesARecordOwnedByAnotherInstall() throws {
@@ -188,8 +221,8 @@ final class MacUpdateRecordTests: XCTestCase {
   func testFailedRecordReturnsMessageAndCleansStaging() throws {
     let fixture = try recoveryFixture(.failed)
     defer { try? FileManager.default.removeItem(at: fixture.root) }
-    XCTAssertEqual(MacUpdateRecovery.confirmStartup(version: "0.4.0", destination: fixture.destination,
-      recordURL: fixture.record), "The previous update did not complete. aniCe kept the installed version.")
+    XCTAssertEqual(MacUpdateRecovery.confirmStartup(version: "0.4.0-rc.1", destination: fixture.destination,
+      recordURL: fixture.record), incomplete)
     XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.staging.path))
     XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.record.path))
   }
@@ -198,7 +231,7 @@ final class MacUpdateRecordTests: XCTestCase {
     let fixture = try recoveryFixture(.failed)
     defer { try? FileManager.default.removeItem(at: fixture.root) }
     try FileManager.default.removeItem(at: fixture.staging)
-    XCTAssertNotNil(MacUpdateRecovery.confirmStartup(version: "0.4.0", destination: fixture.destination,
+    XCTAssertNotNil(MacUpdateRecovery.confirmStartup(version: "0.3.0", destination: fixture.destination,
       recordURL: fixture.record))
     XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.record.path))
   }

@@ -13,13 +13,20 @@ struct BundledWhatsNew {
     releaseTag: nil,
     headline: "A quicker way around aniCe",
     markdown: """
+    ## Fixed
+
+    - **Mac Desk Deck:** The audio output list loads again.
+
+    ## New on Mac
+
     - **Command Bar:** Press **⌃⌘A** (default) while aniCe is running, or **⌘K** inside aniCe. Try `status`, `find`, or `open messages`.
     - **Keyboard navigation:** Press **⌘1–⌘6** to switch destinations, **⌃Tab** or **⌃⇧Tab** to cycle sections, and **Tab** or **Shift+Tab** to move focus. **Esc** closes an open feature panel.
 
     ## Also worth trying
 
-    - **Desk Deck screenshots:** Capture the Mac screen or select an area from your phone. Full-screen capture requires Screen Recording access on Mac.
-    - **Audio Sharing (Experimental):** Listen to Mac audio on your phone or play eligible phone audio on your Mac over the local network.
+    - **Send from Quick Settings:** In phone **Settings → Features → Clipboard**, add the **Send to Mac** tile (Android 13+) to send copied text from the notification shade.
+    - **Sync Do Not Disturb:** In phone **Settings → Do Not Disturb**, allow access and turn on **Sync phone DND to Mac**. On Mac, choose the On and Off Shortcuts.
+    - **See phone alerts on Mac:** In phone **Settings → Notification sync**, enable access and pick apps under **Select apps**. Use **Mirror incoming calls** for supported calls. Some alerts offer action buttons on Mac.
     """,
     guideTopic: .commandBar
   )
@@ -63,14 +70,29 @@ struct WhatsNewSheet: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("What’s new").font(.system(size: 16 * fontScale, weight: .semibold))
-          .accessibilityAddTraits(.isHeader)
-        Text(notes.versionLabel(installedVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String))
-          .font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(scheme))
-        Text(notes.headline).font(.system(size: 14 * fontScale, weight: .medium)).padding(.top, 4)
+      HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("What’s new").font(.system(size: 20 * fontScale, weight: .semibold))
+            .accessibilityAddTraits(.isHeader)
+          Text(notes.versionLabel(installedVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String))
+            .font(.system(size: 12 * fontScale, weight: .medium))
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(AniCePalette.secondarySurface(scheme), in: RoundedRectangle(cornerRadius: 6))
+        }
+        Spacer()
+        Button { dismiss() } label: {
+          Image(systemName: "xmark").frame(width: 30, height: 30)
+        }
+        .buttonStyle(AniCeHoverButtonStyle())
+        .accessibilityLabel("Close What’s new")
+        .keyboardShortcut(.cancelAction)
       }
-      ReleaseNotesPanel(notes: notes.markdown, version: notes.releaseTag)
+      ViewThatFits(in: .vertical) {
+        highlights.fixedSize(horizontal: false, vertical: true)
+        ScrollView { highlights }.scrollIndicators(.visible)
+      }
+      .frame(maxHeight: 304)
+      Divider()
       HStack(spacing: 8) {
         Button("Open Guide") {
           dismiss()
@@ -78,11 +100,17 @@ struct WhatsNewSheet: View {
         }
         Spacer(minLength: 8)
         Link("View on GitHub", destination: notes.releaseURL)
-        Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
       }
       .buttonStyle(AniCeButtonStyle())
     }
     .foregroundStyle(AniCePalette.primaryText(scheme))
     .padding(24).frame(minWidth: 440, idealWidth: 520)
+  }
+
+  private var highlights: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text(notes.headline).font(.system(size: 15 * fontScale, weight: .semibold))
+      ReleaseNotesView(notes: notes.markdown, version: notes.releaseTag)
+    }
   }
 }
