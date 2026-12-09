@@ -184,6 +184,12 @@
 		B40100000000000000000002 /* aniCe/Features/Notifications/MacNotificationMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40200000000000000000002 /* aniCe/Features/Notifications/MacNotificationMirror.swift */; };
 		B40100000000000000000003 /* aniCeTests/Notifications/NotificationMirrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40200000000000000000003 /* aniCeTests/Notifications/NotificationMirrorTests.swift */; };
 		B40100000000000000000004 /* ../../protocol/test-vectors/notifications/notification-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = B40200000000000000000004 /* ../../protocol/test-vectors/notifications/notification-vectors.json */; };
+		F90100000000000000000001 /* CommandParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000001 /* CommandParser.swift */; };
+		F90100000000000000000002 /* CommandModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000002 /* CommandModels.swift */; };
+		F90100000000000000000003 /* CommandRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000003 /* CommandRouter.swift */; };
+		F90100000000000000000004 /* CommandBarWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000004 /* CommandBarWindow.swift */; };
+		F90100000000000000000005 /* CommandBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000005 /* CommandBarView.swift */; };
+		F90100000000000000000006 /* aniCeTests/CommandBar/CommandBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F90200000000000000000006 /* aniCeTests/CommandBar/CommandBarTests.swift */; };
 		AC0100000000000000000010 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AC0100000000000000000011 /* Assets.xcassets */; };
 		D10000000000000000000001 /* MacKeyboardTrackpadModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002; };
 		D10000000000000000000003 /* MacKeyboardTrackpadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004; };
@@ -408,6 +414,12 @@
 		B40200000000000000000002 /* aniCe/Features/Notifications/MacNotificationMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Notifications/MacNotificationMirror.swift"; sourceTree = SOURCE_ROOT; };
 		B40200000000000000000003 /* aniCeTests/Notifications/NotificationMirrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/Notifications/NotificationMirrorTests.swift"; sourceTree = SOURCE_ROOT; };
 		B40200000000000000000004 /* ../../protocol/test-vectors/notifications/notification-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/notifications/notification-vectors.json"; sourceTree = SOURCE_ROOT; };
+		F90200000000000000000001 /* CommandParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandParser.swift; sourceTree = "<group>"; };
+		F90200000000000000000002 /* CommandModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandModels.swift; sourceTree = "<group>"; };
+		F90200000000000000000003 /* CommandRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandRouter.swift; sourceTree = "<group>"; };
+		F90200000000000000000004 /* CommandBarWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandBarWindow.swift; sourceTree = "<group>"; };
+		F90200000000000000000005 /* CommandBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandBarView.swift; sourceTree = "<group>"; };
+		F90200000000000000000006 /* aniCeTests/CommandBar/CommandBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/CommandBar/CommandBarTests.swift"; sourceTree = SOURCE_ROOT; };
 		AC0100000000000000000011 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = aniCe/Assets.xcassets; sourceTree = SOURCE_ROOT; };
 		D10000000000000000000002 /* MacKeyboardTrackpadModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/KeyboardTrackpad/MacKeyboardTrackpadModel.swift"; sourceTree = SOURCE_ROOT; };
 		D10000000000000000000004 /* MacKeyboardTrackpadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/KeyboardTrackpad/MacKeyboardTrackpadView.swift"; sourceTree = SOURCE_ROOT; };
@@ -681,8 +693,21 @@
 				D1000000000000000000000A /* KeyboardTrackpad */,
 				D50000000000000000000003 /* DeskDeck */,
                 D70000000000000000000007 /* DndSync */,
+				F90300000000000000000001 /* CommandBar */,
 			);
 			path = Features;
+			sourceTree = "<group>";
+		};
+		F90300000000000000000001 /* CommandBar */ = {
+			isa = PBXGroup;
+			children = (
+				F90200000000000000000001 /* CommandParser.swift */,
+				F90200000000000000000002 /* CommandModels.swift */,
+				F90200000000000000000003 /* CommandRouter.swift */,
+				F90200000000000000000004 /* CommandBarWindow.swift */,
+				F90200000000000000000005 /* CommandBarView.swift */,
+			);
+			path = CommandBar;
 			sourceTree = "<group>";
 		};
 		000000000000000000000304 /* DeviceIdentity */ = {
@@ -746,6 +771,7 @@
 				BEFDB145607840AA801D2346 /* ../../protocol/test-vectors/lan/lan-transfer-vectors.json */,
 				BEFDB145607840AA801D2347 /* ../../protocol/test-vectors/lan/lan-512-vectors.json */,
 				CB65A7E003DC10544E89E3FA /* aniCeTests/LanTests.swift */,
+				F90200000000000000000006 /* aniCeTests/CommandBar/CommandBarTests.swift */,
 				AF0100000000000000000004 /* LanRenewalTests.swift */,
 				088E75AB91963156C23260D5 /* aniCe/Infrastructure/Connections/MacLanSessionModel.swift */,
                 A0701A000000000000000002 /* LanRendezvous.swift */,
@@ -1036,6 +1062,11 @@
 				B30100000000000000000004 /* aniCe/Features/Sms/SmsView.swift in Sources */,
 				B40100000000000000000001 /* aniCe/Features/Notifications/NotificationWire.swift in Sources */,
 				B40100000000000000000002 /* aniCe/Features/Notifications/MacNotificationMirror.swift in Sources */,
+				F90100000000000000000001 /* CommandParser.swift in Sources */,
+				F90100000000000000000002 /* CommandModels.swift in Sources */,
+				F90100000000000000000003 /* CommandRouter.swift in Sources */,
+				F90100000000000000000004 /* CommandBarWindow.swift in Sources */,
+				F90100000000000000000005 /* CommandBarView.swift in Sources */,
 				D10000000000000000000001 /* MacKeyboardTrackpadModel.swift in Sources */,
 				D10000000000000000000003 /* MacKeyboardTrackpadView.swift in Sources */,
 				D20000000000000000000001 /* FloatingKeyboardWindow.swift in Sources */,
@@ -1104,6 +1135,7 @@
 				B30100000000000000000006 /* aniCeTests/Sms/SmsModelTests.swift in Sources */,
 				B30100000000000000000007 /* aniCeTests/Sms/SmsNotifierTests.swift in Sources */,
 				B40100000000000000000003 /* aniCeTests/Notifications/NotificationMirrorTests.swift in Sources */,
+				F90100000000000000000006 /* aniCeTests/CommandBar/CommandBarTests.swift in Sources */,
 				D1000000000000000000000C /* KeyboardTrackpadTests.swift in Sources */,
 				D10000000000000000000010 /* ClassicHIDAdapterTests.m in Sources */,
 				D30000000000000000000003 /* PhoneInputTests.swift in Sources */,

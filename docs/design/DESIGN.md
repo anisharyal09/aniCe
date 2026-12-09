@@ -84,6 +84,7 @@ Guide topics use the controls’ visible names and identify which device owns ea
 - **Menu-bar companion**: Compact popover (max 520 pt height) showing active device state, Now Playing, file transfers, quick actions, and pinned favorite shortcuts.
 - Companion overflow contains Manage devices, Settings and Quit; the visible Paste tray action and global shortcut provide tray access without a duplicate overflow entry.
 - **Quick Paste Tray**: Non-activating floating panel toggled via `⌥⌘V` with real-time clip filtering and smart previews.
+- **Command Bar**: Non-activating, rounded floating panel toggled globally via `⌃⌘A` (plus `⌘K` and **Window → Command Bar** in-app) with a persistent suggestions collapse/expand toggle for keyboard-first status readouts, permission-aware quick actions, fuzzy feature navigation, and confirmed remote actions without stealing host-app focus.
 
 ### Android layout
 - Home quick-access shortcuts wrap into rows, preserving labels and 48 dp targets without horizontal scrolling.

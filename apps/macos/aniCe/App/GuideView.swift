@@ -8,12 +8,15 @@ struct GuideTopicEntry: Identifiable {
   let summary: String
   let symbol: String
   let body: String
+  var detailsTitle: String? = nil
+  var detailsBody: String? = nil
   var id: GuideTopic { topic }
 
   @MainActor static var allEntries: [GuideTopicEntry] {
     let tray = GlobalShortcutPreferences.shared.binding(.tray).label
     let floatingKey = GlobalShortcutPreferences.shared.binding(.floatingKey).label
     let floatingKeyInput = GlobalShortcutPreferences.shared.binding(.floatingKeyInput).label
+    let commandBar = GlobalShortcutPreferences.shared.binding(.commandBar).label
     return [
       GuideTopicEntry(
         topic: .pairingAndConnection,
@@ -121,11 +124,20 @@ struct GuideTopicEntry: Identifiable {
         body: "With a live connection, Mac Features → Find Device rings the phone for up to 60 seconds or until stopped. Phone Settings → Permissions → Find Phone notifications controls incoming alert access. Ping Mac in phone Desk Deck requests a native Mac notification even when telemetry is stale. Alarm volume, Do Not Disturb and macOS Focus can limit alerts. Find Device does not track location, wake a sleeping Mac or start a stopped app."
       ),
       GuideTopicEntry(
+        topic: .commandBar,
+        title: "Command Bar & Shortcuts",
+        summary: "Keyboard-first status, quick actions, and navigation from anywhere on Mac.",
+        symbol: "terminal",
+        body: "Press \(commandBar) anywhere on this Mac (or ⌘K inside aniCe, or use the Navigate menu) to open the Command bar without leaving your current app. Start with status, find, or open messages—or drag the bar anywhere on screen and use the chevron beside the shortcut badge to hide or show suggestions on an empty prompt.\n\nUse ↑ and ↓ to highlight a row, Tab to complete a command, Return to run, and Esc or an outside click to dismiss. Mutating actions require an explicit selection or exact command; sensitive clipboard items and disconnecting ask for inline confirmation.\n\nInside the main window, ⌘1–⌘6 switch destinations, ⌃Tab and ⌃⇧Tab cycle primary sections, Tab and Shift+Tab move focus across buttons, toggles, and disclosures (Space or Return to activate), and Esc closes a visible feature panel.",
+        detailsTitle: "All built-in commands",
+        detailsBody: "• Status & discovery: status (s, st), peers (ls), bluetooth (when Bluetooth access or radio needs attention)\n• Device actions: find [peer] (ring, ping), clip send (cs), clip pause [11m|21m|45m|3h|9h|until] (cp), clip resume, media (play, pp)\n• Connections: connect [peer], disconnect, lan on [peer] (lan connect), lan off (lan disconnect), pause [duration|until], resume, pair\n• Transfers: review (incoming, accept) and transfer decline (decline, reject) when an offer is pending\n• Floating tools & navigation: tray, kbd, open overview, open devices, open features, open favourites, open messages, open files, open clipboard, open audio, open settings, open about, guide, minimize, support"
+      ),
+      GuideTopicEntry(
         topic: .companionAndShortcuts,
         title: "Menu bar, Favourites & Settings",
         summary: "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, Glass, and updates.",
         symbol: "star",
-        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)) and \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)). Use Settings → Appearance for theme, Native Glass and text size. Use Settings → General → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
+        body: "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows Clipboard tray (\(tray)), Floating Key (\(floatingKey)), \(GlobalShortcutAction.floatingKeyInput.title) (\(floatingKeyInput)) and Command bar (\(commandBar)). Use Settings → Appearance for theme, Native Glass and text size. Use Settings → General → Startup for opt-in Open aniCe at login. In Settings → Updates, you can check manually, choose automatic checks or opt into betas. Review release notes before installing."
       ),
     ]
   }
@@ -284,17 +296,34 @@ struct GuideView: View {
       if expanded { expandedTopics.insert(entry.topic) }
       else { expandedTopics.remove(entry.topic) }
     })) {
-      Text(entry.body)
-        .font(.system(size: 12 * fontScale))
-        .lineSpacing(3)
-        .foregroundStyle(AniCePalette.secondaryText(scheme))
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .textSelection(.enabled)
-        .padding(.leading, 48)
-        .padding(.trailing, 8)
-        .padding(.top, 4)
-        .padding(.bottom, 2)
+      VStack(alignment: .leading, spacing: 10) {
+        Text(entry.body)
+          .font(.system(size: 12 * fontScale))
+          .lineSpacing(3)
+          .foregroundStyle(AniCePalette.secondaryText(scheme))
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .textSelection(.enabled)
+
+        if let detailsTitle = entry.detailsTitle, let detailsBody = entry.detailsBody {
+          DisclosureGroup(detailsTitle) {
+            Text(detailsBody)
+              .font(.system(size: 12 * fontScale))
+              .lineSpacing(3)
+              .foregroundStyle(AniCePalette.secondaryText(scheme))
+              .fixedSize(horizontal: false, vertical: true)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .textSelection(.enabled)
+              .padding(.top, 4)
+          }
+          .font(.system(size: 12 * fontScale, weight: .medium))
+          .foregroundStyle(AniCePalette.primaryText(scheme))
+        }
+      }
+      .padding(.leading, 48)
+      .padding(.trailing, 8)
+      .padding(.top, 4)
+      .padding(.bottom, 2)
     } label: {
       HStack(spacing: 10) {
         Image(systemName: entry.symbol)

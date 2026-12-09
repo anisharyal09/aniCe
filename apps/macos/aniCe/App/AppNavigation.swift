@@ -44,6 +44,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
   case notificationsAndCalls
   case dndSync
   case findDeviceAndPing
+  case commandBar
   case companionAndShortcuts
 
   var id: Self { self }
@@ -53,7 +54,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
     case .pairingAndConnection, .permissions: .connect
     case .openLinkInMac, .filesAndEdgeDrop, .clipboardAndQuickSend, .pasteTrayAndPins: .shareAndFiles
     case .controlMac, .controlAndroidAndFloatingKey, .macDeskDeck, .nowPlayingAndAudio, .audioSharing: .control
-    case .messagesAndSms, .notificationsAndCalls, .dndSync, .findDeviceAndPing, .companionAndShortcuts: .syncAndAlerts
+    case .messagesAndSms, .notificationsAndCalls, .dndSync, .findDeviceAndPing, .commandBar, .companionAndShortcuts: .syncAndAlerts
     }
   }
 }
@@ -247,6 +248,14 @@ enum WindowAppearance: String, CaseIterable {
     details = false
   }
 
+  func selectAdjacent(offset: Int) {
+    let order = AppDestination.primary
+    guard !order.isEmpty else { return }
+    let current = order.firstIndex(of: destination) ?? 0
+    let next = (current + (offset % order.count) + order.count) % order.count
+    select(order[next])
+  }
+
   func showSettings(_ settingsRoute: SettingsRoute) {
     navigate {
       $0.destination = .settings
@@ -264,7 +273,12 @@ enum WindowAppearance: String, CaseIterable {
     }
   }
 
+  var isFeaturePanelVisible: Bool {
+    destination == .features && featurePanel != nil
+  }
+
   func closeFeature() {
+    guard isFeaturePanelVisible else { return }
     navigate {
       $0.featurePanel = nil
       $0.destination = $0.featureOrigin
