@@ -261,6 +261,23 @@ enum ReleaseNotes {
   }
 }
 
+struct ReleaseNotesPanel: View {
+  let notes: String
+  let version: String?
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    ScrollView {
+      ReleaseNotesView(notes: notes, version: version).padding(12)
+    }
+    .id(version)
+    .frame(height: 280)
+    .background(RoundedRectangle(cornerRadius: 8).fill(AniCePalette.secondarySurface(scheme)))
+    .overlay(RoundedRectangle(cornerRadius: 8).stroke(AniCePalette.separator(scheme)).allowsHitTesting(false))
+    .scrollIndicators(.visible)
+  }
+}
+
 struct ReleaseNotesView: View {
   private struct RenderedBlock {
     let block: ReleaseNoteBlock

@@ -42,9 +42,15 @@ Open the built-in offline **aniCe Guide** via **?** in the toolbar, **Features �
 
 If **Answer** on a Mac call alert doesn't pick up on the phone, answer directly on your phone while it rings (`Request sent to phone` confirms dispatch only). See [notification troubleshooting](features/NOTIFICATION_MIRRORING.md#if-an-alert-or-action-doesnt-work).
 
+### Command Bar & keyboard navigation on Mac
+
+- Press **⌃⌘A** while aniCe is running, or **⌘K** inside aniCe (**Navigate → Command Bar…**). Try `status`, `find`, or `open messages`. Use **↑**/**↓** to select, **Tab** to complete, **Return** to run, and **Esc** to dismiss. Change the global shortcut under **Settings → Shortcuts**.
+- In the main window, **⌘1–⌘6** jump to Overview, Devices, Features, Favourites, Settings and About. **⌃Tab**/**⌃⇧Tab** cycle sections, **Tab**/**Shift+Tab** move focus between controls, and **Esc** closes an open feature panel. The offline Guide’s **Command Bar & Shortcuts** topic lists all commands.
+
 ## Updates
 
-- aniCe checks GitHub Releases once daily and on launch when due (manual checks are always available under **Settings → Updates → Check for updates**). You can turn off automatic checks under **More options**.
+- **What’s new (Mac):** When available, open it from **Settings → Updates** for highlights bundled with the installed build. It works offline. **View on GitHub** opens GitHub Releases in your browser.
+- **Check for updates:** Look for newer releases under **Settings → Updates**. aniCe also checks GitHub Releases once daily and on launch when due. Turn off automatic checks under **More options**.
 - **Beta channel:** Stable releases are selected by default even on beta builds; enable **Include beta releases** to receive betas. Turning it off does not downgrade an installed beta.
 - **In-app install:** Android verifies the APK's package, version, and signing key before handing off to the system installer. Mac verifies the archive and signature, then swaps bundles atomically (keeping the previous bundle until the new window opens, rolling back on startup failure). Move `aniCe.app` out of Downloads/translocated paths before updating.
 

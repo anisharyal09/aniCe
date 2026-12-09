@@ -5,6 +5,28 @@ import AppKit
 import ServiceManagement
 import UserNotifications
 
+struct MacUpdateActions: View {
+  let checkDisabled: Bool
+  let onCheck: () -> Void
+  let onWhatsNew: (() -> Void)?
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) { actions }.fixedSize(horizontal: true, vertical: false)
+      VStack(alignment: .leading, spacing: 6) { actions }
+    }
+  }
+
+  @ViewBuilder private var actions: some View {
+    Button("Check for updates", action: onCheck)
+      .buttonStyle(AniCeButtonStyle()).disabled(checkDisabled)
+    if let onWhatsNew {
+      Button("What’s new", action: onWhatsNew)
+        .buttonStyle(AniCeButtonStyle(quiet: true))
+    }
+  }
+}
+
 protocol LaunchAtLoginServing {
   var status: SMAppService.Status { get }
   var isInApplications: Bool { get }
@@ -694,8 +716,11 @@ extension MainWindowView {
                       Text(message).font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
                     }
                     BetaUpdatePreference(checked: $updates.includeBeta)
-                    Button("Check for updates") { Task { await updates.check(force: true) } }
-                      .buttonStyle(AniCeButtonStyle()).disabled(updates.checking || updates.installing)
+                    MacUpdateActions(
+                      checkDisabled: updates.checking || updates.installing,
+                      onCheck: { Task { await updates.check(force: true) } },
+                      onWhatsNew: BundledWhatsNew.installed == nil ? nil : { showingWhatsNew = true }
+                    )
                     if updates.installing {
                       HStack {
                         ProgressView(value: updates.progress) { Text("Downloading update…") }

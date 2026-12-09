@@ -8,6 +8,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 - Add a draggable, non-activating **Command Bar** (`⌃⌘A` globally, customizable in **Settings → Shortcuts**, or `⌘K` and **Navigate → Command Bar…** inside aniCe) backed by a shared `CommandRouter` for `status`, `find`, `open messages`, and additional device, LAN, clipboard, and window actions, with inline confirmations for sensitive or destructive actions and a persistent empty-prompt suggestions toggle.
 - Add `⌘1`–`⌘6` destination shortcuts, `⌃Tab` / `⌃⇧Tab` section cycling, keyboard-only `Tab` / `Shift+Tab` focus traversal across buttons, toggles, and disclosures, and `Esc` dismissal for visible feature panels in the main window, plus a **Command Bar & Shortcuts** Guide topic with the full command list.
+- Show bundled, offline **What’s new** highlights in Settings → Updates, with links to the Command Bar guide and GitHub release notes.
 
 ## [v1.0.0]
 

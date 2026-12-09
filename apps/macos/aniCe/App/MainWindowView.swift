@@ -42,6 +42,7 @@ struct MainWindowView: View {
   @State var editingLocalName = false
   @State var nicknamePeer: DeviceIdentity?
   @State var updates = MacUpdateModel.shared
+  @State var showingWhatsNew = false
   @State var notificationPermissionStatus: UNAuthorizationStatus?
   var colorScheme: ColorScheme {
     WindowAppearance.stored(appearance).colorScheme(system: systemAppearance.colorScheme)
@@ -70,7 +71,11 @@ struct MainWindowView: View {
       .onChange(of: navigation.destination) { _, _ in presentPlayback() }
       .onChange(of: navigation.featurePanel) { _, _ in presentPlayback() }
       .onChange(of: playback.showOnMac) { _, _ in presentPlayback() }
-      .onDisappear { playback.presented("main", false); updates.windowClosed() }
+      .onDisappear {
+        playback.presented("main", false)
+        updates.windowClosed()
+        showingWhatsNew = false
+      }
       .onAppear {
         updateKeyboardTrackpadTargets()
         sms.isMessagesActive = { NSApp.isActive && navigation.destination == .features && navigation.featurePanel == .messages }
@@ -137,8 +142,14 @@ struct MainWindowView: View {
         MacNicknamePanel(model: pairing, peer: peer).preferredColorScheme(colorScheme)
       }
     }
+    .sheet(isPresented: $showingWhatsNew) {
+      if let notes = BundledWhatsNew.installed {
+        WhatsNewSheet(notes: notes) { navigation.openGuide(notes.guideTopic) }
+          .preferredColorScheme(colorScheme)
+      }
+    }
     .onKeyPress(.escape) {
-      guard !showingLocalIdentity, !editingLocalName, nicknamePeer == nil,
+      guard !showingLocalIdentity, !editingLocalName, nicknamePeer == nil, !showingWhatsNew,
             navigation.isFeaturePanelVisible else { return .ignored }
       navigation.closeFeature()
       return .handled

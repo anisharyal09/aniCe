@@ -998,6 +998,57 @@ final class BetaUpdatePreferenceTests: XCTestCase {
     XCTAssertEqual(renders, 48)
   }
 
+  func testUpdatesActionRowWrapsOnlyWhenItDoesNotFit() throws {
+    let name = "aniCe.UpdateActionsTests.\(UUID())", preferences = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { preferences.removePersistentDomain(forName: name) }
+    for scheme in [ColorScheme.light, .dark] {
+      for scale in [0.8, 1.0, 1.2] {
+        preferences.set(scale, forKey: "ui.fontScale")
+        var wideHeight: CGFloat = 0
+        for width in [360.0, 150.0] {
+          let row = MacUpdateActions(checkDisabled: true, onCheck: {}, onWhatsNew: {})
+            .frame(width: width, alignment: .leading)
+            .background(AniCePalette.surface(scheme))
+            .environment(\.colorScheme, scheme).defaultAppStorage(preferences)
+          let host = NSHostingView(rootView: row)
+          host.frame.size = host.fittingSize
+          host.layoutSubtreeIfNeeded()
+          XCTAssertEqual(host.bounds.width, width, accuracy: 1)
+          if width == 360 {
+            wideHeight = host.bounds.height
+            XCTAssertEqual(wideHeight, 32, accuracy: 2)
+          } else {
+            XCTAssertGreaterThan(host.bounds.height, wideHeight + 28)
+          }
+          try capture(host, name: "update-actions-\(scheme)-\(Int(width))-\(Int(scale * 100))")
+        }
+      }
+    }
+  }
+
+  func testWhatsNewSheetRendersWithBoundedNotesAtSupportedScales() throws {
+    let name = "aniCe.WhatsNewTests.\(UUID())", preferences = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { preferences.removePersistentDomain(forName: name) }
+    for scheme in [ColorScheme.light, .dark] {
+      for scale in [0.8, 1.2] {
+        preferences.set(scale, forKey: "ui.fontScale")
+        for width in [440.0, 520.0] {
+          let sheet = WhatsNewSheet(notes: .current, openGuide: {})
+            .frame(width: width)
+            .background(AniCePalette.surface(scheme))
+            .environment(\.colorScheme, scheme).defaultAppStorage(preferences)
+          let host = NSHostingView(rootView: sheet)
+          host.frame.size = host.fittingSize
+          host.layoutSubtreeIfNeeded()
+          XCTAssertEqual(host.bounds.width, width, accuracy: 1)
+          XCTAssertGreaterThan(host.bounds.height, 360)
+          XCTAssertLessThan(host.bounds.height, 500)
+          try capture(host, name: "whats-new-\(scheme)-\(Int(width))-\(Int(scale * 100))")
+        }
+      }
+    }
+  }
+
   private func capture(_ host: NSView, name: String) throws {
     let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
     host.cacheDisplay(in: host.bounds, to: bitmap)

@@ -435,19 +435,11 @@ struct MacUpdateNotice: View {
 struct MacUpdateReviewSheetContent: View {
   @Bindable var model: MacUpdateModel
   let release: AvailableMacRelease
-  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text("Update \(release.version.tag)").font(.title3.weight(.semibold))
-      ScrollView {
-        ReleaseNotesView(notes: release.notes, version: release.version.tag).padding(12)
-      }
-      .id(release.version.tag)
-      .frame(height: 280)
-      .background(RoundedRectangle(cornerRadius: 8).fill(AniCePalette.secondarySurface(scheme)))
-      .overlay(RoundedRectangle(cornerRadius: 8).stroke(AniCePalette.separator(scheme)).allowsHitTesting(false))
-      .scrollIndicators(.visible)
+      ReleaseNotesPanel(notes: release.notes, version: release.version.tag)
       ViewThatFits(in: .horizontal) {
         HStack {
           Button("Skip version") { model.skip(release.version) }.buttonStyle(AniCeButtonStyle())

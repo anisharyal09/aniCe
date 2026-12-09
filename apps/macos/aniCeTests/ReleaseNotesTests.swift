@@ -7,6 +7,42 @@ import XCTest
 @testable import aniCe
 
 final class ReleaseNotesTests: XCTestCase {
+  func testBundledHighlightsAreReadableMarkdown() {
+    let notes = BundledWhatsNew.current
+    if let tag = notes.releaseTag {
+      XCTAssertNotNil(UpdateVersion.parse(tag))
+    }
+    XCTAssertFalse(notes.headline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    let blocks = ReleaseNotes.blocks(notes.markdown, version: notes.releaseTag)
+    XCTAssertNotEqual(blocks, ReleaseNotes.blocks(""))
+    XCTAssertLessThan(blocks.count, ReleaseNotes.maxBlocks)
+    XCTAssertTrue(blocks.contains { $0.marker != nil })
+  }
+
+  func testBundledHighlightsRequireTheExactInstalledReleaseTag() {
+    for tag in ["v1.2.3", "v1.2.3-beta.2", "v1.2.3-rc.1"] {
+      let notes = BundledWhatsNew(releaseTag: tag, headline: "", markdown: "", guideTopic: nil)
+      XCTAssertTrue(notes.applies(to: String(tag.dropFirst()), developmentBuild: false))
+      XCTAssertFalse(notes.applies(to: "1.2.2", developmentBuild: false))
+      XCTAssertFalse(notes.applies(to: "1.2.4", developmentBuild: true))
+      XCTAssertFalse(notes.applies(to: nil, developmentBuild: true))
+      XCTAssertEqual(notes.releaseURL.absoluteString, "\(MacReleaseCatalog.root)/tag/\(tag)")
+    }
+    let beta = BundledWhatsNew(releaseTag: "v1.2.3-beta.2", headline: "", markdown: "", guideTopic: nil)
+    XCTAssertFalse(beta.applies(to: "1.2.3", developmentBuild: false))
+    let invalid = BundledWhatsNew(releaseTag: "v1.2.3-next.1", headline: "", markdown: "", guideTopic: nil)
+    XCTAssertFalse(invalid.applies(to: "1.2.3-next.1", developmentBuild: true))
+  }
+
+  func testUntaggedHighlightsAreDevelopmentOnly() {
+    let notes = BundledWhatsNew(releaseTag: nil, headline: "", markdown: "", guideTopic: nil)
+    XCTAssertTrue(notes.applies(to: "1.0.0", developmentBuild: true))
+    XCTAssertFalse(notes.applies(to: "1.0.0", developmentBuild: false))
+    XCTAssertEqual(notes.releaseURL.absoluteString, MacReleaseCatalog.root)
+    XCTAssertEqual(notes.versionLabel(installedVersion: "1.0.0"), "v1.0.0 · Development build")
+    XCTAssertEqual(notes.versionLabel(installedVersion: nil), "Development build")
+  }
+
   func testHeadingsAndIndentedListsDoNotExposeTheSourceMarker() {
     let raw = "<!-- anice-source:abcdef -->\r\n\r\n# Release\r\n## Changes\r\n- **Fixed** downloads\r\n  * Nested item\r\n1. First step"
     let blocks = ReleaseNotes.blocks(raw)

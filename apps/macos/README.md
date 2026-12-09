@@ -125,6 +125,8 @@ Product → Archive creates a Release app at `Products/Applications/aniCe.app`. 
 
 The GitHub release workflow overrides signing, embeds the update certificate pins and packages the signed helper. It currently uses a self-signed identity, without notarization. Developer ID distribution would require a deliberate signing/pin migration and notarization; see [Apple's distribution workflow](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution).
 
+- Before cutting a release, set `releaseTag` in [`WhatsNew.swift`](aniCe/Update/WhatsNew.swift) to the exact release tag and update the headline, Markdown highlights and optional Guide topic. `nil` marks development notes.
+
 ## Checks
 
 From the repository root:
