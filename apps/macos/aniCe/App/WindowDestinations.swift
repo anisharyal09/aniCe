@@ -5,28 +5,6 @@ import AppKit
 import ServiceManagement
 import UserNotifications
 
-struct MacUpdateActions: View {
-  let checkDisabled: Bool
-  let onCheck: () -> Void
-  let onWhatsNew: (() -> Void)?
-
-  var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 8) { actions }.fixedSize(horizontal: true, vertical: false)
-      VStack(alignment: .leading, spacing: 6) { actions }
-    }
-  }
-
-  @ViewBuilder private var actions: some View {
-    Button("Check for updates", action: onCheck)
-      .buttonStyle(AniCeButtonStyle()).disabled(checkDisabled)
-    if let onWhatsNew {
-      Button("What’s new", action: onWhatsNew)
-        .buttonStyle(AniCeButtonStyle(quiet: true))
-    }
-  }
-}
-
 protocol LaunchAtLoginServing {
   var status: SMAppService.Status { get }
   var isInApplications: Bool { get }
@@ -712,23 +690,22 @@ extension MainWindowView {
                 }
                 preferenceSection("Updates", id: "updates") {
                   VStack(alignment: .leading, spacing: 8) {
+                    BetaUpdatePreference(checked: $updates.includeBeta)
                     if let message = updates.recoveryMessage {
                       Text(message).font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
                     }
-                    BetaUpdatePreference(checked: $updates.includeBeta)
-                    MacUpdateActions(
-                      checkDisabled: updates.checking || updates.installing,
-                      onCheck: { Task { await updates.check(force: true) } },
-                      onWhatsNew: BundledWhatsNew.installed == nil ? nil : { showingWhatsNew = true }
-                    )
+                    if !updates.status.isEmpty {
+                      Text(updates.status).font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+                    }
                     if updates.installing {
-                      HStack {
+                      HStack(spacing: 8) {
                         ProgressView(value: updates.progress) { Text("Downloading update…") }
                         Button("Cancel") { updates.cancelInstall() }
+                          .buttonStyle(AniCeButtonStyle())
                       }
                     } else if updates.installProblem == nil, let release = updates.release {
                       Button("Install \(release.version.tag)") { updates.install(release.version) }
-                        .disabled(updates.checking)
+                        .buttonStyle(AniCeButtonStyle()).disabled(updates.checking)
                     }
                     if let error = updates.installError {
                       Text(error).font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.error(colorScheme))
@@ -737,9 +714,14 @@ extension MainWindowView {
                     }
                     if let release = updates.release, updates.installProblem != nil || updates.installError != nil {
                       Button("Open \(release.version.tag) on GitHub") { NSWorkspace.shared.open(release.pageURL) }
+                        .buttonStyle(AniCeButtonStyle())
                     }
-                    if !updates.status.isEmpty { Text(updates.status).font(.system(size: 12 * fontScale)) }
-                    AutomaticUpdateCheckOptions(checked: $updates.automaticChecks)
+                    MacUpdateActions(
+                      automaticChecks: $updates.automaticChecks,
+                      checkDisabled: updates.checking || updates.installing,
+                      onCheck: { Task { await updates.check(force: true) } },
+                      onWhatsNew: BundledWhatsNew.installed == nil ? nil : { showingWhatsNew = true }
+                    )
                   }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                 }
                 preferenceSection("Connection", id: "connection") {

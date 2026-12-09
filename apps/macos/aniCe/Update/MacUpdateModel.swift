@@ -337,29 +337,80 @@ import UserNotifications
   func cancelInstall() { installTask?.cancel() }
 }
 
-struct AutomaticUpdateCheckOptions: View {
-  @Binding var checked: Bool
+struct MacUpdateActions: View {
+  @Binding var automaticChecks: Bool
+  let checkDisabled: Bool
+  let onCheck: () -> Void
+  let onWhatsNew: (() -> Void)?
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @State private var expanded: Bool
   @Environment(\.colorScheme) private var scheme
 
-  init(checked: Binding<Bool>, expanded: Bool = false) {
-    _checked = checked
+  init(automaticChecks: Binding<Bool>, checkDisabled: Bool, onCheck: @escaping () -> Void,
+    onWhatsNew: (() -> Void)?, expanded: Bool = false) {
+    _automaticChecks = automaticChecks
+    self.checkDisabled = checkDisabled
+    self.onCheck = onCheck
+    self.onWhatsNew = onWhatsNew
     _expanded = State(initialValue: expanded)
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      DisclosureGroup("More options", isExpanded: $expanded) {
-        Toggle("Check for updates automatically", isOn: $checked)
-          .toggleStyle(AniCePreferenceToggleStyle(description:
-            checked ? "Checks once daily and on launch when due." : "Manual checks remain available."))
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 12) {
+          optionsButton
+          Spacer(minLength: 0)
+          checkButtons
+        }
+        VStack(alignment: .leading, spacing: 4) {
+          optionsButton
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { checkButtons }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .trailing, spacing: 4) { checkButtons }
+          }
+          .frame(maxWidth: .infinity, alignment: .trailing)
+        }
       }
-      if !checked && !expanded {
+      if expanded {
+        Toggle("Check for updates automatically", isOn: $automaticChecks)
+          .toggleStyle(AniCePreferenceToggleStyle(description:
+            automaticChecks ? "Checks once daily and on launch when due." : "Manual checks remain available."))
+      } else if !automaticChecks {
         Text("Automatic checks are off.")
           .font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(scheme))
       }
     }
+  }
+
+  private var optionsButton: some View {
+    Button { expanded.toggle() } label: {
+      HStack(spacing: 4) {
+        Text("More options")
+        Image(systemName: expanded ? "chevron.down" : "chevron.forward")
+          .font(.system(size: 9 * fontScale, weight: .semibold))
+          .accessibilityHidden(true)
+      }
+      .foregroundStyle(AniCePalette.secondaryText(scheme))
+    }
+    .buttonStyle(AniCeButtonStyle(quiet: true))
+    .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+  }
+
+  @ViewBuilder private var checkButtons: some View {
+    if let onWhatsNew {
+      Button(action: onWhatsNew) {
+        Text("What’s new").foregroundStyle(AniCePalette.secondaryText(scheme))
+      }
+      .buttonStyle(AniCeButtonStyle(quiet: true))
+    }
+    Button(action: onCheck) {
+      Text("Check for updates")
+        .foregroundStyle(AniCePalette.accent(scheme))
+        .padding(.horizontal, 12)
+    }
+    .buttonStyle(AniCeButtonStyle(quiet: true))
+    .disabled(checkDisabled)
   }
 }
 

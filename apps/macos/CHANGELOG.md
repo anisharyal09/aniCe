@@ -10,6 +10,10 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 - Add `⌘1`–`⌘6` destination shortcuts, `⌃Tab` / `⌃⇧Tab` section cycling, keyboard-only `Tab` / `Shift+Tab` focus traversal across buttons, toggles, and disclosures, and `Esc` dismissal for visible feature panels in the main window, plus a **Command Bar & Shortcuts** Guide topic with the full command list.
 - Show bundled, offline **What’s new** highlights in Settings → Updates, with links to the Command Bar guide and GitHub release notes.
 
+### Changed
+
+- Group **More options**, **What’s new**, and **Check for updates** below update status in Settings, with actions reflowing at narrow widths.
+
 ### Fixed
 
 - Use the negotiated Desk Deck version when sending audio-output pages and device-list changes.

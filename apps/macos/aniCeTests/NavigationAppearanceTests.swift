@@ -907,15 +907,15 @@ final class BetaUpdatePreferenceTests: XCTestCase {
     defer { preferences.removePersistentDomain(forName: name) }
     let model = MacUpdateModel(discovery: MacReleaseDiscovery(defaults: preferences))
     var manualChecks = 0
-    let content = VStack(alignment: .leading, spacing: 16) {
-      AutomaticUpdateCheckOptions(checked: Binding(get: { model.automaticChecks }, set: { model.automaticChecks = $0 }))
-      Button("Check for updates") { manualChecks += 1 }.buttonStyle(AniCeButtonStyle())
-    }
-    .font(.system(size: 13)).padding(14)
-    .frame(width: 340, height: 280, alignment: .topLeading)
-    .defaultAppStorage(preferences).disclosureGroupStyle(ClickableDisclosureStyle())
+    var highlightsOpened = 0
+    let automaticChecks = Binding(get: { model.automaticChecks }, set: { model.automaticChecks = $0 })
+    let content = MacUpdateActions(automaticChecks: automaticChecks, checkDisabled: false,
+      onCheck: { manualChecks += 1 }, onWhatsNew: { highlightsOpened += 1 })
+      .font(.system(size: 13)).padding(14)
+      .frame(width: 420, height: 220, alignment: .topLeading)
+      .defaultAppStorage(preferences)
     let host = NSHostingView(rootView: content)
-    let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 340, height: 280),
+    let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 420, height: 220),
       styleMask: [.titled], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.contentView = host
@@ -923,22 +923,22 @@ final class BetaUpdatePreferenceTests: XCTestCase {
     defer { window.close() }
     try await settle(host)
     XCTAssertTrue(model.automaticChecks)
-    try click(host, in: window, at: NSPoint(x: 70, y: 22))
+    try click(host, in: window, at: NSPoint(x: 62, y: 30))
     try await settle(host)
-    // Toggle is the first disclosed row, beneath the 16 pt disclosure and its shared 10 pt gap.
-    try click(host, in: window, at: NSPoint(x: 21, y: 49))
+    try click(host, in: window, at: NSPoint(x: 28, y: 62))
     try await settle(host)
     XCTAssertFalse(model.automaticChecks)
-    try click(host, in: window, at: NSPoint(x: 70, y: 22))
+    try click(host, in: window, at: NSPoint(x: 62, y: 30))
     try await settle(host)
-    // The off-state caption remains between the collapsed disclosure and manual action.
-    try click(host, in: window, at: NSPoint(x: 80, y: 77))
+    try click(host, in: window, at: NSPoint(x: 400, y: 30))
+    try click(host, in: window, at: NSPoint(x: 243, y: 30))
     try await settle(host)
     XCTAssertEqual(manualChecks, 1)
+    XCTAssertEqual(highlightsOpened, 1)
     XCTAssertFalse(model.automaticChecks)
-    try click(host, in: window, at: NSPoint(x: 70, y: 22))
+    try click(host, in: window, at: NSPoint(x: 62, y: 30))
     try await settle(host)
-    try click(host, in: window, at: NSPoint(x: 21, y: 49))
+    try click(host, in: window, at: NSPoint(x: 28, y: 62))
     try await settle(host)
     XCTAssertTrue(model.automaticChecks)
   }
@@ -973,20 +973,21 @@ final class BetaUpdatePreferenceTests: XCTestCase {
               let content = VStack(alignment: .leading, spacing: 8) {
                 Text("Updates").font(.system(size: 13 * scale, weight: .medium))
                 BetaUpdatePreference(checked: .constant(false))
-                Button("Check for updates") {}.buttonStyle(AniCeButtonStyle())
-                AutomaticUpdateCheckOptions(checked: .constant(checked), expanded: expanded)
+                Text("You’re up to date.").font(.system(size: 12 * scale))
+                  .foregroundStyle(AniCePalette.secondaryText(scheme))
+                MacUpdateActions(automaticChecks: .constant(checked), checkDisabled: false,
+                  onCheck: {}, onWhatsNew: {}, expanded: expanded)
               }
               .font(.system(size: 13 * scale)).padding(14).frame(width: width, alignment: .leading)
               .background(AniCePalette.surface(scheme)).environment(\.colorScheme, scheme)
               .tint(AniCePalette.primaryText(scheme)).defaultAppStorage(preferences)
-              .disclosureGroupStyle(ClickableDisclosureStyle())
               let host = NSHostingView(rootView: content)
               host.frame.size = host.fittingSize
               host.layoutSubtreeIfNeeded()
               XCTAssertEqual(host.bounds.width, width, accuracy: 1)
               XCTAssertGreaterThan(host.bounds.height, 90)
               XCTAssertLessThan(host.bounds.height, 360)
-              if expanded { XCTAssertGreaterThan(host.bounds.height, collapsedHeight + 20) }
+              if expanded { XCTAssertGreaterThan(host.bounds.height, collapsedHeight + (checked ? 20 : 12)) }
               else { collapsedHeight = host.bounds.height }
               try capture(host, name: "automatic-updates-\(checked ? "on" : "off")-\(expanded ? "expanded" : "collapsed")-\(scheme)-\(Int(width))-\(Int(scale * 100))")
               renders += 1
@@ -1005,8 +1006,8 @@ final class BetaUpdatePreferenceTests: XCTestCase {
       for scale in [0.8, 1.0, 1.2] {
         preferences.set(scale, forKey: "ui.fontScale")
         var wideHeight: CGFloat = 0
-        for width in [360.0, 150.0] {
-          let row = MacUpdateActions(checkDisabled: true, onCheck: {}, onWhatsNew: {})
+        for width in [420.0, 260.0, 180.0] {
+          let row = MacUpdateActions(automaticChecks: .constant(true), checkDisabled: true, onCheck: {}, onWhatsNew: {})
             .frame(width: width, alignment: .leading)
             .background(AniCePalette.surface(scheme))
             .environment(\.colorScheme, scheme).defaultAppStorage(preferences)
@@ -1014,11 +1015,13 @@ final class BetaUpdatePreferenceTests: XCTestCase {
           host.frame.size = host.fittingSize
           host.layoutSubtreeIfNeeded()
           XCTAssertEqual(host.bounds.width, width, accuracy: 1)
-          if width == 360 {
+          if width == 420 {
             wideHeight = host.bounds.height
-            XCTAssertEqual(wideHeight, 32, accuracy: 2)
+            XCTAssertEqual(wideHeight, 32, accuracy: 3)
+          } else if width == 260 {
+            XCTAssertEqual(host.bounds.height, wideHeight + 34, accuracy: 3)
           } else {
-            XCTAssertGreaterThan(host.bounds.height, wideHeight + 28)
+            XCTAssertGreaterThan(host.bounds.height, wideHeight + 60)
           }
           try capture(host, name: "update-actions-\(scheme)-\(Int(width))-\(Int(scale * 100))")
         }
