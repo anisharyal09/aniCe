@@ -52,15 +52,6 @@ struct CommandResult: Equatable, Sendable {
     self.disposition = disposition
     self.sourceID = sourceID
   }
-
-  var plainText: String {
-    var lines = [title]
-    if let detail, !detail.isEmpty { lines.append(detail) }
-    for row in rows {
-      lines.append("\(row.label): \(row.value)")
-    }
-    return lines.joined(separator: "\n")
-  }
 }
 
 /// Inline confirmation rendered inside the non-activating panel so modal alerts never steal host-app focus.
@@ -102,7 +93,6 @@ struct CommandSpec: Identifiable, Equatable {
   /// Gates bare-Return execution on fuzzy matches so remote/mutating actions require explicit selection or exact verb.
   let isMutatingOrRemote: Bool
   let availability: CommandAvailability
-  let disposition: CommandDisposition
   let usage: String?
   let priority: Int
 
@@ -115,7 +105,6 @@ struct CommandSpec: Identifiable, Equatable {
     symbol: String,
     isMutatingOrRemote: Bool = false,
     availability: CommandAvailability = .available,
-    disposition: CommandDisposition = .showResult,
     usage: String? = nil,
     priority: Int = 0
   ) {
@@ -127,7 +116,6 @@ struct CommandSpec: Identifiable, Equatable {
     self.symbol = symbol
     self.isMutatingOrRemote = isMutatingOrRemote
     self.availability = availability
-    self.disposition = disposition
     self.usage = usage
     self.priority = priority
   }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Validate release tags and produce deterministic Android build numbers."""
+"""Validate release tags and calculate Android and macOS build numbers."""
 import argparse
 import re
 

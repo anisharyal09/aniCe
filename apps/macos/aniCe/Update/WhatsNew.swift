@@ -10,7 +10,7 @@ struct BundledWhatsNew {
 
   // A nil tag keeps unreleased changes visible only in development builds.
   static let current = Self(
-    releaseTag: nil,
+    releaseTag: "v1.1.0-beta.1",
     headline: "A quicker way around aniCe",
     markdown: """
     ## Fixed

@@ -13,25 +13,27 @@
 
 **aniCe** connects your Android phone and Mac directly over peer-to-peer connections.
 
-Drop files to your screen edge to share them, sync clipboards instantly, reply to phone notifications and SMS from your Mac, control your phone with your Mac keyboard and trackpad (`⌥⌘K`), switch audio output between devices, and control Mac playback or view live system stats from your phone (Desk Deck).
+Share files and clipboard text, act on phone notifications and SMS from your Mac, or control your phone with your Mac keyboard and trackpad (`⌥⌘K`). From your phone, control Mac playback, switch Mac audio outputs, or check live system stats in Desk Deck.
 
 <p align="center">
-  <a href="https://github.com/anisharyal09/aniCe/releases/download/v1.0.0/aniCe-android.apk">
-    <img src="https://img.shields.io/badge/Download-Android_APK-47534D?style=for-the-badge&amp;logo=android&amp;logoColor=FFFDF9&amp;labelColor=282E2A" alt="Download Android APK">
+  <a href="https://github.com/anisharyal09/aniCe/releases/latest/download/aniCe-android.apk">
+    <img src="https://img.shields.io/badge/Stable-Android_APK-47534D?style=for-the-badge&amp;logo=android&amp;logoColor=FFFDF9&amp;labelColor=282E2A" alt="Download stable Android APK">
   </a>
   &nbsp;
-  <a href="https://github.com/anisharyal09/aniCe/releases/download/v1.0.0/aniCe-mac.zip">
-    <img src="https://img.shields.io/badge/Download-Mac_ZIP-47534D?style=for-the-badge&amp;logo=apple&amp;logoColor=FFFDF9&amp;labelColor=282E2A" alt="Download Mac ZIP (Apple Silicon)">
+  <a href="https://github.com/anisharyal09/aniCe/releases/latest/download/aniCe-mac.zip">
+    <img src="https://img.shields.io/badge/Stable-Mac_ZIP-47534D?style=for-the-badge&amp;logo=apple&amp;logoColor=FFFDF9&amp;labelColor=282E2A" alt="Download stable Mac ZIP (Apple Silicon)">
   </a>
 </p>
 
 <p align="center">
-  <sub>Homebrew (macOS):</sub>
+  <sub>Homebrew (macOS, stable):</sub>
   <br> <code>brew install anisharyal09/tap/anice</code>
 </p>
 
 <p align="center">
-  Latest published: <strong>v1.0.0</strong>* (Apple Silicon macOS 14.2+ · Android 10+) <br> <a href="docs/FIRST_INSTALL_GUIDE.md">First Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
+  Source version: <strong>v1.1.0-beta.1</strong> · <a href="https://github.com/anisharyal09/aniCe/releases">All releases and betas</a>
+  <br> Apple Silicon macOS 14.2+ · Android 10+
+  <br> <a href="docs/FIRST_INSTALL_GUIDE.md">Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
 </p>
 
 <p align="center">
@@ -55,7 +57,7 @@ Drop files to your screen edge to share them, sync clipboards instantly, reply t
 - **[Android Share Sheet & Quick Settings Tile](docs/features/CLIPBOARD.md):** Send files or links straight from Android's Share menu (**Share → Send to Mac** or **Open in Mac**), or pin the **Send to Mac** Quick Settings tile to push clipboard text from any app.
 - **[Android Notification & Lock-Screen Controls](docs/features/NOW_PLAYING.md):** Control Mac playback, adjust volume, and monitor or stop active file transfers and Audio Sharing right from Android notifications.
 - **[Mac Quick Paste Tray](docs/features/CLIPBOARD.md#quick-paste-tray-on-macos):** `⌥⌘V` opens searchable local clipboard history with previews, filters, and pins—even offline.
-- **Mac Command Bar:** `⌃⌘A` anywhere (or `⌘K` and **Navigate → Command Bar…** inside aniCe) opens a draggable, collapsible floating command bar—start with `status`, `find`, or `open messages` without stealing focus from your current app.
+- **[Mac Command Bar](docs/GETTING_STARTED.md#command-bar--keyboard-navigation-on-mac):** While aniCe runs, press `⌃⌘A` from any app or `⌘K` inside aniCe. Try `status`, `find`, or `open messages`.
 
 <details>
 <summary>All built-in Command Bar commands</summary>
@@ -140,7 +142,7 @@ No. Bluetooth and LAN are independent. **Audio Sharing** and **Now Playing artwo
 <details>
 <summary><strong>How do I use the Mac Command Bar without leaving my editor?</strong></summary>
 
-Press `⌃⌘A` anywhere (customizable in **Settings → Shortcuts**, with `⌘K` and **Navigate → Command Bar…** inside aniCe) to open the floating Command Bar—try `status`, `find`, or `open messages`, or see **Settings → Guide** for the full command list. It does not steal focus from your editor when dismissed with `Esc` or an outside click, can be dragged anywhere on screen, and includes a toggle to collapse or show empty-prompt suggestions. Inside the main window, `⌘1`–`⌘6` switch destinations, `⌃Tab` / `⌃⇧Tab` cycle sections, `Tab` / `Shift+Tab` move focus across controls, and `Esc` closes a visible feature panel.
+Keep aniCe running and press `⌃⌘A` (customizable in **Settings → Shortcuts**). Press `Esc` or click outside to dismiss the floating bar and return to your editor. See [Command Bar and keyboard navigation](docs/GETTING_STARTED.md#command-bar--keyboard-navigation-on-mac) for shortcuts.
 
 </details>
 

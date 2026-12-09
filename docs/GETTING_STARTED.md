@@ -51,7 +51,7 @@ If **Answer** on a Mac call alert doesn't pick up on the phone, answer directly 
 
 - **What’s new:** On Mac and Android, open **Settings → Updates → What’s new** when available. The highlights match the installed build and work offline. **View on GitHub**, where available, opens the release in your browser.
 - **Check for updates:** Look for newer releases under **Settings → Updates**. aniCe also checks GitHub Releases once daily and on launch when due. Turn off automatic checks under **More options**. Android store builds update through their app store.
-- **Beta channel:** Stable releases are selected by default even on beta builds; enable **Include beta releases** to receive betas. Turning it off does not downgrade an installed beta.
+- **Beta channel:** In-app updates and Homebrew default to stable. To try a beta, enable **Include beta releases** under **Settings → Updates**, then choose **Check for updates**. You can also download the APK and Mac ZIP from a pre-release on [GitHub Releases](https://github.com/anisharyal09/aniCe/releases). Turning off **Include beta releases** does not downgrade your installed version.
 - **In-app install:** Android verifies the APK's package, version, and signing key before handing off to the system installer. Mac verifies the archive and signature, then swaps bundles atomically (keeping the previous bundle until the new window opens, rolling back on startup failure). Move `aniCe.app` out of Downloads/translocated paths before updating.
 - **Homebrew (Mac):** Quit aniCe before running `brew upgrade --cask anisharyal09/tap/anice`, then reopen it. A previous in-app attempt is superseded if the Mac now runs its target version or newer.
 

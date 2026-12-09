@@ -6,7 +6,7 @@ Kotlin, Jetpack Compose, and Material 3. Persistent identity uses Android Keysto
 
 Android 10 / API 29 or newer; compile/target API 36, JDK 21 and NDK r27d (`27.3.13750724`). Kotlin/Java target JVM 17. Background companion ownership requires API 31 or newer.
 
-Latest release: **1.0.0 · build 1000099**. See [installation and updates](../../docs/GETTING_STARTED.md), [feature guides](../../README.md#features) and [architecture](../../ARCHITECTURE.md).
+Source version: **v1.1.0-beta.1 · build 1010021**. See [installation and updates](../../docs/GETTING_STARTED.md), [feature guides](../../README.md#features) and [architecture](../../ARCHITECTURE.md).
 
 ## Using the Android app
 
@@ -15,9 +15,10 @@ Latest release: **1.0.0 · build 1000099**. See [installation and updates](../..
 - **Now Playing** brings Mac track details, album artwork, player selection and supported transport/volume controls to Home and the full player. Phone volume buttons can adjust supported Mac output; notification and lock-screen controls require eligible background ownership. Artwork travels over LAN, and audio stays on the Mac. See [playback and background limits](../../docs/features/NOW_PLAYING.md).
 - **[Audio Sharing](../../docs/features/AUDIO_SHARING.md)** (Experimental) plays Mac audio on your phone or shares eligible phone audio with your Mac over the local network.
 - **Share → Send to Mac** accepts supported files, literal text and links. Compatible text-selection menus also expose Send to Mac. A single HTTP(S) link offers Open in Mac when supported; other applications decide whether the selection action is visible.
-- **Settings → Clipboard** and **Clipboard → Share → More options** offer setup for the Send to Mac Quick Settings tile. The tile opens a focused capture panel; it cannot read the clipboard continuously in the background. Automatic sharing and saved local history are separate, default-off preferences.
+- **Settings → Features → Clipboard** and **Clipboard → Share → More options** offer setup for the **Send to Mac** Quick Settings tile on Android 13+. Its panel reads copied text once it has focus. Automatic sharing and local history are separate, default-off preferences.
 - **Settings → Notification sync** configures Notification Access, selected source apps, incoming-call controls and optional caller ID. **Settings → Do Not Disturb** enables phone-to-Mac sync after the Mac Shortcuts are configured. Desk Deck's DND button is a separate Mac-local action.
 - **Settings → Permissions → Find Phone notifications** offers local incoming-alert recovery without gating Find Mac. Find Phone ringing and Stop remain available independently of the panel, subject to native permission and connection limits.
+- **Settings → Updates → What’s new** shows offline highlights for the installed release, including in store builds.
 
 Background ownership uses the native companion association on supported API 31+ devices. First enable or association repair requires Android's setup dialog; force-stop and reboot have no automatic-recovery promise. Background LAN defaults to Never, but network/process loss, legacy-peer expiry and explicit Disconnect still apply. Capable LAN peers renew through fresh EDHOC on the same socket; eligible authenticated BLE peers supply direct IPv4 locators before bounded mDNS fallback. See [connection management](../../docs/GETTING_STARTED.md#manage-connections), [LAN behavior](../../docs/LAN_CONNECTIONS.md) and [background policy](../../docs/BACKGROUND_CONNECTIONS.md).
 
@@ -114,8 +115,6 @@ python3 scripts/verify-suite.py device --serial DEVICE_SERIAL
 The suite parses JUnit reports and rejects failures, missing/truncated results and unexpected skips. Native tests can require device setup or explicit instrumentation arguments.
 
 Comparison and approval presentation fixtures run only in aniCe Preview on an emulator; they cannot approve a real pairing or native association. Typed injected presentation replaces compiler-field reflection, while post-trust one-shot candidate handoff has hardware-free JVM coverage. On physical runs, documented fixture skips are printed and do not satisfy the passing-test floor; `--strict-skips` rejects them. Use the [physical pairing checklist](../../docs/PROXIMITY_PAIRING_TESTING.md) for real discovery, consent, routing to one Mac and lifecycle acceptance.
-
-Minimum API 29; compile/target API 36. Gradle uses JDK 21; Kotlin/Java target JVM 17. Key protection is reported from the actual device.
 
 [Design](../../docs/design/DESIGN.md) · [Changelog](CHANGELOG.md)
 

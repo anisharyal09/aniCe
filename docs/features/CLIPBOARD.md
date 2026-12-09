@@ -38,7 +38,7 @@ When the selection menu omits the action, use **Share → Send to Mac**. Android
 
 ## Quick Settings and recent activity
 
-Add **Send to Mac** from Clipboard → Share → More options → **Add Send to Mac tile** on Android 13+, or use the Quick Settings panel's Edit control on older supported versions. Placement uses Android's [native tile setup](https://developer.android.com/develop/ui/views/quicksettings-tiles); aniCe never adds the tile without consent.
+On Android 13+, use **Add Send to Mac tile** in **Settings → Features → Clipboard** or **Clipboard → Share → More options**. On older supported versions, add **Send to Mac** from Quick Settings → Edit. Android's [native tile setup](https://developer.android.com/develop/ui/views/quicksettings-tiles) controls placement.
 
 Remove or rearrange the tile through Quick Settings → Edit. Tile placement is managed by Android's system panel, separately from automatic clipboard sharing and local history.
 

@@ -1,15 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Roadmap
 
-> [!NOTE]
-> This is an evolving list of **ideas and directions** for **aniCe**, not a fixed schedule or settled architecture. Priorities, scope, and implementation approaches may change as things get refined and optimized during actual implementation.
-
 ## Ongoing
 
-- **Existing feature refinements:** Ongoing polish, reliability fixes, and streamlining everyday usage across current features.
 - **Per-feature enable/disable & Features list polish:** Allow disabling or enabling individual features completely—wrapping disabled features into a collapsible **Disabled** section in Features while gating their shortcuts/background work—alongside visual enhancements to the Features list (especially on macOS, plus light polish on Android).
 - **Audio Sharing refinements:** Lower-latency Android playback tuning (such as `AudioTrack` low-latency mode where supported) and general stability polish.
-- **Command bar:** Quick keyboard-driven launcher and action bar.
 - **Android as Mac webcam (paused until notarization):** Worked on and currently paused until Apple Developer signing and notarization are in place (macOS Camera Extensions require Developer ID signing/notarization).
 - **Call relay (paused / deferred):** Deeper call integration including call audio forwarding, parked to revisit later.
 

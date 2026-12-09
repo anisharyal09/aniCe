@@ -31,7 +31,7 @@ internal data class BundledWhatsNew(
 
     companion object {
         val current = BundledWhatsNew(
-            releaseTag = null,
+            releaseTag = "v1.1.0-beta.1",
             headline = "Control your Mac from your phone",
             notes = """
                 ## Fixed

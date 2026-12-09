@@ -206,7 +206,6 @@ enum MinimizeWindowOutcome: Equatable {
         symbol: "exclamationmark.triangle",
         isMutatingOrRemote: false,
         availability: .available,
-        disposition: .dismiss,
         priority: 110
       ))
     }
@@ -221,7 +220,6 @@ enum MinimizeWindowOutcome: Equatable {
         symbol: "tray.and.arrow.down",
         isMutatingOrRemote: false,
         availability: .available,
-        disposition: .dismiss,
         priority: 100
       ))
       specs.append(CommandSpec(
@@ -233,7 +231,6 @@ enum MinimizeWindowOutcome: Equatable {
         symbol: "xmark.circle",
         isMutatingOrRemote: true,
         availability: .available,
-        disposition: .showResult,
         priority: 40
       ))
     }
@@ -247,7 +244,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "waveform.path.ecg",
       isMutatingOrRemote: false,
       availability: .available,
-      disposition: .showResult,
       priority: 90
     ))
 
@@ -260,7 +256,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "laptopcomputer.and.iphone",
       isMutatingOrRemote: false,
       availability: .available,
-      disposition: .showResult,
       priority: 75
     ))
 
@@ -291,7 +286,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "bell.badge",
       isMutatingOrRemote: true,
       availability: findAvailability,
-      disposition: .showResult,
       usage: "find [peer]",
       priority: 85
     ))
@@ -319,7 +313,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "doc.on.clipboard",
       isMutatingOrRemote: true,
       availability: clipAvailability,
-      disposition: .showResult,
       priority: 82
     ))
 
@@ -333,7 +326,6 @@ enum MinimizeWindowOutcome: Equatable {
         symbol: "play.circle",
         isMutatingOrRemote: true,
         availability: .available,
-        disposition: .showResult,
         priority: 45
       ))
     } else {
@@ -346,7 +338,6 @@ enum MinimizeWindowOutcome: Equatable {
         symbol: "pause.circle",
         isMutatingOrRemote: true,
         availability: .available,
-        disposition: .showResult,
         usage: "clip pause [11m|21m|45m|3h|9h|until]",
         priority: 45
       ))
@@ -361,7 +352,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "rectangle.stack",
       isMutatingOrRemote: false,
       availability: .available,
-      disposition: .dismiss,
       priority: 80
     ))
 
@@ -374,7 +364,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "keyboard",
       isMutatingOrRemote: false,
       availability: .available,
-      disposition: .dismiss,
       priority: 78
     ))
 
@@ -388,7 +377,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "wifi",
       isMutatingOrRemote: true,
       availability: androidPeers.isEmpty ? .unavailable("Pair a phone first") : .available,
-      disposition: .showResult,
       priority: 70
     ))
 
@@ -401,7 +389,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "link",
       isMutatingOrRemote: true,
       availability: androidPeers.isEmpty ? .unavailable("Pair a phone first") : .available,
-      disposition: .showResult,
       usage: "connect [peer]",
       priority: 65
     ))
@@ -416,7 +403,6 @@ enum MinimizeWindowOutcome: Equatable {
         symbol: "bolt.slash",
         isMutatingOrRemote: true,
         availability: .available,
-        disposition: .showResult,
         priority: 55
       ))
     }
@@ -431,7 +417,6 @@ enum MinimizeWindowOutcome: Equatable {
         symbol: "play.fill",
         isMutatingOrRemote: true,
         availability: .available,
-        disposition: .showResult,
         priority: 60
       ))
     } else {
@@ -444,7 +429,6 @@ enum MinimizeWindowOutcome: Equatable {
         symbol: "pause.fill",
         isMutatingOrRemote: true,
         availability: .available,
-        disposition: .showResult,
         usage: "pause [duration|until]",
         priority: 50
       ))
@@ -475,7 +459,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: needsPlaybackPermission ? "lock.shield" : "playpause",
       isMutatingOrRemote: true,
       availability: mediaAvailable,
-      disposition: .showResult,
       priority: 48
     ))
 
@@ -503,7 +486,6 @@ enum MinimizeWindowOutcome: Equatable {
         symbol: target.symbol,
         isMutatingOrRemote: false,
         availability: .available,
-        disposition: .dismiss,
         priority: target.priority
       ))
     }
@@ -517,7 +499,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "minus.rectangle",
       isMutatingOrRemote: false,
       availability: .available,
-      disposition: .dismiss,
       priority: 38
     ))
     specs.append(CommandSpec(
@@ -529,7 +510,6 @@ enum MinimizeWindowOutcome: Equatable {
       symbol: "heart",
       isMutatingOrRemote: false,
       availability: .available,
-      disposition: .dismiss,
       priority: 30
     ))
 

@@ -596,8 +596,7 @@ extension MainWindowView {
 
   private var aboutVersion: String? {
     guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return nil }
-    let channel = Bundle.main.object(forInfoDictionaryKey: "AniCeReleaseChannel") as? String ?? ""
-    return "Version " + version + (channel.isEmpty ? "" : " (" + channel + ")")
+    return "Version \(version)"
   }
 
   private var aboutMark: some View {
