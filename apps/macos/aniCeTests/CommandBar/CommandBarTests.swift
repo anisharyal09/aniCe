@@ -60,6 +60,7 @@ import XCTest
   let navigation: ConnectionNavigation
   var openedMainCount = 0
   var isMainWindowOpen = true
+  var isMainWindowFullScreen = false
   var minimizedCount = 0
   var toggledTrayCount = 0
   var openedSupportCount = 0
@@ -79,10 +80,11 @@ import XCTest
     navigation: navigation,
     openMainWindow: { [weak self] in self?.openedMainCount += 1 },
     minimizeMainWindow: { [weak self] in
-      guard let self, self.isMainWindowOpen else { return false }
+      guard let self, self.isMainWindowOpen else { return .notOpen }
+      if self.isMainWindowFullScreen { return .fullScreen }
       self.isMainWindowOpen = false
       self.minimizedCount += 1
-      return true
+      return .minimized
     },
     togglePasteTray: { [weak self] in self?.toggledTrayCount += 1 },
     openSupport: { [weak self] in self?.openedSupportCount += 1 }
@@ -356,6 +358,15 @@ final class CommandBarTests: XCTestCase {
     }
     XCTAssertEqual(minClosedResult.disposition, .showResult)
     XCTAssertEqual(minClosedResult.title, "aniCe window is not open")
+
+    harness.isMainWindowOpen = true
+    harness.isMainWindowFullScreen = true
+    let minimizeFullScreen = await harness.router.execute(query: "minimize", selected: nil, explicitSelection: false)
+    guard case .completed(let minFullScreenResult) = minimizeFullScreen else {
+      return XCTFail("Expected fullscreen minimize status")
+    }
+    XCTAssertEqual(minFullScreenResult.disposition, .showResult)
+    XCTAssertEqual(minFullScreenResult.title, "Exit fullscreen to minimize aniCe")
   }
 
   @MainActor func testQuotedArgsUnsupportedArgRejectionPeerBoundConfirmationAndSelectionState() async throws {
@@ -516,6 +527,21 @@ final class CommandBarTests: XCTestCase {
     panel.identifier = NSUserInterfaceItemIdentifier("main")
     panel.title = "aniCe"
     XCTAssertFalse(panel.isAniCeMainWindow)
+  }
+
+  @MainActor func testPeerTransportSummaryHandlesCheckingLanWithAndWithoutBluetooth() {
+    XCTAssertEqual(
+      CommandRouter.peerTransportSummary(bluetoothConnected: true, lanConnected: false, lanVerifying: true, fallback: "Disconnected"),
+      "BLE · Checking LAN"
+    )
+    XCTAssertEqual(
+      CommandRouter.peerTransportSummary(bluetoothConnected: false, lanConnected: false, lanVerifying: true, fallback: "Checking LAN"),
+      "Checking LAN"
+    )
+    XCTAssertEqual(
+      CommandRouter.peerTransportSummary(bluetoothConnected: true, lanConnected: true, lanVerifying: false, fallback: "Disconnected"),
+      "BLE + LAN"
+    )
   }
 }
 

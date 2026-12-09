@@ -469,9 +469,9 @@ private struct ClickableDisclosureBody: View {
       .focusable(enabled, interactions: .edit)
       .focused($isFocused)
       .focusEffectDisabled()
-      .onKeyPress(keys: [.space, .return]) { _ in
+      .onKeyPress(keys: [.space, .return], phases: [.down, .repeat]) { press in
         guard enabled else { return .ignored }
-        configuration.isExpanded.toggle()
+        if press.phase == .down { configuration.isExpanded.toggle() }
         return .handled
       }
       .overlay {

@@ -4,6 +4,12 @@ import AppKit
 import Foundation
 import Observation
 
+enum MinimizeWindowOutcome: Equatable {
+  case minimized
+  case fullScreen
+  case notOpen
+}
+
 @Observable @MainActor final class CommandRouter {
   private let discovery: MacDiscoveryModel
   private let pairing: MacPairingModel
@@ -19,7 +25,7 @@ import Observation
   private let floatingKeyboard: FloatingKeyboardController
   private let navigation: ConnectionNavigation
   private let openMainWindow: @MainActor () -> Void
-  private let minimizeMainWindow: @MainActor () -> Bool
+  private let minimizeMainWindow: @MainActor () -> MinimizeWindowOutcome
   private let togglePasteTray: @MainActor () -> Void
   private let openSupport: @MainActor () -> Void
 
@@ -38,19 +44,20 @@ import Observation
     floatingKeyboard: FloatingKeyboardController,
     navigation: ConnectionNavigation,
     openMainWindow: @escaping @MainActor () -> Void,
-    minimizeMainWindow: @escaping @MainActor () -> Bool = {
-      let visible = NSApp.windows.filter {
-        $0.isAniCeMainWindow && $0.isVisible && !$0.isMiniaturized &&
-          $0.styleMask.contains(.miniaturizable) && !$0.styleMask.contains(.fullScreen)
+    minimizeMainWindow: @escaping @MainActor () -> MinimizeWindowOutcome = {
+      let openMain = NSApp.windows.filter { $0.isAniCeMainWindow && $0.isVisible && !$0.isMiniaturized }
+      guard !openMain.isEmpty else { return .notOpen }
+      let minimizable = openMain.filter {
+        $0.styleMask.contains(.miniaturizable) && !$0.styleMask.contains(.fullScreen)
       }
-      guard !visible.isEmpty else { return false }
+      guard !minimizable.isEmpty else { return .fullScreen }
       CommandBarController.shared.hide()
       DispatchQueue.main.async {
-        for window in visible where window.isVisible && !window.isMiniaturized {
+        for window in minimizable where window.isVisible && !window.isMiniaturized {
           window.miniaturize(nil)
         }
       }
-      return true
+      return .minimized
     },
     togglePasteTray: @escaping @MainActor () -> Void,
     openSupport: @escaping @MainActor () -> Void = { NSWorkspace.shared.open(AniCeSupport.url) }
@@ -120,9 +127,28 @@ import Observation
   }
 
   private func isLanConnected(_ peer: DeviceIdentity) -> Bool {
-    lan.state == "Secured" &&
+    lan.state == "Secured" && !lan.verifyingConnection &&
       lan.authenticatedPeer?.deviceId == peer.deviceId &&
       lan.authenticatedPeer?.fingerprint == peer.fingerprint
+  }
+
+  private func isLanVerifying(_ peer: DeviceIdentity) -> Bool {
+    lan.verifyingConnection &&
+      lan.authenticatedPeer?.deviceId == peer.deviceId &&
+      lan.authenticatedPeer?.fingerprint == peer.fingerprint
+  }
+
+  static func peerTransportSummary(
+    bluetoothConnected: Bool,
+    lanConnected: Bool,
+    lanVerifying: Bool,
+    fallback: @autoclosure () -> String
+  ) -> String {
+    if bluetoothConnected && lanConnected { return "BLE + LAN" }
+    if bluetoothConnected && lanVerifying { return "BLE · Checking LAN" }
+    if bluetoothConnected { return "BLE" }
+    if lanConnected { return "LAN" }
+    return fallback()
   }
 
   /// Projects live BLE/LAN/pause truth using the same vocabulary as `MacSessionView` (including `Checking LAN`).
@@ -941,10 +967,14 @@ import Observation
       navigation.openGuide(nil); openMainWindow()
       return .completed(CommandResult(title: "Opened aniCe Guide", disposition: .dismiss))
     case "window.minimize":
-      if minimizeMainWindow() {
+      switch minimizeMainWindow() {
+      case .minimized:
         return .completed(CommandResult(title: "Minimized aniCe", disposition: .dismiss))
+      case .fullScreen:
+        return .completed(CommandResult(title: "Exit fullscreen to minimize aniCe", tone: .neutral, disposition: .showResult))
+      case .notOpen:
+        return .completed(CommandResult(title: "aniCe window is not open", tone: .neutral, disposition: .showResult))
       }
-      return .completed(CommandResult(title: "aniCe window is not open", tone: .neutral, disposition: .showResult))
     case "support":
       openSupport()
       return .completed(CommandResult(title: "Opened Support aniCe", disposition: .dismiss))
@@ -1009,10 +1039,12 @@ import Observation
     }
     let rows = peers.map { peer in
       let name = displayName(for: peer)
-      let bt = isBluetoothConnected(peer) ? "BLE" : nil
-      let wifi = isLanConnected(peer) ? "LAN" : nil
-      let transports = [bt, wifi].compactMap { $0 }.joined(separator: " + ")
-      let state = transports.isEmpty ? connectionSummary(for: peer) : transports
+      let state = Self.peerTransportSummary(
+        bluetoothConnected: isBluetoothConnected(peer),
+        lanConnected: isLanConnected(peer),
+        lanVerifying: isLanVerifying(peer),
+        fallback: connectionSummary(for: peer)
+      )
       let battery = phonePower.shortSummary(for: peer).map { " · \($0)" } ?? ""
       return CommandResultRow(id: peer.fingerprint, label: name, value: state + battery, symbol: "iphone")
     }

@@ -660,9 +660,9 @@ private struct AniCeFocusableButton<VisualStyle: ButtonStyle>: View {
     .focusable(enabled, interactions: .edit)
     .focused($isFocused)
     .focusEffectDisabled()
-    .onKeyPress(keys: [.space, .return]) { _ in
+    .onKeyPress(keys: [.space, .return], phases: [.down, .repeat]) { press in
       guard enabled else { return .ignored }
-      configuration.trigger()
+      if press.phase == .down { configuration.trigger() }
       return .handled
     }
   }
