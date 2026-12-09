@@ -50,7 +50,7 @@ GitHub CI runs on PRs targeting `main`, merge-queue candidates, `main` pushes an
 
 Require `verify-required` and workflow code-owner review in the `main` ruleset. The aggregate checks that each selected lane passed and that only explicitly unselected lanes were skipped. Use the aggregate for merge queues as well. Dependency Review is a separate PR-only check: its scan runs for dependency inputs and when the diff cannot be determined. CodeQL selects languages on `main` pushes and runs a full scan weekly or on manual dispatch.
 
-Runtime checks the Android API 29 and 36 emulators nightly when relevant inputs have changed or the previous scheduled run did not pass. The weekly refresh and manual dispatch run both emulators in full. Dispatch Device Lab on `main` when the protected self-hosted runner and a test phone are available.
+Run **Android Emulator Tests** from the GitHub Actions tab before Android releases or when changing Android permissions, navigation or other device behavior. A manual run exercises the suite on both API 29 and API 36. Dispatch **Device Lab** on `main` when the protected self-hosted runner and a test phone are available.
 
 ### What each lane verifies
 

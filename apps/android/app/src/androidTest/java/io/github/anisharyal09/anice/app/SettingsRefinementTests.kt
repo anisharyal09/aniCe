@@ -1370,7 +1370,7 @@ class SettingsRefinementTests {
 
                 runner.runOnMainSync { navigation.openGuide(null) }
                 awaitLabel("aniCe Guide")
-                awaitLabel("Open Link in Mac")
+                reveal("Open Link in Mac", minimumHeight = (48 * density).toInt() - 1)
                 assertNull("Collapsed Guide keeps topic bodies hidden", find(root(), "without overwriting your Mac clipboard"))
 
                 val linkTrigger = clickable(find(root(), "Open Link in Mac"))
@@ -1381,11 +1381,12 @@ class SettingsRefinementTests {
                 }
 
                 click("Open Link in Mac")
-                awaitLabel("without overwriting your Mac clipboard")
+                reveal("without overwriting your Mac clipboard")
                 val bodyBounds = bounds(find(root(), "without overwriting your Mac clipboard"))
                 assertTrue(bodyBounds.left >= bounds(root()).left && bodyBounds.right <= bounds(root()).right)
                 capture("guide-${if (dark) "dark" else "light"}-120")
 
+                reveal("Expand all", scrollForward = false)
                 click("Share & Files")
                 idle()
                 awaitNoLabel("Pairing & Connections")
@@ -1393,9 +1394,10 @@ class SettingsRefinementTests {
                 click("Control")
                 awaitLabel("Control Mac (from phone)")
                 click("Sync & Alerts")
-                awaitLabel("Mirrored notifications & call controls")
+                reveal("Mirrored notifications & call controls", minimumHeight = (48 * density).toInt() - 1)
                 click("Mirrored notifications & call controls")
-                awaitLabel("outside that list")
+                reveal("outside that list")
+                reveal("Expand all", scrollForward = false)
                 click("All")
                 awaitLabel("Pairing & Connections")
 
@@ -1435,7 +1437,7 @@ class SettingsRefinementTests {
             awaitNoLabel("compare all six digits")
             assertNull("A restored Connect filter must still hide the next category", find(root(), "Open Link in Mac"))
             click("All")
-            awaitLabel("Open Link in Mac")
+            reveal("Open Link in Mac")
         }
     }
 
@@ -1519,7 +1521,7 @@ class SettingsRefinementTests {
         assertTrue(action!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
         idle()
     }
-    private fun reveal(vararg labels: String, minimumHeight: Int = 1): AccessibilityNodeInfo {
+    private fun reveal(vararg labels: String, minimumHeight: Int = 1, scrollForward: Boolean = true): AccessibilityNodeInfo {
         repeat(6) {
             val page = root()
             if (page != null && labels.all { label ->
@@ -1528,17 +1530,18 @@ class SettingsRefinementTests {
                     target != null && target.isVisibleToUser && bounds(target).height() >= minimumHeight
                 }) return page
             val scroll = scrollable(page)
-            assertNotNull("Missing About scroll container", scroll)
+            assertNotNull("Missing scroll container for ${labels.joinToString()}", scroll)
             val area = bounds(scroll)
             val startY = area.top + area.height() * 2 / 3
-            val endY = startY - area.height() / 4
+            val distance = area.height() / 4
+            val endY = if (scrollForward) startY - distance else startY + distance
             val command = "input swipe ${area.centerX()} $startY ${area.centerX()} $endY 300"
             ParcelFileDescriptor.AutoCloseInputStream(
                 InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
             ).use { it.readBytes() }
             idle()
         }
-        capture("about-footer-reveal-failure")
+        capture("settings-or-guide-reveal-failure")
         error("Could not reveal ${labels.joinToString()} within ${bounds(root())}")
     }
     private fun pressBack() {

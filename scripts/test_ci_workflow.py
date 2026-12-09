@@ -427,27 +427,23 @@ exit "$ANICE_TEST_SDK_EXIT"
             "python3 scripts/verify-suite.py --only macos",
         )
 
-    def test_runtime_workflow_pins_emulator_matrix_and_is_nightly_only(self):
+    def test_android_emulator_workflow_runs_both_targets_only_on_manual_dispatch(self):
         document = workflow_documents()["runtime.yml"]
-        events = triggers(document)
-        self.assertEqual(events, {"schedule", "workflow_dispatch"})
+        self.assertEqual(document["name"], "Android Emulator Tests")
+        self.assertEqual(triggers(document), {"workflow_dispatch"})
         self.assertEqual(document.get("permissions"), {"contents": "read"})
         self.assertEqual(document["concurrency"]["group"],
                          "${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}")
-        self.assertEqual({item["cron"] for item in document["on"]["schedule"]},
-                         {"37 3 * * 1", "37 3 * * 0,2-6"})
-        detector = document["jobs"]["detect-changes"]
-        classify = next(step for step in detector["steps"] if step.get("id") == "classify")
-        self.assertEqual(classify["env"]["REUSE_SCHEDULED_RUNTIME"],
-                         "${{ github.event.schedule == '37 3 * * 0,2-6' }}")
-        self.assertIn("scripts/ci_changes.py --mode runtime", classify["run"])
-        self.assertEqual(detector["permissions"], {"contents": "read", "actions": "read"})
+        self.assertEqual(set(document["jobs"]), {"verify-android-connected"})
         job = document["jobs"]["verify-android-connected"]
-        self.assertEqual(job.get("needs"), "detect-changes")
-        self.assertEqual(job.get("if"), "needs.detect-changes.outputs.run_connected != 'false'")
+        self.assertNotIn("needs", job)
+        self.assertNotIn("if", job)
         self.assertEqual(job.get("runs-on"), "ubuntu-24.04")
         matrix = job.get("strategy", {}).get("matrix", {}).get("include", [])
-        self.assertEqual({row.get("api-level") for row in matrix}, {29, 36})
+        self.assertEqual(matrix, [
+            {"api-level": 29, "target": "default"},
+            {"api-level": 36, "target": "google_apis"},
+        ])
         runner_step = next(
             step for step in job["steps"]
             if "android-emulator-runner" in step.get("uses", "")

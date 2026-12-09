@@ -296,51 +296,6 @@ class ChangeClassificationTests(unittest.TestCase):
                 self.assertEqual(flags["run_macos"], verified is not True)
                 self.assertEqual(flags["run_rust"], verified is not True)
 
-    def test_runtime_uses_only_the_latest_earlier_successful_schedule(self):
-        verified = {"id": 2, "head_sha": "b" * 40, "head_branch": "main", "event": "schedule",
-                    "status": "completed", "conclusion": "success"}
-        current = {**verified, "id": 4}
-        manual = {**verified, "id": 3, "event": "workflow_dispatch"}
-        cases = (
-            ([current, manual, verified], "b" * 40),
-            ([current, {**verified, "id": 3, "conclusion": "failure"}, verified], ""),
-            ([current, {**verified, "id": 3, "status": "in_progress"}, verified], ""),
-            ([current, manual], ""),
-        )
-        for runs, expected in cases:
-            with self.subTest(runs=runs), patch.object(
-                ci_changes.subprocess, "check_output", return_value=json.dumps({"workflow_runs": runs})
-            ):
-                self.assertEqual(ci_changes.previous_runtime_commit("owner/repo", 4), expected)
-
-    def test_runtime_skips_only_for_a_safe_unaffected_nightly(self):
-        for event, reuse, paths, run_connected in (
-            ("schedule", "true", ["README.md"], False),
-            ("schedule", "true", ["apps/macos/new.swift"], False),
-            ("schedule", "true", ["apps/android/new.kt"], True),
-            ("schedule", "true", ["core/rust/pairing/Cargo.lock"], True),
-            ("schedule", "true", [".github/workflows/runtime.yml"], True),
-            ("schedule", "true", None, True),
-            ("schedule", "false", None, True),
-            ("workflow_dispatch", "true", None, True),
-        ):
-            with self.subTest(event=event, reuse=reuse, paths=paths), patch.dict(os.environ, {
-                "GITHUB_REPOSITORY": "owner/repo",
-                "GITHUB_RUN_ID": "2",
-                "REUSE_SCHEDULED_RUNTIME": reuse,
-                "GITHUB_OUTPUT": "",
-            }), patch.object(ci_changes, "changed_paths_for_event", return_value=paths) as changed, \
-                 patch.object(ci_changes, "previous_runtime_commit", return_value="a" * 40) as previous, \
-                 patch("sys.stdout", new_callable=io.StringIO) as output:
-                ci_changes.main(["--mode", "runtime", "--event", event])
-                if event == "schedule" and reuse == "true":
-                    previous.assert_called_once_with("owner/repo", 2)
-                    changed.assert_called_once_with("push", base="a" * 40, head="HEAD")
-                else:
-                    previous.assert_not_called()
-                    changed.assert_called_once_with("workflow_dispatch", base="", head="HEAD")
-                self.assertEqual(json.loads(output.getvalue())["run_connected"], run_connected)
-
     def test_main_writes_github_output_flags(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory) / "github_output.txt"

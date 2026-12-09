@@ -131,7 +131,7 @@ class DeskDeckSurfaceTests {
                         onConnect = { connects++ }, onPairMac = {})
                 }
             }
-            awaitControl("Find Mac is not available on this connection.")
+            reveal("Find Mac is not available on this connection.")
             awaitControl("Find Mac", enabled = false)
             assertTrue(h.deck.readingsAreFresh)
             onMain { h.find.handle(h.channel.descriptor, FindDeviceMessage(1).encode()) }
@@ -158,8 +158,10 @@ class DeskDeckSurfaceTests {
             onMain { h.advance(4_000) }
             assertFalse(h.deck.readingsAreFresh)
             assertEquals(DeskDeckConnectionState.STALE, h.deck.connectionState)
-            assertTrue(awaitControl("Find Mac").isEnabled)
+            reveal("Lock Mac", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
             assertFalse(awaitControl("Lock Mac").isEnabled)
+            reveal("Find Mac")
+            assertTrue(awaitControl("Find Mac").isEnabled)
             click("Find Mac")
             onMain { h.reply(FindResult.SUBMITTED) }
             awaitControl("Mac submitted the notification")
@@ -336,6 +338,7 @@ class DeskDeckSurfaceTests {
                             }
                         }
                     }
+                    reveal("Find Mac")
                     val ready = awaitControl("Find Mac")
                     val density = minOf(activity.resources.displayMetrics.density,
                         activity.resources.displayMetrics.widthPixels / width.toFloat())
@@ -352,12 +355,14 @@ class DeskDeckSurfaceTests {
                     capture(activity, "find-recovery-$id")
                     click(other.deviceName)
                     assertFalse(h.find.canFind(other))
+                    reveal("Find Mac")
                     awaitControl("Connect this Mac to send an alert")
                     awaitControl("Find Mac", enabled = false)
                     assertNull("Another peer must not inherit permission feedback",
                         find(root(), "aniCe → Settings → Permissions → Notifications"))
                     capture(activity, "find-other-peer-$id")
                     click(h.peer.deviceName)
+                    reveal("Find Mac")
                     awaitControl("aniCe → Settings → Permissions → Notifications")
                     awaitControl("Find Mac", enabled = true)
                     assertEquals("Selection never sends another request", 1, h.channels.sumOf { channel ->
@@ -448,7 +453,7 @@ class DeskDeckSurfaceTests {
             click("More in aniCe")
             awaitControl("aniCe Guide")
             click("Back")
-            awaitControl("Open a feature")
+            reveal("Open a feature", AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)
             val current = activity
             runner.runOnMainSync { current.finish() }
             activity = null
@@ -529,8 +534,6 @@ class DeskDeckSurfaceTests {
                     assertTrue("Details must keep 48dp minimum height", detailsBounds.height() >= (48 * density).toInt() - 1)
                     assertTrue("Details height must stay single-row", detailsBounds.height() < (72 * density).toInt())
 
-                    awaitControl("Find Mac")
-                    awaitControl("Ping Mac")
                     capture(activity, "desk-deck-top-${if (dark) "dark" else "light"}")
 
                     reveal("Mac output volume")
@@ -552,6 +555,8 @@ class DeskDeckSurfaceTests {
                         assertTrue("Selecting an output route sends action 10 for the chosen route",
                             commands.any { it.action == 10L && it.target == airpodsID && it.revision == catalogRevision })
                     }
+                    reveal("Find Mac")
+                    awaitControl("Ping Mac")
                 } finally { onMain { h.close(); activity.finish() } }
             }
 
@@ -584,11 +589,13 @@ class DeskDeckSurfaceTests {
                 assertTrue(bounds(root()).contains(bounds(connectButton)))
                 assertTrue(bounds(root()).contains(bounds(detailsButton)))
                 assertTrue(bounds(detailsButton).height() >= (48 * compactDensity).toInt() - 1)
-                awaitControl("Ping Mac")
-                reveal("Mac output volume")
+                reveal("Output device")
                 awaitControl("Output device")
+                reveal("Output volume")
                 awaitControl("Output volume")
                 capture(compactActivity, "desk-deck-v5-compact-light")
+                reveal("Find Mac")
+                awaitControl("Ping Mac")
             } finally { onMain { compactHarness.close(); compactActivity.finish() } }
         } finally { restoreDeck(); restoreAppearance() }
     }
@@ -706,8 +713,14 @@ class DeskDeckSurfaceTests {
     }
     private fun idle() { runner.waitForIdleSync(); runner.uiAutomation.waitForIdle(250, 5_000) }
     private fun root(): AccessibilityNodeInfo? {
-        if (Build.VERSION.SDK_INT >= 34) runner.uiAutomation.clearCache()
-        return runner.uiAutomation.rootInActiveWindow
+        val automation = runner.uiAutomation
+        if (Build.VERSION.SDK_INT >= 34) {
+            automation.clearCache()
+        } else {
+            // Reapplying the same service info clears stale nodes on older Android versions.
+            automation.serviceInfo = automation.serviceInfo
+        }
+        return automation.rootInActiveWindow
     }
     private fun find(node: AccessibilityNodeInfo?, label: String): AccessibilityNodeInfo? {
         if (node == null) return null
@@ -748,7 +761,7 @@ class DeskDeckSurfaceTests {
         assertTrue("Cannot activate $label", awaitControl(label).performAction(AccessibilityNodeInfo.ACTION_CLICK))
         idle()
     }
-    private fun reveal(label: String) {
+    private fun reveal(label: String, direction: Int = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
         fun scrollable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
             if (node == null) return null
             if (node.isScrollable) return node
@@ -760,7 +773,7 @@ class DeskDeckSurfaceTests {
             val tree = root()
             if (tree != null && find(tree, label)?.let { it.isVisibleToUser && bounds(tree).contains(bounds(it)) } == true) return
             val scroll = scrollable(tree)
-            if (scroll != null && scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) {
+            if (scroll != null && scroll.performAction(direction)) {
                 idle()
             } else {
                 // A dialog or activity transition can briefly leave no active root or scroll container.

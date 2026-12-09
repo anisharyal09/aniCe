@@ -13,7 +13,6 @@ HEX_SHA = re.compile(r"[0-9a-f]{40}")
 ZERO_SHA = "0" * 40
 NATIVE_LANES = ("rust", "android", "macos")
 CODEQL_MATRIX = ("python", "actions", "java-kotlin")
-RUNTIME_WORKFLOW = ".github/workflows/runtime.yml"
 NATIVE_BRIDGE_SCRIPT = "scripts/build-pairing-native.py"
 
 # These files are bundled by the native builds. Their contents are not code.
@@ -45,8 +44,8 @@ CONTRACT_ONLY_FILES = {
     ".github/workflows/dependency-review.yml",
     ".github/workflows/device-lab.yml",
     ".github/workflows/release.yml",
+    ".github/workflows/runtime.yml",
     ".github/workflows/security.yml",
-    RUNTIME_WORKFLOW,
     "scripts/check-device-health.py",
     "scripts/check-structure.py",
     "scripts/dev.sh",
@@ -195,19 +194,6 @@ def main_push_ci_succeeded(repository, commit):
     return bool(latest and latest.get("status") == "completed" and latest.get("conclusion") == "success")
 
 
-def previous_runtime_commit(repository, run_id):
-    """Return the tested tree, or a tree that inherited its connected-test evidence."""
-    runs = _workflow_runs(repository, "runtime.yml", "branch=main&event=schedule&per_page=10")
-    earlier = (
-        run for run in runs
-        if run["id"] < run_id and run.get("head_branch") == "main" and run.get("event") == "schedule"
-    )
-    latest = max(earlier, key=lambda run: run["id"], default=None)
-    if latest and latest.get("status") == "completed" and latest.get("conclusion") == "success":
-        return latest.get("head_sha") or ""
-    return ""
-
-
 def _diff_commits(base_rev, head_rev, repo_root):
     # Report both ends of a rename: moving a source file out of a lane still changes that lane.
     result = _run_git(["diff", "--no-renames", "--name-only", "-z", base_rev, head_rev, "--"], repo_root)
@@ -262,7 +248,7 @@ def _write_github_output(values):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("ci", "codeql", "dependencies", "runtime"), required=True)
+    parser.add_argument("--mode", choices=("ci", "codeql", "dependencies"), required=True)
     parser.add_argument("--event", required=True)
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
@@ -271,16 +257,7 @@ def main(argv=None):
     repository = os.environ.get("GITHUB_REPOSITORY")
     event = args.event
     base = args.base
-    if args.mode == "runtime":
-        event = "workflow_dispatch"
-        base = ""
-        if args.event == "schedule" and repository and os.environ.get("REUSE_SCHEDULED_RUNTIME") == "true":
-            try:
-                base = previous_runtime_commit(repository, int(os.environ["GITHUB_RUN_ID"]))
-            except (KeyError, OSError, subprocess.SubprocessError, ValueError):
-                base = ""
-            event = "push"  # Compare the last verified and current trees directly.
-    elif args.mode == "ci" and event == "push" and repository:
+    if args.mode == "ci" and event == "push" and repository:
         # A newer push may have cancelled the previous CI run. Reuse native evidence
         # only when the predecessor actually passed, including on docs-only pushes.
         try:
@@ -292,10 +269,7 @@ def main(argv=None):
             base = ""
 
     paths = changed_paths_for_event(event, base=base, head=args.head)
-    if args.mode == "runtime":
-        runtime_changed = paths is not None and RUNTIME_WORKFLOW in paths
-        decision = {"run_connected": runtime_changed or classify_ci_paths(paths)["run_android"]}
-    elif args.mode == "ci":
+    if args.mode == "ci":
         decision = classify_ci_paths(paths)
     elif args.mode == "codeql":
         decision = classify_codeql_paths(paths)

@@ -1,12 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Runs Android instrumentation on KVM-accelerated CPUs with headless SwiftShader graphics.
-# Checks for Android changes nightly, with a full weekly run and manual dispatch.
-name: Runtime
+# Runs Android instrumentation on demand on KVM-accelerated emulators.
+name: Android Emulator Tests
 
 on:
-  schedule:
-    - cron: '37 3 * * 1'   # Full refresh on Mondays, even without changes.
-    - cron: '37 3 * * 0,2-6'
   workflow_dispatch:
 
 permissions:
@@ -24,33 +20,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
-  detect-changes:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      run_connected: ${{ steps.classify.outputs.run_connected }}
-    steps:
-      - name: Check out sources for change classification
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-
-      - name: Check for changes since the last successful scheduled run
-        id: classify
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REUSE_SCHEDULED_RUNTIME: ${{ github.event.schedule == '37 3 * * 0,2-6' }}
-          HEAD_SHA: ${{ github.sha }}
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/ci_changes.py --mode runtime --event "$EVENT_NAME" --head "$HEAD_SHA"
-
   verify-android-connected:
-    needs: detect-changes
-    if: needs.detect-changes.outputs.run_connected != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
