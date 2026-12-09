@@ -47,9 +47,12 @@ import io.github.anisharyal09.anice.update.AvailableRelease
 import io.github.anisharyal09.anice.update.BetaUpdatePreference
 import io.github.anisharyal09.anice.update.BundledWhatsNew
 import io.github.anisharyal09.anice.update.DiscoveryResult
+import io.github.anisharyal09.anice.update.RELEASE_ROOT
 import io.github.anisharyal09.anice.update.ReleaseDiscovery
+import io.github.anisharyal09.anice.update.ReleaseNotes
 import io.github.anisharyal09.anice.update.ReleaseResponse
 import io.github.anisharyal09.anice.update.ReleaseTransport
+import io.github.anisharyal09.anice.update.UpdateNotice
 import io.github.anisharyal09.anice.update.UpdateReviewSheet
 import io.github.anisharyal09.anice.update.UpdateSettings
 import io.github.anisharyal09.anice.update.UpdateSettingsContent
@@ -71,6 +74,8 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+import kotlin.math.ceil
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -810,6 +815,87 @@ class SettingsRefinementTests {
         }
     }
 
+    @Test fun updateReviewShowsTheSelectedReleasesNotesAfterApiRateLimiting() = runBlocking {
+        assumeEmulator()
+        val runner = InstrumentationRegistry.getInstrumentation()
+        val context = runner.targetContext
+        val name = "update-notes-test-${UUID.randomUUID()}"
+        val preferences = context.getSharedPreferences(name, 0)
+        val nextMajor = BuildConfig.VERSION_NAME.substringBefore('.').toInt() + 1
+        val tag = "v$nextMajor.0.0"
+        val feed = """
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <link rel="alternate" href="$RELEASE_ROOT/tag/$tag"/>
+                <content type="html">&lt;h3&gt;Fixed&lt;/h3&gt;
+                &lt;ul&gt;&lt;li&gt;&lt;strong&gt;Mac Desk Deck:&lt;/strong&gt; The audio output list loads again.&lt;/li&gt;
+                &lt;li&gt;Release notes stay available in the update review.&lt;/li&gt;&lt;/ul&gt;
+                &lt;h3&gt;New on Mac&lt;/h3&gt;
+                &lt;ul&gt;&lt;li&gt;Mac Command Bar: Check connections, ring your phone, or open Messages with a shortcut.&lt;/li&gt;&lt;/ul&gt;
+                </content>
+              </entry>
+              <entry>
+                <link rel="alternate" href="$RELEASE_ROOT/tag/v1.0.0"/>
+                <content type="html">&lt;p&gt;Notes from an older release.&lt;/p&gt;</content>
+              </entry>
+              <entry>
+                <link rel="alternate" href="$RELEASE_ROOT/tag/v$nextMajor.1.0-beta.1"/>
+                <content type="text">Notes from a newer beta.</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val discovery = ReleaseDiscovery(preferences, ReleaseTransport { url, method, _ ->
+            when {
+                url.startsWith("https://api.github.com/") && method == "GET" -> ReleaseResponse(429)
+                url == "$RELEASE_ROOT.atom" && method == "GET" -> ReleaseResponse(200, feed)
+                url == "$RELEASE_ROOT/download/$tag/aniCe-android.apk" && method == "HEAD" -> ReleaseResponse(200)
+                else -> error("Unexpected request: $method $url")
+            }
+        })
+        discovery.automaticChecks = false
+        val activity = runner.startActivitySync(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ) as MainActivity
+        try {
+            lateinit var check: Job
+            runner.runOnMainSync {
+                val manager = AndroidUpdateManager(context, discovery)
+                check = requireNotNull(manager.check(force = true))
+                activity.setContent {
+                    Fixture(dark = true, scale = 1.2f) { UpdateNotice(manager) }
+                }
+            }
+            withTimeout(8_000) { check.join() }
+            awaitLabel("Update $tag available")
+            click("Review release notes and install")
+            awaitLabel("Release notes")
+            awaitLabel("Fixed")
+            awaitLabel("Mac Desk Deck: The audio output list loads again.")
+            awaitLabel("New on Mac")
+            awaitLabel("Install update")
+            assertNull(find(root(), "View release on GitHub"))
+            assertNull(find(root(), "Notes from an older release."))
+            assertNull(find(root(), "Notes from a newer beta."))
+            capture("update-review-rate-limited-dark")
+            val current = requireNotNull(UpdateVersion.parse("v${BuildConfig.VERSION_NAME}"))
+            val cached = ReleaseDiscovery(preferences)
+            val notes = requireNotNull(cached.cachedNotice(current)).notes
+            assertEquals(
+                listOf("Fixed", "New on Mac"),
+                ReleaseNotes.blocks(notes, tag).filter { it.heading > 0 }.map { it.text },
+            )
+            assertEquals(3, ReleaseNotes.blocks(notes, tag).count { it.marker == "•" })
+            assertTrue(preferences.edit().remove("atom_notes").commit())
+            assertEquals("", cached.cachedNotice(current)?.notes)
+            pressBack()
+            awaitNoLabel("Install update")
+        } finally {
+            runner.runOnMainSync { activity.finish() }
+            runner.waitForIdleSync()
+            context.deleteSharedPreferences(name)
+        }
+    }
+
     @Test fun updateReviewKeepsActionsVisibleAndDismissalDoesNotCancelDownloads() {
         assumeEmulator()
         val runner = InstrumentationRegistry.getInstrumentation()
@@ -826,6 +912,7 @@ class SettingsRefinementTests {
                     Intent(runner.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 ) as MainActivity
                 val showing = mutableStateOf(true)
+                val reviewedRelease = mutableStateOf(release)
                 val status = mutableStateOf<UpdateStatus>(UpdateStatus.Downloading(1_500_000, 3_000_000))
                 val cancellations = AtomicInteger()
                 val installs = AtomicInteger()
@@ -839,7 +926,7 @@ class SettingsRefinementTests {
                                     Text("Home fixture")
                                     Button(onClick = { showing.value = true }) { Text("Review update") }
                                 }
-                                if (showing.value) UpdateReviewSheet(release, status.value,
+                                if (showing.value) UpdateReviewSheet(reviewedRelease.value, status.value,
                                     onDismiss = { showing.value = false },
                                     onSkip = { skips.incrementAndGet(); showing.value = false },
                                     onCancel = { cancellations.incrementAndGet(); status.value = UpdateStatus.Idle },
@@ -859,15 +946,26 @@ class SettingsRefinementTests {
                     val close = clickable(find(root(), "Close update review"))
                     assertNotNull(close)
                     assertTrue(bounds(close).height() >= (48 * activity.resources.displayMetrics.density).toInt())
-                    val before = bounds(clickable(find(root(), "Cancel download")))
-                    assertTrue(before.bottom <= bounds(root()).bottom)
+                    val sheet = root()
+                    val footer = bounds(clickable(find(sheet, "Cancel download")))
+                    val header = bounds(clickable(find(sheet, "Close update review")))
+                    assertTrue(footer.bottom <= bounds(sheet).bottom)
                     val scroll = scrollable(root())
                     assertNotNull("Release notes have their own scroll region", scroll)
                     assertTrue(scroll!!.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
                     awaitNoLabel("Change 1:")
                     awaitLabel("Cancel download")
-                    assertEquals("The footer must not move with release notes", before,
-                        bounds(clickable(find(root(), "Cancel download"))))
+                    idle()
+                    val scrolledSheet = root()
+                    val scrolledFooter = bounds(clickable(find(scrolledSheet, "Cancel download")))
+                    val scrolledHeader = bounds(clickable(find(scrolledSheet, "Close update review")))
+                    // Compose can round the sheet's expanded anchor differently after scrolling.
+                    val oneDpInPixels = ceil(activity.resources.displayMetrics.density).toInt()
+                    val footerOffsetChange = (scrolledFooter.top - scrolledHeader.top) - (footer.top - header.top)
+                    assertTrue("Scrolling notes keeps the footer fixed relative to the header ($footerOffsetChange px)",
+                        abs(footerOffsetChange) <= oneDpInPixels)
+                    assertEquals(footer.height(), scrolledFooter.height())
+                    assertTrue(scrolledFooter.bottom <= bounds(scrolledSheet).bottom)
                     capture("update-sheet-${if (dark) "dark" else "light"}-${(scale * 100).toInt()}")
                     captures++
                     click("Close update review")
@@ -894,6 +992,8 @@ class SettingsRefinementTests {
                     assertEquals(0, skips.get())
                     runner.runOnMainSync { status.value = UpdateStatus.PermissionRequired }
                     awaitLabel("Open Settings")
+                    awaitLabel("Allow installation")
+                    if (scale == 1f) capture("update-notes-permission-${if (dark) "dark" else "light"}")
                     click("Open Settings")
                     assertEquals(1, installs.get())
                     runner.runOnMainSync { status.value = UpdateStatus.AwaitingConfirmation(Intent()) }
@@ -907,6 +1007,18 @@ class SettingsRefinementTests {
                     awaitLabel("Cancel download")
                     awaitNoLabel(" of ")
                     assertTrue(bounds(clickable(find(root(), "Cancel download"))).bottom <= bounds(root()).bottom)
+                    if (scale == 1f) {
+                        runner.runOnMainSync {
+                            status.value = UpdateStatus.Idle
+                            reviewedRelease.value = release.copy(notes = "<!-- anice-source:fixture -->")
+                        }
+                        awaitLabel("View release on GitHub")
+                        awaitLabel("Install update")
+                        capture("update-review-no-notes-${if (dark) "dark" else "light"}")
+                        click("View release on GitHub")
+                        assertEquals(2, links.get())
+                        assertEquals(2, installs.get())
+                    }
                 } finally {
                     runner.runOnMainSync { activity.finish() }
                     runner.waitForIdleSync()

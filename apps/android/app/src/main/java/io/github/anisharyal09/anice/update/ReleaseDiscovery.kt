@@ -4,7 +4,9 @@ package io.github.anisharyal09.anice.update
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.text.style.BulletSpan
 import android.util.Xml
+import androidx.core.text.HtmlCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,6 +80,13 @@ internal sealed interface DiscoveryResult {
 }
 
 internal class ReleaseDiscovery(private val preferences: SharedPreferences, private val transport: ReleaseTransport = GithubReleaseTransport()) {
+    private companion object {
+        const val ATOM_NAMESPACE = "http://www.w3.org/2005/Atom"
+        val atomHeading = Regex("""<(/?)h([1-6])(?:\s[^<>]*)?>""", RegexOption.IGNORE_CASE)
+    }
+
+    private data class AtomNotes(val text: String, val html: Boolean)
+
     constructor(context: Context) : this(context.applicationContext.getSharedPreferences("update_preferences", Context.MODE_PRIVATE))
     var includeBeta: Boolean
         get() = preferences.getBoolean("include_beta", false)
@@ -165,7 +174,8 @@ internal class ReleaseDiscovery(private val preferences: SharedPreferences, priv
                 }
                 HttpURLConnection.HTTP_FORBIDDEN, 429 -> fromAtom(current).also {
                     currentCoroutineContext().ensureActive()
-                    preferences.edit().putString("last_source", "atom").putString("atom_tag", it?.version?.tag).apply()
+                    preferences.edit().putString("last_source", "atom")
+                        .putString("atom_tag", it?.version?.tag).putString("atom_notes", it?.notes).apply()
                 }
                 else -> error("GitHub returned HTTP ${response.status}")
             }
@@ -183,12 +193,15 @@ internal class ReleaseDiscovery(private val preferences: SharedPreferences, priv
     }
 
     private fun cachedRelease(current: UpdateVersion): AvailableRelease? {
-        if (preferences.getString("last_source", null) == "api") {
-            return preferences.getString("cached_releases", null)?.let { ReleaseCatalog.fromJson(it, current, includeBeta) }
+        // Read the source, tag and notes from the same preference snapshot.
+        val cache = preferences.all
+        if (cache["last_source"] == "api") {
+            return (cache["cached_releases"] as? String)?.let { ReleaseCatalog.fromJson(it, current, includeBeta) }
         }
-        val version = preferences.getString("atom_tag", null)?.let(UpdateVersion::parse) ?: return null
+        val version = (cache["atom_tag"] as? String)?.let(UpdateVersion::parse) ?: return null
         if (version <= current || (!includeBeta && version.prerelease)) return null
-        return AvailableRelease(version, "Release notes are available on GitHub.", ReleaseCatalog.assetUrl(version), null)
+        val notes = (cache["atom_notes"] as? String).orEmpty()
+        return AvailableRelease(version, notes, ReleaseCatalog.assetUrl(version), null)
     }
 
     private suspend fun fromAtom(current: UpdateVersion): AvailableRelease? {
@@ -201,25 +214,74 @@ internal class ReleaseDiscovery(private val preferences: SharedPreferences, priv
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
         parser.setInput(response.body.reader())
-        val versions = mutableSetOf<UpdateVersion>()
+        val entries = mutableMapOf<UpdateVersion, AtomNotes>()
+        val releasePrefix = "$RELEASE_ROOT/tag/"
+        var inEntry = false
+        var version: UpdateVersion? = null
+        var contentType: String? = null
+        var html = false
+        val notes = StringBuilder()
         var event = parser.eventType
         while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG && parser.name == "link") {
-                val href = parser.getAttributeValue(null, "href").orEmpty()
-                val prefix = "$RELEASE_ROOT/tag/"
-                if (href.startsWith(prefix)) UpdateVersion.parse(href.removePrefix(prefix))?.let(versions::add)
+            if (event == XmlPullParser.START_TAG && parser.namespace == ATOM_NAMESPACE) {
+                when {
+                    parser.depth == 2 && parser.name == "entry" -> {
+                        inEntry = true
+                        version = null
+                        contentType = null
+                        html = false
+                        notes.clear()
+                    }
+                    inEntry && parser.depth == 3 && parser.name == "link" -> {
+                        val rel = parser.getAttributeValue(null, "rel")
+                        val href = parser.getAttributeValue(null, "href").orEmpty()
+                        if ((rel == null || rel == "alternate") && href.startsWith(releasePrefix)) {
+                            version = UpdateVersion.parse(href.removePrefix(releasePrefix))
+                        }
+                    }
+                    inEntry && parser.depth == 3 && parser.name == "content" -> {
+                        contentType = parser.getAttributeValue(null, "type") ?: "text"
+                        html = contentType == "html"
+                    }
+                }
+            } else if (event == XmlPullParser.TEXT && inEntry && parser.depth == 3 &&
+                (contentType == "html" || contentType == "text")) {
+                notes.append(parser.text.orEmpty().take(ReleaseNotes.MAX_RAW_CHARS - notes.length))
+            } else if (event == XmlPullParser.END_TAG && parser.namespace == ATOM_NAMESPACE && inEntry) {
+                if (parser.depth == 3 && parser.name == "content") {
+                    contentType = null
+                } else if (parser.depth == 2 && parser.name == "entry") {
+                    version?.let { entries.putIfAbsent(it, AtomNotes(notes.toString(), html)) }
+                    inEntry = false
+                }
             }
             event = parser.next()
         }
-        for (version in versions.sortedDescending()) {
+        for ((candidate, entryNotes) in entries.toSortedMap(compareByDescending { it.code })) {
             currentCoroutineContext().ensureActive()
-            if (version <= current || (!includeBeta && version.prerelease)) continue
-            val asset = ReleaseCatalog.assetUrl(version)
+            if (candidate <= current || (!includeBeta && candidate.prerelease)) continue
+            val asset = ReleaseCatalog.assetUrl(candidate)
             val status = transport.request(asset, "HEAD", null).status
             currentCoroutineContext().ensureActive()
-            if (status == HttpURLConnection.HTTP_OK)
-                return AvailableRelease(version, "Release notes are available on GitHub.", asset, null)
+            if (status == HttpURLConnection.HTTP_OK) {
+                val text = if (entryNotes.html) atomHtmlToNotes(entryNotes.text) else entryNotes.text.trim()
+                return AvailableRelease(candidate, text, asset, null)
+            }
         }
         return null
+    }
+
+    private fun atomHtmlToNotes(html: String): String {
+        // Keep heading and list structure for the native renderer; discard HTML spans and images.
+        val withHeadings = atomHeading.replace(html) { tag ->
+            if (tag.groupValues[1] == "/") "</p>" else "<p>${"#".repeat(tag.groupValues[2].toInt())} "
+        }
+        val flags = HtmlCompat.FROM_HTML_MODE_COMPACT and HtmlCompat.FROM_HTML_SEPARATOR_LINE_BREAK_PARAGRAPH.inv()
+        val parsed = HtmlCompat.fromHtml(withHeadings, flags)
+        val text = StringBuilder(parsed)
+        parsed.getSpans(0, parsed.length, BulletSpan::class.java)
+            .map { parsed.getSpanStart(it) }.distinct().sortedDescending()
+            .forEach { text.insert(it, "- ") }
+        return text.take(ReleaseNotes.MAX_RAW_CHARS).toString().replace("\uFFFC", "").trim()
     }
 }

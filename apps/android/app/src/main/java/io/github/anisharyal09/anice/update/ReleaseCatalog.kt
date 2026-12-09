@@ -34,7 +34,8 @@ internal object ReleaseCatalog {
             val size = asset.optLong("size", -1)
             val url = asset.optString("browser_download_url")
             if (size !in 1..MAX_UPDATE_BYTES || url != assetUrl(version)) return@mapNotNull null
-            AvailableRelease(version, item.optString("body", "").take(32_768), url, size)
+            val notes = (item.opt("body") as? String).orEmpty().take(ReleaseNotes.MAX_RAW_CHARS)
+            AvailableRelease(version, notes, url, size)
         }.maxByOrNull { it.version }
     }
 }

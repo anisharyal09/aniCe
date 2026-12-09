@@ -68,7 +68,10 @@ struct MainWindowView: View {
   // Lifecycle modifiers stay grouped in small view expressions so older SwiftUI compilers can type-check them.
   private var playbackLifecycle: some View {
     connectionLifecycle
-      .onChange(of: navigation.destination) { _, _ in presentPlayback() }
+      .onChange(of: navigation.destination) { _, destination in
+        if destination != .settings { showingWhatsNew = false }
+        presentPlayback()
+      }
       .onChange(of: navigation.featurePanel) { _, _ in presentPlayback() }
       .onChange(of: playback.showOnMac) { _, _ in presentPlayback() }
       .onDisappear {
@@ -131,6 +134,15 @@ struct MainWindowView: View {
     } detail: {
       detailContent
     }
+    .disabled(showingWhatsNew)
+    .accessibilityHidden(showingWhatsNew)
+    .overlay {
+      if showingWhatsNew, let notes = BundledWhatsNew.installed {
+        WhatsNewOverlay(notes: notes, onDismiss: { showingWhatsNew = false }) {
+          navigation.openGuide(notes.guideTopic)
+        }
+      }
+    }
     .sheet(isPresented: $showingLocalIdentity) {
       IdentityView(model: identity).preferredColorScheme(colorScheme)
     }
@@ -142,15 +154,16 @@ struct MainWindowView: View {
         MacNicknamePanel(model: pairing, peer: peer).preferredColorScheme(colorScheme)
       }
     }
-    .sheet(isPresented: $showingWhatsNew) {
-      if let notes = BundledWhatsNew.installed {
-        WhatsNewSheet(notes: notes) { navigation.openGuide(notes.guideTopic) }
-          .preferredColorScheme(colorScheme)
-      }
+    .onChange(of: updates.reviewing) { _, reviewing in
+      if reviewing { showingWhatsNew = false }
     }
     .onKeyPress(.escape) {
-      guard !showingLocalIdentity, !editingLocalName, nicknamePeer == nil, !showingWhatsNew,
-            navigation.isFeaturePanelVisible else { return .ignored }
+      guard !showingLocalIdentity, !editingLocalName, nicknamePeer == nil, !updates.reviewing else { return .ignored }
+      if showingWhatsNew {
+        showingWhatsNew = false
+        return .handled
+      }
+      guard navigation.isFeaturePanelVisible else { return .ignored }
       navigation.closeFeature()
       return .handled
     }

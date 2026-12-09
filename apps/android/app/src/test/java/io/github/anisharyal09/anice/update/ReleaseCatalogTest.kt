@@ -24,6 +24,20 @@ class ReleaseCatalogTest {
         assertEquals("v0.4.0", ReleaseCatalog.fromJson(data.toString(), beta, false)?.version?.tag)
     }
 
+    @Test fun missingAndNonTextNotesDoNotBecomeVisiblePlaceholders() {
+        val current = requireNotNull(UpdateVersion.parse("v0.3.0"))
+        val item = release("v0.4.0")
+        fun notes() = requireNotNull(ReleaseCatalog.fromJson(JSONArray().put(item).toString(), current, false)).notes
+
+        assertEquals("notes", notes())
+        item.remove("body")
+        assertEquals("", notes())
+        item.put("body", JSONObject.NULL)
+        assertEquals("", notes())
+        item.put("body", JSONArray().put("not Markdown"))
+        assertEquals("", notes())
+    }
+
     @Test fun rejectsInvalidAndUnpublishedAssets() {
         val current = requireNotNull(UpdateVersion.parse("v0.3.0"))
         for (item in listOf(release("v0.4.0", asset = "other.apk"), release("v0.4.0", size = 0),

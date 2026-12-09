@@ -51,8 +51,9 @@ class ReleaseNotesTest {
     }
 
     @Test fun emptyTruncatedAndUnrecognizedNotesRemainBoundedAndReadable() {
-        assertEquals("No release notes provided.", ReleaseNotes.blocks("<!-- anice-source:only -->").single().text)
-        assertEquals("No release notes provided.", ReleaseNotes.blocks("<!-- anice-source:truncated").single().text)
+        assertTrue(ReleaseNotes.blocks("<!-- anice-source:only -->").isEmpty())
+        assertTrue(ReleaseNotes.blocks("<!-- anice-source:truncated").isEmpty())
+        assertTrue(ReleaseNotes.blocks("---\n> \n").isEmpty())
         assertEquals("<b>Plain HTML</b>", ReleaseNotes.blocks("<b>Plain HTML</b>").single().text)
         assertEquals(32_768, ReleaseNotes.blocks("a".repeat(32_769)).single().text.length)
         assertEquals(3, ReleaseNotes.blocks(" ".repeat(100) + "- Deep item").single().indent)
@@ -99,7 +100,7 @@ class ReleaseNotesTest {
         assertEquals("•", blocks[2].marker)
         assertTrue(blocks[3].divider)
         assertTrue(blocks[4].divider)
-        assertEquals("No release notes provided.", ReleaseNotes.blocks("# aniCe v0.9.0-beta.2", version = "v0.9.0-beta.2").single().text)
+        assertTrue(ReleaseNotes.blocks("# aniCe v0.9.0-beta.2", version = "v0.9.0-beta.2").isEmpty())
     }
 
     @Test(timeout = 2000) fun blockLineAndInlineSpanCapsBoundAdversarialMarkdown() {

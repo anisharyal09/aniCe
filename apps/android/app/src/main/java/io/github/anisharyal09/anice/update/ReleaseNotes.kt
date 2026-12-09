@@ -47,7 +47,7 @@ internal object ReleaseNotes {
                 result.removeAt(0)
             }
         }
-        return result.ifEmpty { listOf(ReleaseNoteBlock("No release notes provided.")) }
+        return if (result.any { !it.divider && it.text.isNotBlank() }) result else emptyList()
     }
 
     private fun stripSourceMarkers(raw: String): String {
@@ -365,7 +365,13 @@ private data class RenderedReleaseNoteBlock(
 )
 
 @Composable
-internal fun ReleaseNotesBody(notes: String, version: String? = null) {
+internal fun ReleaseNotesBody(
+    notes: String,
+    version: String? = null,
+    emptyContent: @Composable () -> Unit = {
+        Text("No release notes provided.", style = MaterialTheme.typography.bodyMedium)
+    },
+) {
     val linkColor = MaterialTheme.colorScheme.primary
     val rendered = remember(notes, version, linkColor) {
         val remainingSpans = intArrayOf(ReleaseNotes.MAX_TOTAL_INLINE_SPANS)
@@ -377,6 +383,10 @@ internal fun ReleaseNotesBody(notes: String, version: String? = null) {
             }
             RenderedReleaseNoteBlock(block, content)
         }
+    }
+    if (rendered.isEmpty()) {
+        emptyContent()
+        return
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (item in rendered) {

@@ -61,14 +61,39 @@ struct BundledWhatsNew {
   }
 }
 
-struct WhatsNewSheet: View {
+struct WhatsNewOverlay: View {
   let notes: BundledWhatsNew
+  let onDismiss: () -> Void
   let openGuide: () -> Void
-  @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var scheme
-  @AppStorage("ui.fontScale") private var fontScale = 1.0
 
   var body: some View {
+    ZStack {
+      Button(action: onDismiss) {
+        AniCePalette.background(scheme).opacity(0.7).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .focusable(false)
+      .accessibilityHidden(true)
+      WhatsNewCard(notes: notes, onDismiss: onDismiss, openGuide: openGuide)
+        .frame(maxWidth: 520)
+        .padding(16)
+    }
+  }
+}
+
+struct WhatsNewCard: View {
+  let notes: BundledWhatsNew
+  let onDismiss: () -> Void
+  let openGuide: () -> Void
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @AppStorage("ui.fontScale") private var fontScale = 1.0
+  @AppStorage("ui.nativeGlass") private var nativeGlass = true
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 14)
+    let translucent = nativeGlass && !reduceTransparency
     VStack(alignment: .leading, spacing: 16) {
       HStack(alignment: .top, spacing: 12) {
         VStack(alignment: .leading, spacing: 6) {
@@ -80,13 +105,14 @@ struct WhatsNewSheet: View {
             .background(AniCePalette.secondarySurface(scheme), in: RoundedRectangle(cornerRadius: 6))
         }
         Spacer()
-        Button { dismiss() } label: {
+        Button(action: onDismiss) {
           Image(systemName: "xmark").frame(width: 30, height: 30)
         }
         .buttonStyle(AniCeHoverButtonStyle())
         .accessibilityLabel("Close What’s new")
         .keyboardShortcut(.cancelAction)
       }
+      .layoutPriority(1)
       ViewThatFits(in: .vertical) {
         highlights.fixedSize(horizontal: false, vertical: true)
         ScrollView { highlights }.scrollIndicators(.visible)
@@ -95,16 +121,27 @@ struct WhatsNewSheet: View {
       Divider()
       HStack(spacing: 8) {
         Button("Open Guide") {
-          dismiss()
+          onDismiss()
           openGuide()
         }
         Spacer(minLength: 8)
         Link("View on GitHub", destination: notes.releaseURL)
       }
       .buttonStyle(AniCeButtonStyle())
+      .layoutPriority(1)
     }
     .foregroundStyle(AniCePalette.primaryText(scheme))
-    .padding(24).frame(minWidth: 440, idealWidth: 520)
+    .padding(24)
+    .background {
+      ZStack {
+        if translucent { shape.fill(.regularMaterial) }
+        shape.fill(AniCePalette.surface(scheme).opacity(translucent ? 0.82 : 1))
+      }
+    }
+    .overlay {
+      shape.strokeBorder(AniCePalette.separator(scheme)).allowsHitTesting(false)
+    }
+    .accessibilityAddTraits(.isModal)
   }
 
   private var highlights: some View {

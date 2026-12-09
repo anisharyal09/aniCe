@@ -582,9 +582,12 @@ extension SessionTests {
     XCTAssertFalse(CompanionHost.showsContextMenu(eventType: nil, modifiers: []))
     XCTAssertFalse(CompanionHost.showsContextMenu(eventType: .leftMouseUp, modifiers: [.shift]))
     let target = NSObject()
+    let shortcuts = GlobalShortcutPreferences.shared
+    let floatingKey = shortcuts.binding(.floatingKey).label
+    let commandBar = shortcuts.binding(.commandBar).label
     let items = CompanionHost.makeMenu(target: target).items
     XCTAssertEqual(items.filter { !$0.isSeparatorItem }.map(\.title),
-      ["Open aniCe", "Manage devices", "Show Floating Key  ⌥⌘K", "Command bar  ⌃⌘A", "Quit aniCe"])
+      ["Open aniCe", "Manage devices", "Show Floating Key  \(floatingKey)", "Command bar  \(commandBar)", "Quit aniCe"])
     XCTAssertEqual(items.filter(\.isSeparatorItem).count, 1)
     for item in items where !item.isSeparatorItem {
       XCTAssertTrue(item.target === target)
@@ -592,7 +595,7 @@ extension SessionTests {
     }
     XCTAssertEqual(Set(items.compactMap(\.action)).count, 5)
     XCTAssertEqual(CompanionHost.makeMenu(target: target, floatingKeyboardVisible: true).items[2].title,
-      "Hide Floating Key  ⌥⌘K")
+      "Hide Floating Key  \(floatingKey)")
   }
 
   func testConnectionSummaryRequiresReadinessAcrossBothTransports() {
@@ -1029,18 +1032,18 @@ final class BetaUpdatePreferenceTests: XCTestCase {
     }
   }
 
-  func testWhatsNewSheetRendersWithBoundedNotesAtSupportedScales() throws {
+  func testWhatsNewCardRendersWithBoundedNotesAtSupportedScales() throws {
     let name = "aniCe.WhatsNewTests.\(UUID())", preferences = try XCTUnwrap(UserDefaults(suiteName: name))
     defer { preferences.removePersistentDomain(forName: name) }
     for scheme in [ColorScheme.light, .dark] {
       for scale in [0.8, 1.2] {
         preferences.set(scale, forKey: "ui.fontScale")
         for width in [440.0, 520.0] {
-          let sheet = WhatsNewSheet(notes: .current, openGuide: {})
+          let card = WhatsNewCard(notes: .current, onDismiss: {}, openGuide: {})
             .frame(width: width)
             .background(AniCePalette.surface(scheme))
             .environment(\.colorScheme, scheme).defaultAppStorage(preferences)
-          let host = NSHostingView(rootView: sheet)
+          let host = NSHostingView(rootView: card)
           host.frame.size = host.fittingSize
           host.layoutSubtreeIfNeeded()
           XCTAssertEqual(host.bounds.width, width, accuracy: 1)
@@ -1049,6 +1052,35 @@ final class BetaUpdatePreferenceTests: XCTestCase {
           try capture(host, name: "whats-new-\(scheme)-\(Int(width))-\(Int(scale * 100))")
         }
       }
+    }
+  }
+
+  func testWhatsNewOverlayDismissesOnlyWhenClickedOutsideTheCard() async throws {
+    let name = "aniCe.WhatsNewOverlayTests.\(UUID())", preferences = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { preferences.removePersistentDomain(forName: name) }
+    preferences.set(1.2, forKey: "ui.fontScale")
+    let size = NSSize(width: 620, height: 420)
+    for scheme in [ColorScheme.light, .dark] {
+      var dismissals = 0
+      let content = WhatsNewOverlay(notes: .current, onDismiss: { dismissals += 1 }, openGuide: {})
+        .frame(width: size.width, height: size.height)
+        .environment(\.colorScheme, scheme).defaultAppStorage(preferences)
+      let host = NSHostingView(rootView: content)
+      let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 100, y: 100), size: size),
+        styleMask: [.titled], backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = host
+      window.orderFront(nil)
+      defer { window.close() }
+      try await settle(host)
+      XCTAssertEqual(host.bounds.size, size)
+      try capture(host, name: "whats-new-centered-\(scheme)-620-420-120")
+      try click(host, in: window, at: NSPoint(x: host.bounds.midX, y: host.bounds.midY))
+      try await settle(host)
+      XCTAssertEqual(dismissals, 0)
+      try click(host, in: window, at: NSPoint(x: 12, y: host.bounds.midY))
+      try await settle(host)
+      XCTAssertEqual(dismissals, 1)
     }
   }
 

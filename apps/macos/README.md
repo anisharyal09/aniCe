@@ -19,7 +19,7 @@ Source version: **v1.1.0-beta.1 · build 1010021**. See [installation and update
 - **Now Playing → Playback setup** configures supported playback controls for Android. Showing playback in Mac Overview/companion is separately optional and off by default. This controls local Mac players; it does not receive an audio stream from the phone.
 - **[Audio Sharing](../../docs/features/AUDIO_SHARING.md)** (Experimental) sends Mac system audio to Android or plays eligible phone audio on the Mac over the local network.
 - **Settings → Desk Deck** approves apps separately for each trusted phone. **Settings → Do Not Disturb** selects the phone-sync On/Off Shortcuts and the separate Desk Deck toggle. **Settings → Permissions** contains the Event Posting setup needed for Control Mac and supported lock requests, Screen Recording setup for Desk Deck full-screen screenshots, plus notes on Notifications, automatic pasteboard reading, and Login Keychain prompts.
-- **Settings → Updates → What’s new** shows offline highlights for the installed release.
+- **Settings → Updates → What’s new** shows offline highlights for the installed release. Click outside the panel in the aniCe window, click **×**, or press Escape to close it.
 
 Notification mirroring presents selected Android alerts as native Mac notifications, including supported inline replies, source-app actions and synchronized dismissal. Incoming-call alerts can offer Answer/Decline and optional caller identity after phone permission setup; call audio stays on Android. Source icons use LAN, and Android/source-app restrictions still apply. See [notification setup and limits](../../docs/features/NOTIFICATION_MIRRORING.md).
 

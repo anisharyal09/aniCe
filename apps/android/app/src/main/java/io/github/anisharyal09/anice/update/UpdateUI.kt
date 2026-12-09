@@ -73,7 +73,9 @@ internal fun UpdateNotice(manager: AndroidUpdateManager) {
                 onGitHub = {
                     try {
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.pageUrl)))
-                    } catch (_: Exception) {}
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, "No browser is available.", Toast.LENGTH_SHORT).show()
+                    }
                 })
         }
     }
@@ -113,20 +115,33 @@ internal fun UpdateReviewSheet(
         // Native dialog and popup roots reset density; retain the app's text-size preference.
         CompositionLocalProvider(LocalDensity provides density) {
             Column(Modifier.fillMaxWidth().heightIn(max = height)) {
-                UpdateSheetHeader("App update", release.version.tag, "Close update review", dismissSheet)
+                UpdateSheetHeader("Review update", release.version.tag, "Close update review", dismissSheet)
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(Modifier.padding(horizontal = 24.dp))
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(notesScroll)
-                    .padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    when (status) {
-                        UpdateStatus.PermissionRequired -> Text("Allow aniCe to install apps in Android Settings, then return here.",
-                            style = MaterialTheme.typography.bodyMedium)
-                        UpdateStatus.Installing -> Text("Preparing the Android installer…", style = MaterialTheme.typography.bodyMedium)
-                        is UpdateStatus.AwaitingConfirmation -> Text("Android needs your confirmation to install this update.",
-                            style = MaterialTheme.typography.bodyMedium)
-                        is UpdateStatus.Failed -> Text(status.message, style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error)
-                        else -> Unit
+                    .padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    UpdateReviewStatus(status)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "Release notes",
+                            Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        ReleaseNotesBody(release.notes, version = release.version.tag) {
+                            Text("No notes are available here for this version.", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(
+                                onClick = onGitHub,
+                                contentPadding = PaddingValues(horizontal = 0.dp),
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                Text("View release on GitHub", Modifier.weight(1f, fill = false))
+                                Spacer(Modifier.width(8.dp))
+                                Icon(painterResource(R.drawable.ic_external_link), contentDescription = null,
+                                    modifier = Modifier.size(16.dp))
+                            }
+                        }
                     }
-                    ReleaseNotesBody(release.notes, version = release.version.tag)
                 }
                 HorizontalDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 8.dp),
@@ -177,6 +192,32 @@ internal fun UpdateReviewSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdateReviewStatus(status: UpdateStatus) {
+    val (title, detail) = when (status) {
+        UpdateStatus.PermissionRequired -> "Allow installation" to
+            "Allow aniCe to install apps in Android Settings, then return here."
+        UpdateStatus.Installing -> "Preparing the installer" to "Android will ask you to confirm the update."
+        is UpdateStatus.AwaitingConfirmation -> "Confirm in Android" to
+            "Android needs your confirmation to install this update."
+        is UpdateStatus.Failed -> "Update needs attention" to status.message
+        else -> return
+    }
+    val colors = MaterialTheme.colorScheme
+    val failed = status is UpdateStatus.Failed
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = if (failed) colors.errorContainer else colors.secondaryContainer,
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall,
+                color = if (failed) colors.onErrorContainer else colors.onSecondaryContainer)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
         }
     }
 }

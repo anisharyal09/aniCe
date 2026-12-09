@@ -13,6 +13,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 ### Changed
 
 - Group **More options**, **What’s new**, and **Check for updates** below update status in Settings, with actions reflowing at narrow widths.
+- Keep **What’s new** centered in the aniCe window with a lightly translucent background. Click outside the panel to dismiss it.
 
 ### Fixed
 

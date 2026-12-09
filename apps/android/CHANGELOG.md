@@ -8,9 +8,14 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 - Show bundled, offline **What’s new** highlights in Settings → Updates, including in store builds.
 
+### Changed
+
+- Separate release notes, status messages and install actions in the **Review update** sheet. Offer a direct GitHub link when notes are unavailable.
+
 ### Fixed
 
 - Keep Desk Deck’s output picker compatible with older Macs and offer Refresh when the output list cannot load.
+- Show and cache release notes from GitHub’s release feed when an update check is rate-limited.
 
 ## [v1.0.0]
 
