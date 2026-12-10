@@ -45,10 +45,12 @@ If **Answer** on a Mac call alert doesn't pick up on the phone, answer directly 
 ### Command Bar & keyboard navigation on Mac
 
 - Press **⌃⌘A** while aniCe is running, or **⌘K** inside aniCe (**Navigate → Command Bar…**). Try `status`, `find`, or `open messages`. Use **↑**/**↓** to select, **Tab** to complete, **Return** to run, and **Esc** to dismiss. In **Settings → Shortcuts**, click a name for its Guide topic or the key binding to change it.
+- Use **Navigate → Back** (**⌘[**) or **Navigate → Forward** (**⌘]**) to move through your navigation history.
 - In the main window, **⌘1–⌘6** jump to Overview, Devices, Features, Favourites, Settings and About. **⌃Tab**/**⌃⇧Tab** cycle sections, **Tab**/**Shift+Tab** move focus between controls, and **Esc** closes an open feature panel. The offline Guide’s **Command Bar & Shortcuts** topic lists all commands.
 
 ## Updates
 
+- On Mac, choose **aniCe → Check for Updates…** to run a check and see its result in Settings → Updates.
 - **What’s new:** On Mac and Android, open **Settings → Updates → What’s new** when available. The highlights match the installed build and work offline. On Mac, click outside the panel in the aniCe window, click **×**, or press Escape to close it. **View on GitHub**, where available, opens the release in your browser.
 - **Review an available update:** Select the update notice to read the upcoming version’s release notes before installing. On Android, when the sheet has no notes, choose **View release on GitHub**.
 - **Check for updates:** Look for newer releases under **Settings → Updates**. aniCe also checks GitHub Releases once daily and on launch when due. Turn off automatic checks under **More options**. Android store builds update through their app store.

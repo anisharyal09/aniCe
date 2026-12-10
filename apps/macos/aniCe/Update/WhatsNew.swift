@@ -8,8 +8,25 @@ struct BundledWhatsNew {
   let markdown: String
   let guideTopic: GuideTopic?
 
-  // A nil tag keeps unreleased changes visible only in development builds.
   static let current = Self(
+    releaseTag: "v1.1.0",
+    headline: "A quicker way around aniCe",
+    markdown: """
+    ## Fixed
+
+    - **Mac Desk Deck:** The audio output list loads again on your phone.
+    - **Updates & polish:** Stale update banners clear after upgrading, Command Bar `minimize` works reliably, and scrollbars are slimmer.
+
+    ## New on Mac
+
+    - **Command Bar:** Press **⌃⌘A** (default) anywhere or **⌘K** inside aniCe. Try `status`, `find`, or `open messages`.
+    - **Navigate & shortcuts:** Use **⌘[** and **⌘]** (or **Navigate → Back / Forward**), **⌘1–⌘6** for sections, and **Esc** to close feature panels. Click any shortcut in Settings for its Guide topic.
+    - **Check for Updates:** Start a check from the **aniCe** menu and view results—and these offline highlights—in **Settings → Updates**.
+    """,
+    guideTopic: .commandBar
+  )
+
+  private static let beta = Self(
     releaseTag: "v1.1.0-beta.1",
     headline: "A quicker way around aniCe",
     markdown: """
@@ -38,9 +55,15 @@ struct BundledWhatsNew {
     #else
     let developmentBuild = false
     #endif
-    return current.applies(to: version, developmentBuild: developmentBuild) ? current : nil
+    return highlights(for: version, developmentBuild: developmentBuild)
   }()
 
+  static func highlights(for version: String?, developmentBuild: Bool) -> Self? {
+    if developmentBuild { return current }
+    return [current, beta].first { $0.applies(to: version, developmentBuild: false) }
+  }
+
+  // A nil tag keeps unreleased changes visible only in development builds.
   func applies(to installedVersion: String?, developmentBuild: Bool) -> Bool {
     guard let releaseTag else { return developmentBuild }
     guard let installedVersion, UpdateVersion.parse(releaseTag) != nil else { return false }
@@ -90,6 +113,7 @@ struct WhatsNewCard: View {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @AppStorage("ui.nativeGlass") private var nativeGlass = true
+  @State private var highlightsHeight: CGFloat = 0
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 14)
@@ -113,11 +137,21 @@ struct WhatsNewCard: View {
         .keyboardShortcut(.cancelAction)
       }
       .layoutPriority(1)
-      ViewThatFits(in: .vertical) {
-        highlights.fixedSize(horizontal: false, vertical: true)
-        AniCeScrollView { highlights }.scrollIndicators(.visible)
+      AniCeScrollView {
+        highlights
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.trailing, 8)
+          .fixedSize(horizontal: false, vertical: true)
+          .background {
+            GeometryReader { proxy in
+              Color.clear.preference(key: WhatsNewHeightKey.self, value: proxy.size.height)
+            }
+          }
       }
-      .frame(maxHeight: 304)
+      .id(notes.releaseTag)
+      .onPreferenceChange(WhatsNewHeightKey.self) { highlightsHeight = $0 }
+      .frame(height: highlightsHeight > 0 ? min(highlightsHeight, 304) : 280)
+      .scrollIndicators(.visible)
       Divider()
       HStack(spacing: 8) {
         Button("Open Guide") {
@@ -150,4 +184,9 @@ struct WhatsNewCard: View {
       ReleaseNotesView(notes: notes.markdown, version: notes.releaseTag)
     }
   }
+}
+
+private struct WhatsNewHeightKey: PreferenceKey {
+  static let defaultValue: CGFloat = 0
+  static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }

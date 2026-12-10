@@ -84,7 +84,7 @@ Guide topics use the controls’ visible names and identify which device owns ea
 - **Menu-bar companion**: Compact popover (max 520 pt height) showing active device state, Now Playing, file transfers, quick actions, and pinned favorite shortcuts.
 - Companion overflow contains Manage devices, Settings and Quit; the visible Paste tray action and global shortcut provide tray access without a duplicate overflow entry.
 - **Quick Paste Tray**: Non-activating floating panel toggled via `⌥⌘V` with real-time clip filtering and smart previews.
-- **Command Bar**: Non-activating, rounded floating panel with a configurable global shortcut (default `⌃⌘A`) and in-app `⌘K` or **Navigate → Command Bar…**. It keeps the saved suggestions toggle and offers keyboard-first status, navigation and permission-aware actions with confirmation where required. In the main window, `⌘1`–`⌘6` jump to destinations, `⌃Tab`/`⌃⇧Tab` cycle sections, `Tab`/`Shift+Tab` move focus, and Escape closes an open feature panel.
+- **Command Bar**: Non-activating, rounded floating panel with a configurable global shortcut (default `⌃⌘A`) and in-app `⌘K` or **Navigate → Command Bar…**. It keeps the saved suggestions toggle and offers keyboard-first status, navigation and permission-aware actions with confirmation where required. The Navigate menu also offers Back (`⌘[`) and Forward (`⌘]`). In the main window, `⌘1`–`⌘6` jump to destinations, `⌃Tab`/`⌃⇧Tab` cycle sections, `Tab`/`Shift+Tab` move focus, and Escape closes an open feature panel.
 - Mac scroll views use slim themed thumbs on the system’s scrollbar track. The native visibility preference, drag targets, keyboard scrolling and accessibility remain in effect.
 
 ### Android layout

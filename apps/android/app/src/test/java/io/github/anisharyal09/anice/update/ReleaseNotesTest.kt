@@ -11,9 +11,13 @@ import java.util.Locale
 class ReleaseNotesTest {
     @Test fun bundledHighlightsOnlyApplyToTheirInstalledReleaseOrDevelopmentBuild() {
         val notes = BundledWhatsNew.current
-        if (notes.releaseTag != null) assertNotNull(UpdateVersion.parse(notes.releaseTag))
-        assertTrue(notes.headline.isNotBlank())
-        assertTrue(ReleaseNotes.blocks(notes.notes, notes.releaseTag).count { it.marker == "•" } >= 2)
+        for (version in listOf("1.1.0", "1.1.0-beta.1")) {
+            val selected = requireNotNull(BundledWhatsNew.highlightsFor(version, developmentBuild = false))
+            assertEquals("v$version", selected.releaseTag)
+            assertTrue(selected.headline.isNotBlank())
+            assertTrue(ReleaseNotes.blocks(selected.notes, selected.releaseTag).count { it.marker == "•" } >= 2)
+        }
+        assertNull(BundledWhatsNew.highlightsFor("1.1.1", developmentBuild = false))
         val beta = notes.copy(releaseTag = "v1.2.3-beta.2")
         assertTrue(beta.appliesTo("1.2.3-beta.2", developmentBuild = false))
         assertFalse(beta.appliesTo("1.2.3", developmentBuild = false))

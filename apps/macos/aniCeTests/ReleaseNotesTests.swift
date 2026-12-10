@@ -8,15 +8,18 @@ import XCTest
 
 final class ReleaseNotesTests: XCTestCase {
   func testBundledHighlightsAreReadableMarkdown() {
-    let notes = BundledWhatsNew.current
-    if let tag = notes.releaseTag {
-      XCTAssertNotNil(UpdateVersion.parse(tag))
+    for version in ["1.1.0", "1.1.0-beta.1"] {
+      guard let notes = BundledWhatsNew.highlights(for: version, developmentBuild: false) else {
+        XCTFail("Missing bundled highlights for \(version)")
+        continue
+      }
+      XCTAssertEqual(notes.releaseTag, "v\(version)")
+      XCTAssertFalse(notes.headline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      let blocks = ReleaseNotes.blocks(notes.markdown, version: notes.releaseTag)
+      XCTAssertLessThan(blocks.count, ReleaseNotes.maxBlocks)
+      XCTAssertGreaterThanOrEqual(blocks.filter { $0.marker == "•" }.count, 2)
     }
-    XCTAssertFalse(notes.headline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    let blocks = ReleaseNotes.blocks(notes.markdown, version: notes.releaseTag)
-    XCTAssertNotEqual(blocks, ReleaseNotes.blocks(""))
-    XCTAssertLessThan(blocks.count, ReleaseNotes.maxBlocks)
-    XCTAssertTrue(blocks.contains { $0.marker != nil })
+    XCTAssertNil(BundledWhatsNew.highlights(for: "1.1.1", developmentBuild: false))
   }
 
   func testBundledHighlightsRequireTheExactInstalledReleaseTag() {

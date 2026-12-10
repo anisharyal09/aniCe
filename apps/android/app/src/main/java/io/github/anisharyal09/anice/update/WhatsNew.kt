@@ -31,8 +31,27 @@ internal data class BundledWhatsNew(
 
     companion object {
         val current = BundledWhatsNew(
+            releaseTag = "v1.1.0",
+            headline = "Desk Deck, clearer updates, and Mac shortcuts",
+            notes = """
+                ## Fixed
+
+                - **Mac Desk Deck:** The audio output picker loads again. Tap **Refresh** if it doesn’t appear right away.
+
+                ## Updates on Android
+
+                - **Update review:** Read release notes above the download and install controls, or open the release on GitHub when notes aren’t available.
+                - **Offline highlights:** Open **Settings → Updates → What’s new** anytime, including in store builds.
+
+                ## New on Mac
+
+                - **Command Bar & navigation:** Press **⌃⌘A** (default) or **⌘K** inside aniCe (`status`, `find`, `open messages`), use **⌘[ / ⌘]** or **Navigate** for Back and Forward, and check for updates from the **aniCe** menu.
+            """.trimIndent(),
+        )
+
+        private val beta = BundledWhatsNew(
             releaseTag = "v1.1.0-beta.1",
-            headline = "Control your Mac from your phone",
+            headline = "Desk Deck and Mac shortcuts",
             notes = """
                 ## Fixed
 
@@ -49,7 +68,11 @@ internal data class BundledWhatsNew(
                 - **See phone alerts on Mac:** In phone **Settings → Notification sync**, enable access and pick apps under **Select apps**. Use **Mirror incoming calls** for supported calls. Some alerts offer action buttons on Mac.
             """.trimIndent(),
         )
-        val installed = current.takeIf { it.appliesTo(BuildConfig.VERSION_NAME, BuildConfig.DEBUG) }
+        fun highlightsFor(version: String, developmentBuild: Boolean): BundledWhatsNew? =
+            if (developmentBuild) current
+            else listOf(current, beta).firstOrNull { it.appliesTo(version, developmentBuild = false) }
+
+        val installed = highlightsFor(BuildConfig.VERSION_NAME, BuildConfig.DEBUG)
     }
 }
 
@@ -63,6 +86,8 @@ internal fun WhatsNewSheet(notes: BundledWhatsNew, onDismiss: () -> Unit, onGitH
         CompositionLocalProvider(LocalDensity provides density) {
             Column(Modifier.fillMaxWidth().heightIn(max = height)) {
                 UpdateSheetHeader("What’s new", notes.versionLabel(BuildConfig.VERSION_NAME), "Close What’s new", onDismiss)
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(Modifier.padding(horizontal = 24.dp))
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(notes.headline, style = MaterialTheme.typography.titleSmall)
@@ -72,7 +97,7 @@ internal fun WhatsNewSheet(notes: BundledWhatsNew, onDismiss: () -> Unit, onGitH
                     HorizontalDivider()
                     TextButton(
                         onClick = onGitHub,
-                        modifier = Modifier.align(Alignment.End).padding(horizontal = 24.dp).heightIn(min = 48.dp),
+                        modifier = Modifier.align(Alignment.End).padding(horizontal = 24.dp, vertical = 6.dp).heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.small,
                     ) { Text("View on GitHub") }
                 }
