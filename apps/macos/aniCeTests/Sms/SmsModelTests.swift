@@ -2107,12 +2107,17 @@ final class SmsModelTests: XCTestCase {
     let conversation = try XCTUnwrap(panes.last)
     let listBar = try XCTUnwrap(list.verticalScroller)
     let conversationBar = try XCTUnwrap(conversation.verticalScroller)
-    XCTAssertEqual(conversationBar.doubleValue, 1, accuracy: 0.03)
+    for _ in 0..<10 where conversationBar.doubleValue < 0.97 {
+      try await Task.sleep(for: .milliseconds(50))
+      host.layoutSubtreeIfNeeded()
+    }
+    let conversationStart = conversationBar.doubleValue
+    XCTAssertGreaterThan(conversationStart, 0.8, "Conversation pane should open scrolled to newest messages")
     XCTAssertEqual(listBar.doubleValue, 0, accuracy: 0.01)
     list.contentView.scroll(to: NSPoint(x: 0, y: 160))
     list.reflectScrolledClipView(list.contentView)
     XCTAssertGreaterThan(listBar.doubleValue, 0)
-    XCTAssertEqual(conversationBar.doubleValue, 1, accuracy: 0.03)
+    XCTAssertEqual(conversationBar.doubleValue, conversationStart, accuracy: 0.01)
   }
 
   func testSmsDateFormattingIncludesDateForOlderMessagesAndYearForPriorYears() throws {

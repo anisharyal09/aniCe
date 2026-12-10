@@ -1008,11 +1008,16 @@ final class BetaUpdatePreferenceTests: XCTestCase {
 
   private func click(_ host: NSView, in window: NSWindow, at point: NSPoint) throws {
     let location = host.convert(point, to: nil)
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-      let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
-        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-      window.sendEvent(event)
+    let now = ProcessInfo.processInfo.systemUptime
+    let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: [],
+      timestamp: now, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    let up = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: location, modifierFlags: [],
+      timestamp: now + 0.001, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+    // Queue mouse-up first so controls or selectable text that track synchronously on mouse-down cannot deadlock.
+    NSApp.postEvent(up, atStart: true)
+    window.sendEvent(down)
+    if let unconsumed = NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .default, dequeue: true) {
+      window.sendEvent(unconsumed)
     }
   }
 
@@ -1907,11 +1912,16 @@ final class BetaUpdatePreferenceTests: XCTestCase {
 
   private func click(_ host: NSView, in window: NSWindow, at point: NSPoint) throws {
     let location = host.convert(point, to: nil)
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-      let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
-        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-      window.sendEvent(event)
+    let now = ProcessInfo.processInfo.systemUptime
+    let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: location, modifierFlags: [],
+      timestamp: now, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    let up = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: location, modifierFlags: [],
+      timestamp: now + 0.001, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+    // Queue mouse-up first so controls or selectable text that track synchronously on mouse-down cannot deadlock.
+    NSApp.postEvent(up, atStart: true)
+    window.sendEvent(down)
+    if let unconsumed = NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .default, dequeue: true) {
+      window.sendEvent(unconsumed)
     }
   }
 
