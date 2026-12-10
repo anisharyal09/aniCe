@@ -222,10 +222,10 @@ struct MainWindowView: View {
       ToolbarItemGroup(placement: .navigation) {
         Button { navigation.goBack() } label: { Image(systemName: "arrow.left") }
           .disabled(!navigation.canGoBack).help("Back")
-          .accessibilityLabel("Back").keyboardShortcut("[", modifiers: .command)
+          .accessibilityLabel("Back")
         Button { navigation.goForward() } label: { Image(systemName: "arrow.right") }
           .disabled(!navigation.canGoForward).help("Forward")
-          .accessibilityLabel("Forward").keyboardShortcut("]", modifiers: .command)
+          .accessibilityLabel("Forward")
       }
     }
   }

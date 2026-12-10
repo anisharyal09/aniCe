@@ -182,8 +182,10 @@ enum WindowAppearance: String, CaseIterable {
     set { navigate { $0.settingsRoute = newValue } }
   }
   var settingsSection: String? { route.settingsSection }
+  private(set) var settingsSectionRequest = 0
 
   func openSettings(section: String) {
+    settingsSectionRequest += 1
     navigate {
       $0.destination = .settings
       $0.settingsRoute = .overview

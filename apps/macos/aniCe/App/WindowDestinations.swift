@@ -830,7 +830,7 @@ extension MainWindowView {
         guard !Task.isCancelled else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) { focusedSettingsSection = nil }
       }
-      .task(id: navigation.settingsSection) {
+       .task(id: SettingsScrollRequest(section: navigation.settingsSection, revision: navigation.settingsSectionRequest)) {
         guard let section = navigation.settingsSection else { return }
         settingsCategory = MacSettingsCategory.category(for: section)
         settingsScroller.request(section) {
@@ -911,6 +911,11 @@ extension MainWindowView {
 
 }
 
+
+private struct SettingsScrollRequest: Equatable {
+  let section: String?
+  let revision: Int
+}
 
 @MainActor final class SettingsScrollCoordinator {
   var anchors: [String: NSView] = [:]

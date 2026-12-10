@@ -98,7 +98,7 @@ struct FeaturesView: View {
           case .files: TransferView(model: transfer, peers: peers, edgeDrop: edgeDrop)
           case .clipboard: ClipboardView(model: clipboard, peers: peers,
             openSettings: { navigation.openSettings(section: "clipboard") })
-          case .messages: SmsView(model: sms, peers: peers, preferences: smsPreferences)
+          case .messages: EmptyView() // Messages owns its scroll views in body.
           case .keyboardTrackpad: MacKeyboardTrackpadView(model: keyboardTrackpad, onOpenDevices: { navigation.show(.devices) })
           case .findDevice: FindDeviceView(model: findDevice, peers: peers, notifier: findNotifier)
           case .audioSharing:

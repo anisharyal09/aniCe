@@ -498,6 +498,18 @@ extension SessionTests {
     XCTAssertEqual(navigation.destination, .about)
   }
 
+  @MainActor func testReopeningAnActiveSettingsSectionRequestsScrollWithoutAddingHistory() {
+    let navigation = ConnectionNavigation()
+    navigation.openSettings(section: "updates")
+    let firstRequest = navigation.settingsSectionRequest
+    navigation.openSettings(section: "updates")
+    XCTAssertGreaterThan(navigation.settingsSectionRequest, firstRequest)
+    XCTAssertEqual(navigation.settingsSection, "updates")
+    navigation.goBack()
+    XCTAssertEqual(navigation.destination, .home)
+    XCTAssertFalse(navigation.canGoBack)
+  }
+
   @MainActor func testHistoryIgnoresPreferenceChangesAndRepeatedNavigation() {
     let navigation = ConnectionNavigation()
     navigation.show(.home)

@@ -400,7 +400,7 @@ struct AniCeApp: App {
     .defaultSize(width: MainWindowSizing.defaultSize.width, height: MainWindowSizing.defaultSize.height)
     .windowResizability(.contentMinSize)
     .commands {
-      AniCeNavigationCommands(navigation: guideNavigation)
+      AniCeNavigationCommands(navigation: guideNavigation, delegate: appDelegate)
       AniCeHelpCommands(navigation: guideNavigation, delegate: appDelegate)
     }
   }
@@ -408,14 +408,38 @@ struct AniCeApp: App {
 
 private struct AniCeNavigationCommands: Commands {
   let navigation: ConnectionNavigation
+  let delegate: AppDelegate
 
-  nonisolated init(navigation: ConnectionNavigation) {
+  nonisolated init(navigation: ConnectionNavigation, delegate: AppDelegate) {
     self.navigation = navigation
+    self.delegate = delegate
   }
 
   var body: some Commands {
     let nav = navigation
+    let updates = MacUpdateModel.shared
+    CommandGroup(after: .appInfo) {
+      Button("Check for Updates…") {
+        nav.openSettings(section: "updates")
+        delegate.openMainFromCompanion()
+        Task { await updates.check(force: true) }
+      }
+      .disabled(updates.checking || updates.installing)
+    }
     CommandMenu("Navigate") {
+      Button("Back") {
+        nav.goBack()
+        delegate.openMainFromCompanion()
+      }
+      .keyboardShortcut("[", modifiers: .command)
+      .disabled(!nav.canGoBack)
+      Button("Forward") {
+        nav.goForward()
+        delegate.openMainFromCompanion()
+      }
+      .keyboardShortcut("]", modifiers: .command)
+      .disabled(!nav.canGoForward)
+      Divider()
       Button("Command Bar…") {
         Task { @MainActor in CommandBarController.shared.toggle() }
       }
