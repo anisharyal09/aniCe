@@ -4,6 +4,10 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ## [Unreleased]
 
+## [v1.1.0]
+
+Application release v1.1.0, build 1010099.
+
 ### Added
 
 - Add a draggable, non-activating **Command Bar** (`⌃⌘A` globally, customizable in **Settings → Shortcuts**, or `⌘K` and **Navigate → Command Bar…** inside aniCe) backed by a shared `CommandRouter` for `status`, `find`, `open messages`, and additional device, LAN, clipboard, and window actions, with inline confirmations for sensitive or destructive actions and a persistent empty-prompt suggestions toggle.

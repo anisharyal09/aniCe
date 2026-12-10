@@ -40,7 +40,7 @@ internal data class BundledWhatsNew(
 
                 ## Updates on Android
 
-                - **Update review:** Read release notes above the download and install controls, or open the release on GitHub when notes aren’t available.
+                - **Update review (GitHub builds):** Read release notes above the download and install controls, or open the release on GitHub when notes aren’t available.
                 - **Offline highlights:** Open **Settings → Updates → What’s new** anytime, including in store builds.
 
                 ## New on Mac
@@ -49,28 +49,9 @@ internal data class BundledWhatsNew(
             """.trimIndent(),
         )
 
-        private val beta = BundledWhatsNew(
-            releaseTag = "v1.1.0-beta.1",
-            headline = "Desk Deck and Mac shortcuts",
-            notes = """
-                ## Fixed
-
-                - **Mac Desk Deck:** The audio output list loads again.
-
-                ## New on Mac
-
-                - **Command Bar on Mac:** With an updated Mac, press **⌃⌘A** (default) while aniCe is running or **⌘K** inside aniCe. Try `status`, `find`, or `open messages`.
-
-                ## Also worth trying
-
-                - **Send from Quick Settings:** In phone **Settings → Features → Clipboard**, add the **Send to Mac** tile (Android 13+) to send copied text from the notification shade.
-                - **Sync Do Not Disturb:** In phone **Settings → Do Not Disturb**, allow access and turn on **Sync phone DND to Mac**. On Mac, choose the On and Off Shortcuts.
-                - **See phone alerts on Mac:** In phone **Settings → Notification sync**, enable access and pick apps under **Select apps**. Use **Mirror incoming calls** for supported calls. Some alerts offer action buttons on Mac.
-            """.trimIndent(),
-        )
         fun highlightsFor(version: String, developmentBuild: Boolean): BundledWhatsNew? =
             if (developmentBuild) current
-            else listOf(current, beta).firstOrNull { it.appliesTo(version, developmentBuild = false) }
+            else current.takeIf { it.appliesTo(version, developmentBuild = false) }
 
         val installed = highlightsFor(BuildConfig.VERSION_NAME, BuildConfig.DEBUG)
     }

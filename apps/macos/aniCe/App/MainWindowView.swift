@@ -157,6 +157,12 @@ struct MainWindowView: View {
     .onChange(of: updates.reviewing) { _, reviewing in
       if reviewing { showingWhatsNew = false }
     }
+    .onChange(of: updates.checking) { _, checking in
+      if checking { showingWhatsNew = false }
+    }
+    .onChange(of: navigation.settingsSectionRequest) { _, _ in
+      showingWhatsNew = false
+    }
     .onKeyPress(.escape) {
       guard !showingLocalIdentity, !editingLocalName, nicknamePeer == nil, !updates.reviewing else { return .ignored }
       if showingWhatsNew {

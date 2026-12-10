@@ -29,11 +29,9 @@
 </p>
 
 <p align="center">
-  <sub>
-    Source <strong>v1.1.0-beta.1</strong> · <a href="https://github.com/anisharyal09/aniCe/releases">Releases</a>
-    <br>macOS 14.2+ (Apple silicon) · Android 10+
-    <br><a href="docs/FIRST_INSTALL_GUIDE.md">Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
-  </sub>
+  <sub>Source <strong>v1.1.0</strong> · <a href="https://github.com/anisharyal09/aniCe/releases">Releases</a></sub>
+  <br><a href="docs/FIRST_INSTALL_GUIDE.md">Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
+  <br><sub>macOS 14.2+ (Apple silicon) · Android 10+</sub>
 </p>
 
 <p align="center">

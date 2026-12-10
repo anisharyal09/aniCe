@@ -26,28 +26,6 @@ struct BundledWhatsNew {
     guideTopic: .commandBar
   )
 
-  private static let beta = Self(
-    releaseTag: "v1.1.0-beta.1",
-    headline: "A quicker way around aniCe",
-    markdown: """
-    ## Fixed
-
-    - **Mac Desk Deck:** The audio output list loads again.
-
-    ## New on Mac
-
-    - **Command Bar:** Press **⌃⌘A** (default) while aniCe is running, or **⌘K** inside aniCe. Try `status`, `find`, or `open messages`.
-    - **Keyboard navigation:** Press **⌘1–⌘6** to switch destinations, **⌃Tab** or **⌃⇧Tab** to cycle sections, and **Tab** or **Shift+Tab** to move focus. **Esc** closes an open feature panel.
-
-    ## Also worth trying
-
-    - **Send from Quick Settings:** In phone **Settings → Features → Clipboard**, add the **Send to Mac** tile (Android 13+) to send copied text from the notification shade.
-    - **Sync Do Not Disturb:** In phone **Settings → Do Not Disturb**, allow access and turn on **Sync phone DND to Mac**. On Mac, choose the On and Off Shortcuts.
-    - **See phone alerts on Mac:** In phone **Settings → Notification sync**, enable access and pick apps under **Select apps**. Use **Mirror incoming calls** for supported calls. Some alerts offer action buttons on Mac.
-    """,
-    guideTopic: .commandBar
-  )
-
   static let installed: Self? = {
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     #if DEBUG
@@ -60,7 +38,7 @@ struct BundledWhatsNew {
 
   static func highlights(for version: String?, developmentBuild: Bool) -> Self? {
     if developmentBuild { return current }
-    return [current, beta].first { $0.applies(to: version, developmentBuild: false) }
+    return current.applies(to: version, developmentBuild: false) ? current : nil
   }
 
   // A nil tag keeps unreleased changes visible only in development builds.
@@ -150,7 +128,10 @@ struct WhatsNewCard: View {
       }
       .id(notes.releaseTag)
       .onPreferenceChange(WhatsNewHeightKey.self) { highlightsHeight = $0 }
-      .frame(height: highlightsHeight > 0 ? min(highlightsHeight, 304) : 280)
+      .frame(
+        idealHeight: highlightsHeight > 0 ? min(highlightsHeight, 304) : 280,
+        maxHeight: highlightsHeight > 0 ? min(highlightsHeight, 304) : 304
+      )
       .scrollIndicators(.visible)
       Divider()
       HStack(spacing: 8) {

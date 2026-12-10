@@ -6,7 +6,7 @@ Swift 6 and SwiftUI provide persistent device identity, a main window and a menu
 
 Apple Silicon and macOS 14.2 or newer; Intel is unsupported. Swift 6, SwiftUI/AppKit and a native Rust pairing bridge.
 
-Source version: **v1.1.0-beta.1 · build 1010021**. See [installation and updates](../../docs/GETTING_STARTED.md), [feature guides](../../README.md#features) and [architecture](../../ARCHITECTURE.md).
+Source version: **v1.1.0 · build 1010099**. See [installation and updates](../../docs/GETTING_STARTED.md), [feature guides](../../README.md#features) and [architecture](../../ARCHITECTURE.md).
 
 ## Using the Mac app
 

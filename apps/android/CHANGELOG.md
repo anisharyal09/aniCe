@@ -4,6 +4,10 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ## [Unreleased]
 
+## [v1.1.0]
+
+Application release v1.1.0, build 1010099.
+
 ### Added
 
 - Show bundled, offline **What’s new** highlights in Settings → Updates, including in store builds.
