@@ -20,14 +20,14 @@ Application release v1.1.0, build 1010099.
 - Group **More options**, **What’s new**, and **Check for updates** below update status in Settings, with actions reflowing at narrow widths.
 - Keep **What’s new** centered in the aniCe window with a lightly translucent background. Click outside the panel to dismiss it.
 - Use slim native scrollbar thumbs across Mac scroll views, including Messages and the Quick Paste Tray.
-- List **Command Bar** first in **Settings → Shortcuts** and link each shortcut name to its offline Guide topic.
+- List **Command Bar** first in **Settings → Shortcuts** and link each shortcut name to its offline Guide topic with **All built-in commands** Guide label clickable..
 
 ### Fixed
 
 - Use the negotiated Desk Deck version when sending audio-output pages and device-list changes.
 - Clear superseded in-app update warnings after a same-version reinstall or newer installation. Stop rollback if another installer has replaced the app bundle.
 - Keep arrow-key highlighting on the selected clipboard card.
-- Make the **All built-in commands** Guide label clickable.
+- Open Finder without activating the aniCe window when choosing **Show in Finder** from a received-files notification.
 
 ## [v1.0.0]
 

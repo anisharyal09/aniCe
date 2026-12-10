@@ -15,7 +15,7 @@ struct BundledWhatsNew {
     ## Fixed
 
     - **Mac Desk Deck:** The audio output list loads again on your phone.
-    - **Updates & polish:** Stale update banners clear after upgrading, Command Bar `minimize` works reliably, and scrollbars are slimmer.
+    - **Updates & polish:** Stale update banners clear after upgrading, **Show in Finder** from file-received notifications opens Finder directly, and scrollbars are slimmer.
 
     ## New on Mac
 

@@ -295,7 +295,7 @@ struct TransferNotificationContent {
     let showAction = UNNotificationAction(
       identifier: Action.showInFinder,
       title: "Show in Finder",
-      options: [.foreground]
+      options: []
     )
     let resultCategory = UNNotificationCategory(
       identifier: Category.result,

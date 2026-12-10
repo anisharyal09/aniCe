@@ -197,6 +197,10 @@ final class TransferNotifierTests: XCTestCase {
     let resultCategory = try XCTUnwrap(MacTransferNotifier.notificationCategories().first {
       $0.identifier == MacTransferNotifier.Category.result
     })
+    let showAction = try XCTUnwrap(resultCategory.actions.first {
+      $0.identifier == MacTransferNotifier.Action.showInFinder
+    })
+    XCTAssertFalse(showAction.options.contains(.foreground))
     try exportNotificationReview(notice, category: resultCategory, name: "transfer-received")
     XCTAssertEqual(center.added.count, 1)
     XCTAssertEqual(notice.content.title, "Files received")
