@@ -96,6 +96,13 @@ struct GuideTopicEntry: Identifiable {
         body: "Audio Sharing requires a local-network connection (automatic over Bluetooth when enabled on both devices, or manual Allow on Mac and Connect on Android). Only one direction can run at a time.\n\nMac → Phone: On Android, allow Mac audio and connect headphones (confirm Bluetooth or USB routes if prompted) or enable phone speaker fallback to play out loud through the phone speaker. On Mac, choose Prepare system audio… (granting System Audio Recording if prompted), then Start listening. Also play through Mac speakers is off by default; Android Playback options offer Balanced or Lower delay buffering.\n\nPhone → Mac (Phone Audio): On Mac, enable Allow audio from this phone (off by default). On Android, tap Share phone audio, allow Android’s Microphone permission (required for playback capture), and approve the single-use screen-capture prompt. Only eligible app audio is sent—never microphone audio, screen pixels or video; calls and opted-out apps are excluded, and phone playback stays unmuted."
       ),
       GuideTopicEntry(
+        topic: .screenMirroring,
+        title: "Screen Mirroring",
+        summary: "View an Android screen in a resizable Mac window over the local network.",
+        symbol: AppFeature.screenMirroring.symbol,
+        body: "Connect your paired devices over LAN and open Features → Screen Mirroring. Choose Request mirroring on Mac, or Start mirroring on Android. Android asks for screen-capture consent each time. Only video is shared; use the phone to interact with its screen. Stop on either device or close the Mac viewer. Phone Audio must stop before you can mirror the screen."
+      ),
+      GuideTopicEntry(
         topic: .messagesAndSms,
         title: "Messages & SMS relay",
         summary: "Read SMS conversations on Mac and reply directly through your phone’s SIM.",

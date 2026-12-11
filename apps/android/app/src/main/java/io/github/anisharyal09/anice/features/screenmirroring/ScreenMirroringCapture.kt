@@ -7,6 +7,7 @@ import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.os.Build
@@ -17,7 +18,6 @@ import android.util.DisplayMetrics
 import android.view.Surface
 import android.view.WindowManager
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 
 internal enum class ScreenMirroringStopCause { LOCAL, REVOKED, FAILURE }
 
@@ -49,12 +49,12 @@ internal class ScreenMirroringCapture(
 ) : ScreenMirroringCaptureControl {
     private val lock = Any()
     private val closed = AtomicBoolean(false)
-    private val forwardingPaused = AtomicBoolean(false)
-    private val generationCounter = AtomicLong(0L)
-    private val sequenceCounter = AtomicLong(0L)
+    private var forwardingPaused = false
+    private var generation = 0L
+    private var sequence = 0L
 
     private var workerThread: HandlerThread? = null
-    private var workerHandler: Handler? = null
+    @Volatile private var workerHandler: Handler? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var encoder: MediaCodec? = null
     private var inputSurface: Surface? = null
@@ -68,22 +68,23 @@ internal class ScreenMirroringCapture(
     private var displayDensityDpi = DisplayMetrics.DENSITY_DEFAULT
     private var usingFallback = false
 
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != android.view.Display.DEFAULT_DISPLAY) return
+            val (width, height) = queryDisplayMetrics()
+            resizeCapture(width, height)
+        }
+    }
+
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             teardown(ScreenMirroringStopCause.REVOKED, "Screen capture permission was revoked.")
         }
 
         override fun onCapturedContentResize(width: Int, height: Int) {
-            if (closed.get() || width <= 0 || height <= 0) return
-            workerHandler?.post {
-                if (closed.get()) return@post
-                synchronized(lock) {
-                    if (width == lastSourceWidth && height == lastSourceHeight) return@post
-                    lastSourceWidth = width
-                    lastSourceHeight = height
-                }
-                reconfigureEncoder(width, height)
-            }
+            resizeCapture(width, height)
         }
     }
 
@@ -107,7 +108,6 @@ internal class ScreenMirroringCapture(
             workerThread = thread
             val handler = Handler(thread.looper)
             workerHandler = handler
-            projection.registerCallback(projectionCallback, handler)
             handler.post { startInternal() }
         }
     }
@@ -128,35 +128,23 @@ internal class ScreenMirroringCapture(
         if (closed.get()) return
         workerHandler?.post {
             if (closed.get()) return@post
-            val dims = synchronized(lock) {
-                if (usingFallback) return@post
-                usingFallback = true
-                requestedMaxLongEdge = minOf(requestedMaxLongEdge, ScreenMirroringProfile.FALLBACK_MAX_LONG_EDGE)
-                requestedMaxFps = minOf(requestedMaxFps, ScreenMirroringProfile.FALLBACK_FPS)
-                requestedBitrateBps = ScreenMirroringProfile.FALLBACK_BITRATE_BPS
-                lastSourceWidth to lastSourceHeight
-            }
-            if (dims.first > 0 && dims.second > 0) {
-                reconfigureEncoder(dims.first, dims.second)
-            }
+            if (usingFallback) return@post
+            selectFallback()
+            if (lastSourceWidth > 0 && lastSourceHeight > 0) reconfigureEncoder(lastSourceWidth, lastSourceHeight)
         }
     }
 
     override fun pauseForwarding() {
-        forwardingPaused.set(true)
+        workerHandler?.post { forwardingPaused = true }
     }
 
     override fun resumeForwarding() {
         if (closed.get()) return
-        forwardingPaused.set(false)
         workerHandler?.post {
             if (closed.get()) return@post
+            forwardingPaused = false
             val profile = synchronized(lock) { activeProfile } ?: return@post
-            val params = synchronized(lock) { currentParams }
-            if (params != null) {
-                val generation = generationCounter.incrementAndGet()
-                callbacks.onCodecConfig(generation, profile, params)
-            }
+            currentParams?.let { publishCodecConfig(profile, it) }
             requestKeyframe()
         }
     }
@@ -167,66 +155,69 @@ internal class ScreenMirroringCapture(
 
     private fun startInternal() {
         try {
-            val (sourceW, sourceH, dpi) = queryDisplayMetrics()
             synchronized(lock) {
-                lastSourceWidth = sourceW
-                lastSourceHeight = sourceH
-                displayDensityDpi = dpi
+                if (closed.get()) return
+                projection.registerCallback(projectionCallback, workerHandler)
+                if (Build.VERSION.SDK_INT < 34) {
+                    context.getSystemService(DisplayManager::class.java)
+                        .registerDisplayListener(displayListener, workerHandler)
+                }
             }
+            val (sourceW, sourceH, dpi) = queryDisplayMetrics()
+            lastSourceWidth = sourceW
+            lastSourceHeight = sourceH
+            displayDensityDpi = dpi
             val (codec, profile, surface) = createEncoderWithFallback(sourceW, sourceH)
-            val display = projection.createVirtualDisplay(
-                "aniCe-screen-mirroring",
-                profile.width,
-                profile.height,
-                dpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                surface,
-                null,
-                workerHandler,
-            ) ?: throw IllegalStateException("VirtualDisplay could not be created")
-
             synchronized(lock) {
                 if (closed.get()) {
-                    display.release()
                     releaseCodecQuietly(codec, surface)
                     return
                 }
                 encoder = codec
                 inputSurface = surface
-                virtualDisplay = display
                 activeProfile = profile
+                virtualDisplay = projection.createVirtualDisplay(
+                    "aniCe-screen-mirroring", profile.width, profile.height, dpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, workerHandler,
+                ) ?: throw IllegalStateException("VirtualDisplay could not be created")
             }
-            codec.start()
         } catch (error: Exception) {
             teardown(ScreenMirroringStopCause.FAILURE, error.message ?: "Screen encoder could not start.")
         }
     }
 
+    private fun resizeCapture(width: Int, height: Int) {
+        if (closed.get() || width <= 0 || height <= 0 ||
+            (width == lastSourceWidth && height == lastSourceHeight)
+        ) return
+        lastSourceWidth = width
+        lastSourceHeight = height
+        reconfigureEncoder(width, height)
+    }
+
     private fun reconfigureEncoder(sourceWidth: Int, sourceHeight: Int) {
         try {
+            synchronized(lock) {
+                if (closed.get()) return
+                virtualDisplay?.surface = null
+                // Some devices have only one available hardware encoder instance.
+                releaseCodecQuietly(encoder, inputSurface)
+                encoder = null
+                inputSurface = null
+            }
             val (newCodec, newProfile, newSurface) = createEncoderWithFallback(sourceWidth, sourceHeight)
-            val oldCodec: MediaCodec?
-            val oldSurface: Surface?
-            val display: VirtualDisplay?
-            val dpi: Int
             synchronized(lock) {
                 if (closed.get()) {
                     releaseCodecQuietly(newCodec, newSurface)
                     return
                 }
-                oldCodec = encoder
-                oldSurface = inputSurface
-                display = virtualDisplay
-                dpi = displayDensityDpi
                 encoder = newCodec
                 inputSurface = newSurface
                 activeProfile = newProfile
                 currentParams = null
+                virtualDisplay?.resize(newProfile.width, newProfile.height, displayDensityDpi)
+                virtualDisplay?.surface = newSurface
             }
-            display?.surface = newSurface
-            display?.resize(newProfile.width, newProfile.height, dpi)
-            newCodec.start()
-            releaseCodecQuietly(oldCodec, oldSurface)
         } catch (error: Exception) {
             teardown(ScreenMirroringStopCause.FAILURE, error.message ?: "Screen encoder reconfiguration failed.")
         }
@@ -236,7 +227,7 @@ internal class ScreenMirroringCapture(
         sourceWidth: Int,
         sourceHeight: Int,
     ): Triple<MediaCodec, ScreenMirroringProfile, Surface> {
-        val primary = ScreenMirroringProfile.compute(
+        val requested = ScreenMirroringProfile.compute(
             sourceWidth = sourceWidth,
             sourceHeight = sourceHeight,
             maxLongEdge = requestedMaxLongEdge,
@@ -244,81 +235,100 @@ internal class ScreenMirroringCapture(
             bitrateBps = requestedBitrateBps,
         )
         return try {
-            createConfiguredEncoder(primary)
+            createConfiguredEncoder(requested)
         } catch (primaryError: Exception) {
             if (usingFallback) throw primaryError
-            usingFallback = true
-            val fallback = ScreenMirroringProfile.compute(
-                sourceWidth = sourceWidth,
-                sourceHeight = sourceHeight,
-                maxLongEdge = minOf(requestedMaxLongEdge, ScreenMirroringProfile.FALLBACK_MAX_LONG_EDGE),
-                fps = minOf(requestedMaxFps, ScreenMirroringProfile.FALLBACK_FPS),
-                bitrateBps = ScreenMirroringProfile.FALLBACK_BITRATE_BPS,
-            )
-            createConfiguredEncoder(fallback)
+            selectFallback()
+            createEncoderWithFallback(sourceWidth, sourceHeight)
         }
+    }
+
+    private fun selectFallback() {
+        usingFallback = true
+        requestedMaxLongEdge = minOf(requestedMaxLongEdge, ScreenMirroringProfile.FALLBACK_MAX_LONG_EDGE)
+        requestedMaxFps = minOf(requestedMaxFps, ScreenMirroringProfile.FALLBACK_FPS)
+        requestedBitrateBps = ScreenMirroringProfile.FALLBACK_BITRATE_BPS
     }
 
     private fun createConfiguredEncoder(
         profile: ScreenMirroringProfile,
     ): Triple<MediaCodec, ScreenMirroringProfile, Surface> {
-        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        val alignedProfile = alignProfileToCodecCapabilities(codec, profile)
-        val format = MediaFormat.createVideoFormat(
-            MediaFormat.MIMETYPE_VIDEO_AVC,
-            alignedProfile.width,
-            alignedProfile.height,
-        ).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, alignedProfile.bitrateBps)
-            setInteger(MediaFormat.KEY_FRAME_RATE, alignedProfile.fps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
-            // Explicit SDR BT.709 color tags so VideoToolbox renders consistent SDR colors.
-            setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
-            setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
-            setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
-            if (Build.VERSION.SDK_INT >= 30) {
+        val mime = MediaFormat.MIMETYPE_VIDEO_AVC
+        var lastError: Exception? = null
+        for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
+            if (!info.isEncoder || !info.isHardwareAccelerated || mime !in info.supportedTypes) continue
+            val caps = info.getCapabilitiesForType(mime)
+            if (MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface !in caps.colorFormats) continue
+            val aligned = try {
+                alignProfileToCodecCapabilities(caps.videoCapabilities, profile)
+            } catch (_: IllegalArgumentException) {
+                continue
+            }
+            if (!caps.videoCapabilities.areSizeAndRateSupported(aligned.width, aligned.height, aligned.fps.toDouble())) {
+                continue
+            }
+            val format = MediaFormat.createVideoFormat(mime, aligned.width, aligned.height).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                setInteger(MediaFormat.KEY_BIT_RATE, aligned.bitrateBps)
+                setInteger(MediaFormat.KEY_FRAME_RATE, aligned.fps)
+                setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, aligned.fps.toFloat())
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+                setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
+                setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+                setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+            }
+            var codec: MediaCodec? = null
+            var surface: Surface? = null
+            try {
+                val candidate = MediaCodec.createByCodecName(info.name)
+                codec = candidate
+                candidate.setCallback(EncoderCallback(candidate, aligned), workerHandler)
+                candidate.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                surface = candidate.createInputSurface()
+                candidate.start()
+                return Triple(candidate, aligned, surface)
+            } catch (error: Exception) {
+                releaseCodecQuietly(codec, surface)
+                lastError = error
             }
         }
-        val handler = workerHandler
-        val generation = generationCounter.incrementAndGet()
-        codec.setCallback(EncoderCallback(codec, generation, alignedProfile), handler)
-        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        val surface = codec.createInputSurface()
-        return Triple(codec, alignedProfile, surface)
+        throw IllegalStateException("No hardware H.264 encoder supports this mirroring profile.", lastError)
     }
 
     private fun alignProfileToCodecCapabilities(
-        codec: MediaCodec,
+        videoCaps: MediaCodecInfo.VideoCapabilities,
         requested: ScreenMirroringProfile,
     ): ScreenMirroringProfile {
-        val videoCaps = try {
-            codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
-        } catch (_: Exception) {
-            null
-        } ?: return requested
-
         return ScreenMirroringProfile.compute(
             sourceWidth = requested.width,
             sourceHeight = requested.height,
             maxLongEdge = maxOf(requested.width, requested.height),
             fps = requested.fps,
-            bitrateBps = requested.bitrateBps,
+            bitrateBps = requested.bitrateBps.coerceIn(videoCaps.bitrateRange.lower, videoCaps.bitrateRange.upper),
             rotation = requested.rotation,
             widthAlignment = videoCaps.widthAlignment,
             heightAlignment = videoCaps.heightAlignment,
             minWidth = videoCaps.supportedWidths.lower,
             minHeight = videoCaps.supportedHeights.lower,
-            maxWidth = videoCaps.supportedWidths.upper,
-            maxHeight = videoCaps.supportedHeights.upper,
+            maxWidth = minOf(videoCaps.supportedWidths.upper, maxOf(requested.width, requested.height)),
+            maxHeight = minOf(videoCaps.supportedHeights.upper, maxOf(requested.width, requested.height)),
         )
+    }
+
+    private fun publishCodecConfig(profile: ScreenMirroringProfile, params: H264ParameterSets) {
+        if (!forwardingPaused) callbacks.onCodecConfig(++generation, profile, params)
+    }
+
+    private fun updateCodecConfig(profile: ScreenMirroringProfile, params: H264ParameterSets) {
+        if (params == currentParams) return
+        currentParams = params
+        publishCodecConfig(profile, params)
     }
 
     private inner class EncoderCallback(
         private val codecRef: MediaCodec,
-        private val generation: Long,
         private val profile: ScreenMirroringProfile,
     ) : MediaCodec.Callback() {
         override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
@@ -328,10 +338,7 @@ internal class ScreenMirroringCapture(
             val csd0 = format.getByteBuffer("csd-0")?.let { copyByteBuffer(it) }
             val csd1 = format.getByteBuffer("csd-1")?.let { copyByteBuffer(it) }
             val params = H264Framing.extractParameterSets(csd0, csd1) ?: return
-            synchronized(lock) { currentParams = params }
-            if (!forwardingPaused.get()) {
-                callbacks.onCodecConfig(generation, profile, params)
-            }
+            updateCodecConfig(profile, params)
         }
 
         override fun onOutputBufferAvailable(
@@ -354,32 +361,19 @@ internal class ScreenMirroringCapture(
 
                     val isConfig = (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
                     if (isConfig) {
-                        val params = H264Framing.extractParameterSets(bytes)
-                        if (params != null) {
-                            synchronized(lock) { currentParams = params }
-                            if (!forwardingPaused.get()) {
-                                callbacks.onCodecConfig(generation, profile, params)
-                            }
-                        }
-                    } else if (!forwardingPaused.get()) {
+                        H264Framing.extractParameterSets(bytes)?.let { updateCodecConfig(profile, it) }
+                    } else if (!forwardingPaused) {
                         val avcc = H264Framing.annexBToAvcc(bytes)
                         if (avcc != null) {
-                            if (avcc.inlineParameterSets != null &&
-                                synchronized(lock) { currentParams != avcc.inlineParameterSets }
-                            ) {
-                                synchronized(lock) { currentParams = avcc.inlineParameterSets }
-                                callbacks.onCodecConfig(generation, profile, avcc.inlineParameterSets)
-                            }
-                            val isKey = avcc.isKeyframe ||
-                                (info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
-                            val seq = sequenceCounter.incrementAndGet()
+                            avcc.inlineParameterSets?.let { updateCodecConfig(profile, it) }
+                            if (currentParams == null || generation == 0L) return
                             val ptsUs = info.presentationTimeUs.coerceAtLeast(0L)
                             callbacks.onEncodedFrame(
                                 ScreenMirroringEncodedFrame(
                                     generation = generation,
-                                    sequence = seq,
+                                    sequence = ++sequence,
                                     ptsUs = ptsUs,
-                                    isKeyframe = isKey,
+                                    isKeyframe = avcc.isKeyframe,
                                     payload = avcc.payload,
                                     encodedAtNanos = encodedAtNanos,
                                 ),
@@ -387,6 +381,8 @@ internal class ScreenMirroringCapture(
                         }
                     }
                 }
+            } catch (error: IllegalStateException) {
+                if (!closed.get()) teardown(ScreenMirroringStopCause.FAILURE, error.message)
             } finally {
                 try { codec.releaseOutputBuffer(index, false) } catch (_: Exception) {}
             }
@@ -442,8 +438,12 @@ internal class ScreenMirroringCapture(
             workerThread = null
             workerHandler = null
             activeProfile = null
-            currentParams = null
         }
+        try {
+            if (Build.VERSION.SDK_INT < 34) {
+                context.getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
+            }
+        } catch (_: Exception) {}
         try { projection.unregisterCallback(projectionCallback) } catch (_: Exception) {}
         try { oldDisplay?.release() } catch (_: Exception) {}
         releaseCodecQuietly(oldCodec, oldSurface)

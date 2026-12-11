@@ -14,6 +14,7 @@ struct MainWindowView: View {
   let lan: MacLanSessionModel
   let audioSharing: MacAudioSharingModel
   let phoneAudio: MacPhoneAudioModel
+  let screenMirroring: MacScreenMirroringModel
   let connectionPause: MacConnectionPauseModel
   let playback: MacPlaybackModel
   let transfer: MacTransferModel
@@ -371,6 +372,7 @@ struct MainWindowView: View {
       case .findDevice: return .findDeviceAndPing
       case .playback: return .nowPlayingAndAudio
       case .audioSharing: return .audioSharing
+      case .screenMirroring: return .screenMirroring
       }
     }
     switch navigation.destination {
@@ -404,6 +406,7 @@ struct MainWindowView: View {
       findNotifier: findNotifier, peers: pairing.peers, edgeDrop: edgeDrop,
       audioSharing: audioSharing,
       phoneAudio: phoneAudio,
+      screenMirroring: screenMirroring,
       lan: lan,
       selectedPhone: session.authenticatedPeer ?? lan.selectedPeer ?? session.selectedPeer,
       connectionPause: connectionPause,

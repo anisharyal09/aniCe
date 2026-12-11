@@ -39,6 +39,7 @@
 - [Roadmap](ROADMAP.md) — Ongoing work and upcoming feature directions.
 - [Android](apps/android/README.md) — Gradle, preview packages and native builds.
 - [macOS](apps/macos/README.md) — Xcode, preview bundles and signing.
+- [Screen Mirroring physical verification](docs/SCREEN_MIRRORING_TESTING.md) — Preview smoke test, capture consent, lifecycle and performance comparisons.
 - [Rust pairing bridge](core/rust/pairing/README.md) — PAKE interface and toolchain setup.
 
 ## Change history

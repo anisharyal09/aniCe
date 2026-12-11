@@ -119,6 +119,12 @@ and the repository can summarize them without audio; these add no envelope field
 and their local clocks and queue states do not attribute a root cause. See
 [Phone Audio v1](protocol/audio-sharing/PHONE_AUDIO.md).
 
+## Screen Mirroring
+
+Android uses one locally granted `MediaProjection`, one virtual display, and a hardware H.264 encoder. Mac decodes one ordered stream with VideoToolbox off the presentation thread and presents the latest frame through a Metal-backed window. Feature ownership binds the authenticated LAN profile 4 channel, peer credential and stream ID; configuration, frames and feedback also use a codec generation. A retained-socket renewal discards obsolete video and resumes with fresh configuration and an IDR. A retired connection requires a new request and consent.
+
+Android's capture service holds eligible LAN work and excludes Phone Audio while capture consent, service or cleanup is in progress. Mac-to-phone Audio Sharing can coexist. Transfer pacing tracks the two active media owners independently, applying the stricter limit while both are active. See the [Screen Mirroring contract](protocol/screen-mirroring/README.md) and [physical verification](docs/SCREEN_MIRRORING_TESTING.md).
+
 ## Application DATA and source organization
 
 - **Offline Guide:** Native presentation content in each app (`GuideView` / `GuideScreen`). Its contextual topic, category filters and disclosures do not own feature state, request permissions or start connections. Feature guides under `docs/features/` describe behavior; `protocol/` remains authoritative for communication contracts.

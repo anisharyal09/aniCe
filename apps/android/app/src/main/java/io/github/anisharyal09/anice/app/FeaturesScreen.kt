@@ -24,6 +24,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.anisharyal09.anice.R
 import io.github.anisharyal09.anice.features.audiosharing.AudioSharingView
+import io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringView
 import io.github.anisharyal09.anice.infrastructure.connections.CompanionProbe
 import io.github.anisharyal09.anice.infrastructure.connections.ConnectionState
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
@@ -52,6 +53,14 @@ fun FeaturesScreen(
                 session.clipboard, peers, openSettings = { navigation.openSettings("Clipboard") })
             else io.github.anisharyal09.anice.features.transfer.TransferView(
                 session.transfer, onChooseFiles, peers = peers)
+        }
+    } else if (!favouritesOnly && panel == AppFeature.ScreenMirroring) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(panel.label, style = MaterialTheme.typography.titleMedium)
+            ScreenMirroringView(session.screenMirroring) {
+                navigation.select(AppDestination.Devices, unpaired = peers.none { it.active && it.peer.platform == "macos" })
+            }
         }
     } else if (!favouritesOnly && panel == AppFeature.AudioSharing) {
         val trustedMacs = peers.filter { it.active && it.peer.platform == "macos" }.map { it.peer }
@@ -208,7 +217,7 @@ internal fun FeatureEntry(
 ) {
     var actionsExpanded by remember(feature) { mutableStateOf(false) }
     val maturity = if (feature == AppFeature.AudioSharing) stringResource(R.string.listening_experimental) else null
-    val icon = when (feature) { AppFeature.Playback -> R.drawable.ic_media_play; AppFeature.Files -> R.drawable.ic_file_send; AppFeature.Clipboard -> R.drawable.ic_clipboard; AppFeature.DeskDeck -> R.drawable.ic_laptop; AppFeature.PhoneInput -> R.drawable.ic_keyboard; AppFeature.Sms -> R.drawable.ic_sms; AppFeature.AudioSharing -> R.drawable.ic_headphones }
+    val icon = when (feature) { AppFeature.Playback -> R.drawable.ic_media_play; AppFeature.Files -> R.drawable.ic_file_send; AppFeature.Clipboard -> R.drawable.ic_clipboard; AppFeature.DeskDeck, AppFeature.ScreenMirroring -> R.drawable.ic_laptop; AppFeature.PhoneInput -> R.drawable.ic_keyboard; AppFeature.Sms -> R.drawable.ic_sms; AppFeature.AudioSharing -> R.drawable.ic_headphones }
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {
             Row(
@@ -266,6 +275,9 @@ private fun featureStatus(feature: AppFeature, session: io.github.anisharyal09.a
         session.state == ConnectionState.SECURED && it.platform == "macos" && session.phoneInput.connected(it)
     }
     return when (feature) {
+    AppFeature.ScreenMirroring -> if (session.screenMirroring.busy || session.screenMirroring.pendingInvite != null) {
+        session.screenMirroring.status
+    } else "View this phone’s screen on your Mac"
     AppFeature.AudioSharing -> when {
         session.phoneAudio.busy -> session.phoneAudio.status
         session.audioSharing.busy -> session.audioSharing.status

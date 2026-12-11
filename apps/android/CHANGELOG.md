@@ -4,6 +4,10 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ## [Unreleased]
 
+### Added
+
+- Capture video for Screen Mirroring with Android's system consent and foreground service. Screen Mirroring and Phone Audio take turns using screen capture; Mac-to-phone Audio Sharing can run alongside video.
+
 ## [v1.1.0]
 
 Application release v1.1.0, build 1010099.

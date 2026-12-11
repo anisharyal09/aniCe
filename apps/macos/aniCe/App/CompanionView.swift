@@ -172,7 +172,7 @@ struct CompanionView: View {
         navigation.openFeature(.files)
         openMain()
       }
-    case .keyboardTrackpad, .clipboard, .messages, .findDevice, .playback, .audioSharing:
+    case .keyboardTrackpad, .clipboard, .messages, .findDevice, .playback, .audioSharing, .screenMirroring:
       navigation.openFeature(feature)
       openMain()
     }

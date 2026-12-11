@@ -47,7 +47,7 @@ Android's **background LAN timeout** defaults to **Never**. A saved finite timeo
 
 Bounded file pickers, approved transfer-service work and companion-owned playing/paused-grace media demand retain eligible LAN work. Up to 128 job-scoped leases can be active; releasing one cannot end a replacement job. An approved paused transfer keeps its service until it resumes, is cancelled or its 15-minute retention expires. Losing the native owner releases that work; a job tag alone grants no background execution.
 
-Settings identifies any transfer, picker, listening or playback work retaining LAN. When that final work ends, one fresh idle interval starts. An approved Bluetooth transfer can also request/retain eligible LAN for an upgrade, without forcing a Bluetooth disconnect.
+Settings identifies transfer, picker, audio, playback or screen-mirroring work retaining LAN. Screen Mirroring holds its own lease while the Android capture service is eligible. When the final work ends, one fresh idle interval starts. An approved Bluetooth transfer can also request/retain eligible LAN for an upgrade, without forcing a Bluetooth disconnect.
 
 Opening connection setup or another aniCe activity does not release an activity that is still started. Configuration recreation preserves the owner. Opening Bluetooth discovery leaves LAN unchanged; starting Scan affects only Bluetooth.
 

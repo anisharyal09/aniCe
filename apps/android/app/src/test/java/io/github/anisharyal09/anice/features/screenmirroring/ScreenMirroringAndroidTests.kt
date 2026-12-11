@@ -7,7 +7,9 @@ import io.github.anisharyal09.anice.infrastructure.connections.ChannelMaintenanc
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
 import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
+import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
 import io.github.anisharyal09.anice.infrastructure.session.SessionMaintenanceSnapshot
+import io.github.anisharyal09.anice.infrastructure.session.SessionProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -31,8 +33,14 @@ class ScreenMirroringAndroidTests {
     ) : SecuredChannel {
         override val maintenance = ChannelMaintenance(now)
         val sent = mutableListOf<ScreenMirroringMessage>()
+        var refuseNextKind: Long? = null
         override suspend fun sendData(bytes: ByteArray) {
-            sent.add(requireNotNull(ScreenMirroringMessage.decode(bytes)))
+            val message = requireNotNull(ScreenMirroringMessage.decode(bytes))
+            if (message.kind == refuseNextKind) {
+                refuseNextKind = null
+                throw SessionBackpressure()
+            }
+            sent.add(message)
         }
     }
 
@@ -109,7 +117,7 @@ class ScreenMirroringAndroidTests {
 
     @Test
     fun sendWindowEnforcesInFlightCapsAndRecoversViaIdrAfterDrop() {
-        val window = ScreenMirroringSendWindow(maxInFlightFrames = 3, maxInFlightBytes = 1000)
+        val window = ScreenMirroringSendWindow(maxInFlightFrames = 3, maxInFlightBytes = 1500)
         window.reset(generation = 1)
 
         // P-frame before initial IDR is dropped.
@@ -128,6 +136,7 @@ class ScreenMirroringAndroidTests {
         assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 4, 50_000, false, ByteArray(200))))
         assertNotNull(window.takeNextToSend())
         assertEquals(3, window.inFlightCount)
+        assertEquals(1468, window.inFlightByteCount)
 
         // 4th frame sits in 1-frame pending slot; 5th P-frame triggers drop + IDR request.
         assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 5, 66_666, false, ByteArray(200))))
@@ -200,7 +209,8 @@ class ScreenMirroringAndroidTests {
         assertTrue(controller.active)
         val req = requireNotNull(startedRequest)
         assertEquals(inviteId, req.id)
-        assertTrue(controller.serviceAttached(req, Object(), fakeCapture))
+        val service = Any()
+        assertTrue(controller.serviceAttached(req, service, fakeCapture))
 
         // Mac sends Ready.
         val readyBytes = ScreenMirroringMessage.startResult(inviteId, 0).encode()
@@ -231,11 +241,93 @@ class ScreenMirroringAndroidTests {
         assertEquals(2L, controller.state)
         assertFalse(fakeCapture.paused)
         assertEquals(1, fakeCapture.resumedCount)
+        val previousRecords = channel.sent.size
+        controller.onEncodedFrame(req, ScreenMirroringEncodedFrame(1, 2, 16000, true, byteArrayOf(1)))
+        assertEquals(previousRecords, channel.sent.size)
+        controller.onCodecConfig(req, 2, profile, params)
+        controller.onEncodedFrame(req, ScreenMirroringEncodedFrame(2, 3, 32000, true, byteArrayOf(1)))
+        assertEquals(listOf(ScreenMirroringMessage.KIND_CODEC_CONFIG, ScreenMirroringMessage.KIND_FRAME),
+            channel.sent.drop(previousRecords).map { it.kind })
+        assertEquals(2L, channel.sent.last().number(1))
+
+        // A renewal that begins and ends before Main sees it still requires a fresh config.
+        channel.maintenance.update(SessionMaintenanceSnapshot(revision = 4, sinceMillis = null, elapsedMillis = 600))
+        controller.capacityAvailable(descriptor)
+        assertEquals(2, fakeCapture.resumedCount)
 
         // Stop closes capture cleanly and notifies peer.
         controller.stop()
         assertFalse(controller.active)
+        assertTrue(controller.busy)
         assertTrue(fakeCapture.closed)
         assertEquals(ScreenMirroringMessage.KIND_STOP, channel.sent.last().kind)
+        controller.serviceDestroyed(req, service)
+        assertFalse(controller.busy)
+    }
+
+    @Test
+    fun backpressureRetainsConfigAndStopWhileRejectedFrameReleasesCredit() = runBlocking {
+        val controller = ScreenMirroringController(now = { 0 }, dispatcher = Dispatchers.Unconfined, automaticTicks = false)
+        val descriptor = ChannelDescriptor("profile-4", "lan", macPeer, SessionProfile.LAN_TRANSFER_512.maximumPlaintext)
+        val channel = FakeChannel(descriptor)
+        controller.available(channel)
+        controller.handle(descriptor, ScreenMirroringMessage.capability(1600, 60, 262144, true).encode())
+        lateinit var request: ScreenMirroringRequest
+        controller.startService = { ticket, _ -> request = ticket }
+        controller.completeConsent(requireNotNull(controller.requestConsent()), ScreenMirroringGrant(-1, Any()))
+        val capture = FakeCaptureControl()
+        assertTrue(controller.serviceAttached(request, Any(), capture))
+        controller.handle(descriptor, ScreenMirroringMessage.startResult(request.id, 0).encode())
+
+        channel.refuseNextKind = ScreenMirroringMessage.KIND_CODEC_CONFIG
+        controller.onCodecConfig(request, 1, ScreenMirroringProfile(720, 1600, 60, 6_000_000),
+            H264ParameterSets(byteArrayOf(0x67), byteArrayOf(0x68)))
+        assertEquals(ScreenMirroringMessage.KIND_START, channel.sent.last().kind)
+        controller.capacityAvailable(descriptor)
+        assertEquals(ScreenMirroringMessage.KIND_CODEC_CONFIG, channel.sent.last().kind)
+
+        channel.refuseNextKind = ScreenMirroringMessage.KIND_FRAME
+        val maximumIDR = ByteArray(ScreenMirroringMessage.MAX_PAYLOAD_BYTES)
+        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 1, 0, true, maximumIDR))
+        assertEquals(1, capture.keyframeRequests)
+        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 2, 1, true, maximumIDR))
+        controller.capacityAvailable(descriptor)
+        val recovered = channel.sent.last()
+        assertEquals(ScreenMirroringMessage.KIND_FRAME, recovered.kind)
+        assertEquals(2L, recovered.number(2))
+        assertEquals(ScreenMirroringMessage.FRAME_FLAG_KEYFRAME or ScreenMirroringMessage.FRAME_FLAG_DISCONTINUITY,
+            recovered.number(4))
+
+        channel.refuseNextKind = ScreenMirroringMessage.KIND_STOP
+        controller.stop()
+        assertEquals(recovered, channel.sent.last())
+        controller.capacityAvailable(descriptor)
+        assertEquals(ScreenMirroringMessage.KIND_STOP, channel.sent.last().kind)
+    }
+
+    @Test
+    fun profileThreeAndCancelledInvitesCannotStartCapture() = runBlocking {
+        val controller = ScreenMirroringController(now = { 0 }, dispatcher = Dispatchers.Unconfined, automaticTicks = false)
+        val legacy = ChannelDescriptor("profile-3", "lan", macPeer, SessionProfile.LAN_TRANSFER.maximumPlaintext)
+        val capability = ScreenMirroringMessage.capability(1600, 60, 262144, true).encode()
+        val oldChannel = FakeChannel(legacy)
+        controller.available(oldChannel)
+        assertTrue(oldChannel.sent.isEmpty())
+        assertEquals(DataHandling.UNRECOGNIZED, controller.handle(legacy, capability))
+        assertNull(controller.requestConsent())
+
+        val current = legacy.copy(instance = "profile-4", maximumDataBytes = SessionProfile.LAN_TRANSFER_512.maximumPlaintext)
+        controller.available(FakeChannel(current))
+        controller.handle(current, capability)
+        val streamId = "01234567-89ab-4cde-8fab-0123456789ab"
+        controller.handle(current, ScreenMirroringMessage.invite(streamId, 1600, 60).encode())
+        val consent = requireNotNull(controller.acceptInvite())
+        controller.handle(current, ScreenMirroringMessage.stop(streamId, 0).encode())
+        controller.startService = { _, _ -> fail("Cancelled invitation started capture") }
+        val grant = ScreenMirroringGrant(-1, Any())
+        controller.completeConsent(consent, grant)
+        assertFalse(grant.unused)
+        assertFalse(controller.consentPending)
+        assertFalse(controller.active)
     }
 }

@@ -620,6 +620,12 @@ import OSLog
         status = "Local-network check confirmed."
       }
     } else {
+      // Renewal notifications can reach Main after the first DATA under the fresh keys.
+      // Publish the ordered snapshot before handing that DATA to features.
+      if let snapshot = await connection?.maintenanceSnapshot {
+        guard op == generation, attempt == candidate else { return }
+        channelMaintenanceChanged(snapshot)
+      }
       _ = await applicationDataReceived(bytes)
     }
   }

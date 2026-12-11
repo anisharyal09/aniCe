@@ -6,12 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
+import io.github.anisharyal09.anice.infrastructure.connections.ChannelMaintenance
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
 import io.github.anisharyal09.anice.infrastructure.connections.FeatureHandler
 import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
 import io.github.anisharyal09.anice.infrastructure.session.SessionException
+import io.github.anisharyal09.anice.infrastructure.session.SessionProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -19,7 +21,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** Single-use MediaProjection grant; never persisted or replayed after service handoff. */
@@ -61,11 +65,8 @@ internal class ScreenMirroringRequest(
     var serviceOwner: Any? = null
     var control: ScreenMirroringCaptureControl? = null
     var maintenanceActive = false
+    var maintenanceTotal = maintenanceAtStart
     var codecGeneration = 0L
-    var width = 0
-    var height = 0
-    var fps = requestedMaxFps
-    var rotation = 0
 }
 
 class ScreenMirroringController internal constructor(
@@ -80,7 +81,6 @@ class ScreenMirroringController internal constructor(
 ) : FeatureHandler {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val sendScope = CoroutineScope(SupervisorJob() + sendDispatcher)
-    private val sameDispatcher = dispatcher === sendDispatcher
     private val lock = Any()
 
     @Volatile private var channel: SecuredChannel? = null
@@ -91,10 +91,10 @@ class ScreenMirroringController internal constructor(
     private val sendWindow = ScreenMirroringSendWindow()
     private val outgoingControl = ArrayDeque<ScreenMirroringMessage>()
     private var terminal: ScreenMirroringMessage? = null
-    private var sending = false
     private var waitingForCapacity = false
     private var capacityRevision = 0L
     private var sendJob: Job? = null
+    private var sendingFrame = false
     private var tickJob: Job? = null
     private var channelGeneration = 0
     private var peerMaxLongEdge = ScreenMirroringProfile.DEFAULT_MAX_LONG_EDGE
@@ -120,11 +120,19 @@ class ScreenMirroringController internal constructor(
         private set
     var pendingInvite by mutableStateOf<ScreenMirroringInvite?>(null)
         private set
+    internal var openWorkspaceRequest by mutableStateOf(false)
+        private set
+
+    internal fun openWorkspace() { openWorkspaceRequest = true }
+    internal fun workspaceOpened() { openWorkspaceRequest = false }
+    internal val projectionBusy get() = projectionConflict()
 
     val busy get() = active || stopping
-    val canStart get() = peer != null && macSupported && !busy && !consentPending &&
+    val canStart get() = peer != null && macSupported && !busy && !consentPending && pendingInvite == null &&
         !projectionConflict() && channel?.maintenance?.active != true &&
-        (channel?.descriptor?.maximumDataBytes ?: 0) >= ScreenMirroringMessage.MAX_FRAME_RECORD_BYTES
+        channel?.descriptor?.supportsMirroring == true
+    val canAcceptInvite get() = pendingInvite != null && macSupported && !busy && !consentPending &&
+        !projectionConflict() && channel?.maintenance?.active != true
 
     /** Mutual exclusion hook for PhoneAudioController (`FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION`). */
     internal var projectionConflict: () -> Boolean = { false }
@@ -137,10 +145,15 @@ class ScreenMirroringController internal constructor(
     internal var activeChanged: (Boolean) -> Unit = {}
 
     /** Local action entry point; binds a single-use consent request to the current channel and stream ID. */
-    internal fun requestConsent(
-        streamId: String = java.util.UUID.randomUUID().toString(),
-        maxLongEdge: Int = peerMaxLongEdge,
-        maxFps: Int = peerMaxFps,
+    internal fun requestConsent(): String? {
+        if (pendingInvite != null) return null
+        return requestConsent(java.util.UUID.randomUUID().toString(), peerMaxLongEdge, peerMaxFps)
+    }
+
+    private fun requestConsent(
+        streamId: String,
+        maxLongEdge: Int,
+        maxFps: Int,
     ): String? {
         if (consentPending || !admitStart()) return null
         val descriptor = channel?.descriptor ?: return null
@@ -171,9 +184,10 @@ class ScreenMirroringController internal constructor(
 
     fun declineInvite() {
         val invite = pendingInvite ?: return
-        pendingInvite = null
         if (channel?.descriptor == invite.descriptor) {
-            sendControl(ScreenMirroringMessage.stop(invite.streamId, STOP_USER))
+            stop(message = "Screen mirroring request declined.")
+        } else {
+            pendingInvite = null
         }
     }
 
@@ -191,28 +205,26 @@ class ScreenMirroringController internal constructor(
         }
         consentRequest = null
         consentPending = false
+        if (!authorization.unused || !admitStart()) {
+            authorization.discard()
+            sendControl(ScreenMirroringMessage.stop(attempt.streamId, STOP_BUSY))
+            return
+        }
         begin(authorization, attempt.streamId, attempt.maxLongEdge, attempt.maxFps)
     }
 
     internal fun cancelConsent(id: String?, message: String = "Screen capture consent was cancelled.") {
-        if (consentRequest?.id != id || id == null) return
-        val attempt = consentRequest
-        consentRequest = null
-        consentPending = false
-        if (!active) status = message
-        if (attempt != null && channel?.descriptor == attempt.descriptor) {
-            sendControl(ScreenMirroringMessage.stop(attempt.streamId, STOP_USER))
-        }
+        if (id == null || !consentIsCurrent(id)) return
+        stop(message = message)
     }
 
-    internal fun begin(
+    private fun begin(
         authorization: ScreenMirroringGrant,
-        streamId: String = java.util.UUID.randomUUID().toString(),
-        maxLongEdge: Int = peerMaxLongEdge,
-        maxFps: Int = peerMaxFps,
+        streamId: String,
+        maxLongEdge: Int,
+        maxFps: Int,
     ) {
         try {
-            if (!authorization.unused || !admitStart()) return
             val activeChannel = channel ?: return
             val request = ScreenMirroringRequest(
                 id = streamId,
@@ -226,7 +238,7 @@ class ScreenMirroringController internal constructor(
             )
             synchronized(lock) {
                 current = request
-                sendWindow.clear()
+                sendWindow.startStream()
             }
             active = true
             state = 1L
@@ -238,10 +250,10 @@ class ScreenMirroringController internal constructor(
             try {
                 startService(request, authorization)
             } catch (_: SecurityException) {
-                failed(request, 4L, "Screen mirroring service was blocked.", notify = false)
+                failed(request, STOP_ENCODER_FAILURE, "Screen mirroring service was blocked.", notify = true)
                 return
             } catch (_: IllegalStateException) {
-                failed(request, 4L, "Open aniCe on the phone, then retry.", notify = false)
+                failed(request, STOP_ENCODER_FAILURE, "Open aniCe on the phone, then retry.", notify = true)
                 return
             }
             if (current === request) {
@@ -274,7 +286,7 @@ class ScreenMirroringController internal constructor(
             status = "Connect your trusted Mac over local network first."
             return false
         }
-        if (activeChannel.descriptor.maximumDataBytes < ScreenMirroringMessage.MAX_FRAME_RECORD_BYTES) {
+        if (!activeChannel.descriptor.supportsMirroring) {
             status = "Update aniCe on your Mac for screen mirroring support."
             return false
         }
@@ -301,13 +313,15 @@ class ScreenMirroringController internal constructor(
         val request: ScreenMirroringRequest?
         val staleSend: Job?
         val wasActive = active
+        val pending = consentRequest?.let { it.streamId to it.descriptor }
+            ?: pendingInvite?.let { it.streamId to it.descriptor }
         synchronized(lock) {
             request = current
             channelGeneration += 1
             current = null
             staleSend = sendJob
             sendJob = null
-            sending = false
+            sendingFrame = false
             sendWindow.clear()
             outgoingControl.clear()
             terminal = null
@@ -345,9 +359,10 @@ class ScreenMirroringController internal constructor(
             }
         }
 
-        if (notify && request != null && channel?.descriptor == request.descriptor) {
+        val stream = request?.let { it.id to it.descriptor } ?: pending
+        if (notify && stream != null && channel?.descriptor == stream.second) {
             synchronized(lock) {
-                terminal = ScreenMirroringMessage.stop(request.id, reason.coerceIn(0L, ScreenMirroringMessage.MAX_STOP_REASON))
+                terminal = ScreenMirroringMessage.stop(stream.first, reason.coerceIn(0L, ScreenMirroringMessage.MAX_STOP_REASON))
             }
             pump()
         }
@@ -384,12 +399,12 @@ class ScreenMirroringController internal constructor(
         macSupported = false
         pendingInvite = null
         state = 0L
-        status = if (descriptor.maximumDataBytes >= ScreenMirroringMessage.MAX_FRAME_RECORD_BYTES) {
+        status = if (descriptor.supportsMirroring) {
             "Waiting for Mac screen mirroring capability…"
         } else {
             "Update aniCe on your Mac for screen mirroring support."
         }
-        if (descriptor.maximumDataBytes >= ScreenMirroringMessage.MAX_FRAME_RECORD_BYTES) {
+        if (descriptor.supportsMirroring) {
             sendControl(
                 ScreenMirroringMessage.capability(
                     maxLongEdge = ScreenMirroringProfile.DEFAULT_MAX_LONG_EDGE.toLong(),
@@ -427,7 +442,9 @@ class ScreenMirroringController internal constructor(
     }
 
     override suspend fun handle(descriptor: ChannelDescriptor, bytes: ByteArray): DataHandling {
-        if (channel?.descriptor != descriptor) return DataHandling.UNRECOGNIZED
+        if (channel?.descriptor != descriptor || !descriptor.supportsMirroring ||
+            !ScreenMirroringMessage.hasEnvelopePrefix(bytes)
+        ) return DataHandling.UNRECOGNIZED
         val message = try {
             ScreenMirroringMessage.decode(bytes) ?: return DataHandling.UNRECOGNIZED
         } catch (_: ScreenMirroringWireException) {
@@ -443,7 +460,7 @@ class ScreenMirroringController internal constructor(
                 val enabled = message.flag(3)
                 peerMaxLongEdge = message.number(0).toInt()
                 peerMaxFps = message.number(1).toInt()
-                peerMaxFrameBytes = message.number(2).toInt()
+                synchronized(lock) { peerMaxFrameBytes = message.number(2).toInt() }
                 macSupported = enabled
                 if (!enabled) {
                     consentRequest = null
@@ -463,7 +480,10 @@ class ScreenMirroringController internal constructor(
                 val streamId = message.text(0)
                 val reqEdge = message.number(1).toInt()
                 val reqFps = message.number(2).toInt()
-                if (!macSupported || busy || consentPending || projectionConflict()) {
+                if (pendingInvite?.streamId == streamId && macSupported) return DataHandling.HANDLED
+                if (!macSupported || busy || consentPending || pendingInvite != null || projectionConflict() ||
+                    channel?.maintenance?.active == true
+                ) {
                     sendControl(ScreenMirroringMessage.stop(streamId, STOP_BUSY))
                     return DataHandling.HANDLED
                 }
@@ -479,7 +499,7 @@ class ScreenMirroringController internal constructor(
             }
             ScreenMirroringMessage.KIND_START_RESULT -> {
                 val request = current ?: return DataHandling.DISCARDED
-                if (request.ready || message.text(0) != request.id) return DataHandling.DISCARDED
+                if (!macSupported || request.ready || message.text(0) != request.id) return DataHandling.DISCARDED
                 receiveStartResult(request, message.number(1))
                 DataHandling.HANDLED
             }
@@ -492,15 +512,16 @@ class ScreenMirroringController internal constructor(
                 var needIdr = false
                 var needFallback = false
                 synchronized(lock) {
-                    if (generation == request.codecGeneration) {
-                        sendWindow.acknowledge(generation, ackSequence)
-                        if ((flags and ScreenMirroringMessage.FEEDBACK_FLAG_REQUEST_IDR) != 0L) {
-                            sendWindow.requestKeyframe()
-                            needIdr = true
-                        }
-                        if ((flags and ScreenMirroringMessage.FEEDBACK_FLAG_CONGESTED) != 0L) {
-                            needFallback = true
-                        }
+                    if (generation != request.codecGeneration || !canForward(request, channel?.maintenance)) {
+                        return DataHandling.DISCARDED
+                    }
+                    sendWindow.acknowledge(generation, ackSequence)
+                    if ((flags and ScreenMirroringMessage.FEEDBACK_FLAG_REQUEST_IDR) != 0L) {
+                        sendWindow.requestKeyframe()
+                        needIdr = true
+                    }
+                    if ((flags and ScreenMirroringMessage.FEEDBACK_FLAG_CONGESTED) != 0L) {
+                        needFallback = true
                     }
                 }
                 if (needFallback) request.control?.switchToFallbackProfile()
@@ -510,6 +531,12 @@ class ScreenMirroringController internal constructor(
             }
             ScreenMirroringMessage.KIND_STOP -> {
                 val streamId = message.text(0)
+                if (consentRequest?.streamId == streamId) {
+                    consentRequest = null
+                    consentPending = false
+                    status = "Mac cancelled the screen mirroring request."
+                    return DataHandling.HANDLED
+                }
                 val invite = pendingInvite
                 if (invite != null && invite.streamId == streamId) {
                     pendingInvite = null
@@ -543,7 +570,7 @@ class ScreenMirroringController internal constructor(
             return false
         }
         request.serviceOwner = owner
-        request.control = control
+        synchronized(lock) { request.control = control }
         serviceOwnershipChanged(request, owner, true)
         startCaptureIfReady(request)
         return true
@@ -567,17 +594,14 @@ class ScreenMirroringController internal constructor(
         profile: ScreenMirroringProfile,
         params: H264ParameterSets,
     ) {
-        if (current !== request) return
         synchronized(lock) {
+            if (current !== request || generation <= request.codecGeneration ||
+                !canForward(request, channel?.maintenance)
+            ) return
             request.codecGeneration = generation
-            request.width = profile.width
-            request.height = profile.height
-            request.fps = profile.fps
-            request.rotation = profile.rotation
             sendWindow.reset(generation)
-        }
-        sendControl(
-            ScreenMirroringMessage.codecConfig(
+            outgoingControl.removeAll { it.kind == ScreenMirroringMessage.KIND_CODEC_CONFIG }
+            enqueueControlLocked(ScreenMirroringMessage.codecConfig(
                 streamId = request.id,
                 generation = generation,
                 width = profile.width.toLong(),
@@ -585,23 +609,24 @@ class ScreenMirroringController internal constructor(
                 rotation = profile.rotation.toLong(),
                 sps = params.sps,
                 pps = params.pps,
-            ),
-        )
+            ), essential = true)
+        }
+        pump()
     }
 
     internal fun onEncodedFrame(request: ScreenMirroringRequest, frame: ScreenMirroringEncodedFrame) {
-        if (current !== request || !request.ready || request.maintenanceActive) return
-        val needIdr: Boolean
-        val dropped: Long
-        synchronized(lock) {
-            if (current !== request || frame.generation != request.codecGeneration) return
-            needIdr = sendWindow.offer(frame)
-            dropped = sendWindow.droppedFrames
+        val control: ScreenMirroringCaptureControl?
+        val tooLarge: Boolean
+        val needIdr = synchronized(lock) {
+            if (current !== request || !request.ready || frame.generation != request.codecGeneration ||
+                !canForward(request, channel?.maintenance)
+            ) return
+            control = request.control
+            tooLarge = frame.payload.size + ScreenMirroringSendWindow.FRAME_ENVELOPE_BUDGET > peerMaxFrameBytes
+            sendWindow.offer(frame, oversized = tooLarge)
         }
-        if (needIdr) request.control?.requestKeyframe()
-        if (dropped != droppedFrames) {
-            scope.launch { if (current === request) droppedFrames = dropped }
-        }
+        if (needIdr) control?.requestKeyframe()
+        if (tooLarge && frame.isKeyframe) control?.switchToFallbackProfile()
         pump()
     }
 
@@ -637,6 +662,7 @@ class ScreenMirroringController internal constructor(
                 2L -> "Your Mac is already mirroring another device."
                 3L -> "Your Mac rejected the video format."
                 5L -> "Screen mirroring was declined on your Mac."
+                6L -> "Your Mac could not open the mirroring viewer."
                 7L -> "Your Mac could not initialize its video decoder."
                 9L -> "Screen mirroring timed out on your Mac."
                 else -> "Screen mirroring could not start on your Mac."
@@ -648,6 +674,7 @@ class ScreenMirroringController internal constructor(
     private fun startCaptureIfReady(request: ScreenMirroringRequest) {
         if (current !== request || !request.ready || request.captureStarted) return
         val control = request.control ?: return
+        if (channel?.maintenance?.active == true || request.maintenanceActive) return
         request.captureStarted = true
         control.start(request.requestedMaxLongEdge, request.requestedMaxFps)
     }
@@ -671,115 +698,156 @@ class ScreenMirroringController internal constructor(
     internal fun tick() {
         reflectMaintenance()
         val request = current ?: return
-        if (!request.ready) {
+        droppedFrames = synchronized(lock) { sendWindow.droppedFrames }
+        val configured = synchronized(lock) { request.codecGeneration != 0L }
+        if ((!request.ready || !configured) && channel?.maintenance?.active != true) {
             val excluded = maxOf(0L, (channel?.maintenance?.elapsedMillis ?: 0L) - request.maintenanceAtStart)
             if (now() - request.startedAt - excluded >= START_TIMEOUT_MS) {
-                stop(reason = STOP_TIMEOUT, message = "Your Mac did not respond in time.")
+                val detail = if (request.ready) "The screen encoder did not start in time."
+                    else "Your Mac did not respond in time."
+                stop(reason = STOP_TIMEOUT, message = detail)
             }
         }
     }
 
     private fun reflectMaintenance() {
         val request = current ?: return
-        val maintenanceActive = channel?.maintenance?.active == true
-        if (maintenanceActive == request.maintenanceActive) return
-        request.maintenanceActive = maintenanceActive
+        val maintenance = channel?.maintenance
+        val maintenanceActive = maintenance?.active == true
+        val total = maintenance?.elapsedMillis ?: 0L
+        val staleFrameSend = synchronized(lock) {
+            val completed = !maintenanceActive && total > request.maintenanceTotal
+            if (maintenanceActive == request.maintenanceActive && !completed) return
+            request.maintenanceActive = maintenanceActive
+            request.maintenanceTotal = total
+            sendWindow.clear()
+            outgoingControl.removeAll { it.kind == ScreenMirroringMessage.KIND_CODEC_CONFIG }
+            if (!maintenanceActive) {
+                capacityRevision++
+                waitingForCapacity = false
+            }
+            if (sendingFrame) sendJob else null
+        }
+        // Session admission remains cancellable until the record is sealed.
+        staleFrameSend?.cancel()
         if (maintenanceActive) {
             state = 4L
             status = "Renewing secure LAN…"
-            synchronized(lock) { sendWindow.clear() }
             request.control?.pauseForwarding()
         } else {
-            if (request.control?.available != true) {
+            if (request.captureStarted && request.control?.available != true) {
                 stop(reason = STOP_USER, message = "Screen capture permission ended during LAN renewal.")
                 return
             }
             state = if (request.ready) 2L else 1L
             status = if (request.ready) "Mirroring this phone’s screen to your Mac." else "Preparing to mirror this phone’s screen…"
-            request.control?.resumeForwarding()
+            if (request.captureStarted) request.control?.resumeForwarding()
+            startCaptureIfReady(request)
             pump()
         }
     }
 
     private fun sendControl(message: ScreenMirroringMessage) {
         synchronized(lock) {
-            outgoingControl.addLast(message)
+            enqueueControlLocked(message, essential = message.kind != ScreenMirroringMessage.KIND_STOP)
         }
         pump()
     }
 
-    private fun pump() {
-        val activeChannel: SecuredChannel
-        val gen: Int
-        synchronized(lock) {
-            if (sending || waitingForCapacity) return
-            activeChannel = channel ?: return
-            val hasWork = outgoingControl.isNotEmpty() || terminal != null || sendWindow.canSendNext()
-            if (!hasWork) return
-            sending = true
-            gen = channelGeneration
+    private fun enqueueControlLocked(message: ScreenMirroringMessage, essential: Boolean) {
+        if (outgoingControl.size == 8) {
+            if (!essential) return
+            outgoingControl.removeLast()
         }
-        val start = if (sameDispatcher) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT
-        sendJob = sendScope.launch(start = start) {
-            try {
-                while (true) {
-                    val nextBytes: ByteArray? = synchronized(lock) {
-                        if (channel !== activeChannel || channelGeneration != gen) return@synchronized null
-                        val control = outgoingControl.removeFirstOrNull()
-                        if (control != null) {
-                            control.encode()
-                        } else {
-                            val term = terminal
-                            if (term != null) {
-                                terminal = null
-                                term.encode()
-                            } else {
-                                val req = current
-                                if (req != null && req.ready && !req.maintenanceActive) {
-                                    sendWindow.takeNextToSend()?.let { (frame, flags) ->
-                                        ScreenMirroringMessage.frame(
-                                            streamId = req.id,
-                                            generation = frame.generation,
-                                            sequence = frame.sequence,
-                                            ptsUs = frame.ptsUs,
-                                            flags = flags,
-                                            payload = frame.payload,
-                                        ).encode()
-                                    }
-                                } else {
-                                    null
+        outgoingControl.addLast(message)
+    }
+
+    private fun canForward(request: ScreenMirroringRequest, maintenance: ChannelMaintenance?) =
+        !request.maintenanceActive && maintenance?.let { !it.active && it.elapsedMillis <= request.maintenanceTotal } != false
+
+    private fun hasPendingSend(channel: SecuredChannel) = terminal != null || outgoingControl.isNotEmpty() ||
+        (current?.let { it.ready && canForward(it, channel.maintenance) } == true && sendWindow.canSendNext())
+
+    private fun pump() {
+        val work = synchronized(lock) {
+            val activeChannel = channel ?: return
+            if (sendJob != null || waitingForCapacity || activeChannel.maintenance?.active == true ||
+                !hasPendingSend(activeChannel)
+            ) return
+            val token = channelGeneration
+            sendScope.launch(start = CoroutineStart.LAZY) { drainOutgoing(activeChannel, token) }.also { sendJob = it }
+        }
+        work.start()
+    }
+
+    private suspend fun drainOutgoing(activeChannel: SecuredChannel, token: Int) {
+        var failed = false
+        try {
+            while (true) {
+                var capacityAtSend = 0L
+                var isTerminal = false
+                val message = synchronized(lock) {
+                    if (token != channelGeneration || activeChannel.maintenance?.active == true) return
+                    capacityAtSend = capacityRevision
+                    val control = terminal?.also { isTerminal = true; terminal = null } ?: outgoingControl.removeFirstOrNull()
+                    if (control != null) return@synchronized control
+                    val request = current ?: return
+                    if (!request.ready || !canForward(request, activeChannel.maintenance)) return
+                    val (frame, flags) = sendWindow.takeNextToSend() ?: return
+                    sendingFrame = true
+                    ScreenMirroringMessage.frame(request.id, frame.generation, frame.sequence, frame.ptsUs, flags, frame.payload)
+                }
+                try {
+                    currentCoroutineContext().ensureActive()
+                    activeChannel.sendData(message.encode())
+                } catch (_: SessionBackpressure) {
+                    val keyframeControl = synchronized(lock) {
+                        if (token != channelGeneration) return
+                        waitingForCapacity = capacityAtSend == capacityRevision
+                        when {
+                            sendingFrame -> current?.control?.takeIf { sendWindow.reject(message.number(1), message.number(2)) }
+                            isTerminal -> { terminal = message; null }
+                            else -> {
+                                if (message.kind != ScreenMirroringMessage.KIND_CODEC_CONFIG ||
+                                    current?.codecGeneration == message.number(1) &&
+                                    current?.let { canForward(it, activeChannel.maintenance) } == true
+                                ) {
+                                    if (outgoingControl.size == 8) outgoingControl.removeLast()
+                                    outgoingControl.addFirst(message)
                                 }
+                                null
                             }
                         }
                     }
-                    if (nextBytes == null) break
-                    try {
-                        activeChannel.sendData(nextBytes)
-                    } catch (_: SessionBackpressure) {
-                        synchronized(lock) {
-                            waitingForCapacity = true
-                        }
-                        break
-                    }
+                    keyframeControl?.requestKeyframe()
+                    return
+                } finally {
+                    synchronized(lock) { if (token == channelGeneration) sendingFrame = false }
                 }
-            } catch (_: CancellationException) {
-                throw CancellationException()
-            } catch (_: Exception) {
-                scope.launch {
-                    if (channel === activeChannel && current != null) {
-                        stop(reason = STOP_DISCONNECTED, message = "Screen mirroring send failed.", notify = false)
-                    }
-                }
-            } finally {
-                val shouldRepump = synchronized(lock) {
-                    sending = false
-                    !waitingForCapacity && channel === activeChannel && channelGeneration == gen &&
-                        (outgoingControl.isNotEmpty() || terminal != null || sendWindow.canSendNext())
-                }
-                if (shouldRepump) pump()
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+            scope.launch {
+                if (synchronized(lock) { token == channelGeneration }) {
+                    stop(reason = STOP_DISCONNECTED, message = "Screen mirroring send failed.", notify = false)
+                }
+            }
+        } finally {
+            val repump = synchronized(lock) {
+                if (token != channelGeneration) false
+                else {
+                    sendJob = null
+                    !failed && !waitingForCapacity && activeChannel.maintenance?.active != true && hasPendingSend(activeChannel)
+                }
+            }
+            if (repump) pump()
         }
     }
+
+    private val ChannelDescriptor.supportsMirroring: Boolean
+        get() = maximumDataBytes == SessionProfile.LAN_TRANSFER_512.maximumPlaintext
 
     companion object {
         const val START_TIMEOUT_MS = 5000L

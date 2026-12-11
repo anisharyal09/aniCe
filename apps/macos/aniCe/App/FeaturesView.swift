@@ -52,6 +52,7 @@ struct FeaturesView: View {
   let edgeDrop: MacEdgeDropController
   let audioSharing: MacAudioSharingModel
   let phoneAudio: MacPhoneAudioModel
+  let screenMirroring: MacScreenMirroringModel
   let lan: MacLanSessionModel
   let selectedPhone: DeviceIdentity?
   let connectionPause: MacConnectionPauseModel
@@ -108,6 +109,8 @@ struct FeaturesView: View {
             AudioSharingView(model: audioSharing, phoneAudio: phoneAudio, lan: lan,
               targetPhone: target, peerPause: target.flatMap { connectionPause.status(for: $0) },
               openDevices: { navigation.show(.devices) })
+          case .screenMirroring:
+            screenMirroringPanel
           }
         } else {
           Text(favouritesOnly ? "Favourites" : "Features").font(.system(size: 20 * fontScale, weight: .medium))
@@ -236,7 +239,32 @@ struct FeaturesView: View {
       if phoneAudio.busy { return phoneAudio.status }
       if audioSharing.busy { return audioSharing.status }
       return "Audio between your Mac and phone"
+    case .screenMirroring:
+      return screenMirroring.active || screenMirroring.invitePending ? screenMirroring.status : "View your Android screen on this Mac"
     }
+  }
+
+  private var screenMirroringPanel: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      if let peer = screenMirroring.peer {
+        Text(peer.displayName).font(.system(size: 14 * fontScale, weight: .medium))
+      }
+      Text(screenMirroring.status).font(.system(size: 13 * fontScale))
+      if screenMirroring.active {
+        Button("Stop mirroring") { screenMirroring.stop() }.buttonStyle(AniCeButtonStyle())
+      } else if screenMirroring.invitePending {
+        Button("Cancel request") { screenMirroring.cancelInvite() }.buttonStyle(AniCeButtonStyle())
+      } else if screenMirroring.peer == nil {
+        Button("Open Devices") { navigation.show(.devices) }.buttonStyle(AniCeButtonStyle(prominent: true))
+      } else {
+        Button("Request mirroring") { screenMirroring.requestMirroring() }
+          .buttonStyle(AniCeButtonStyle(prominent: true))
+          .disabled(!screenMirroring.canRequestMirroring)
+      }
+      Text("Approve screen capture on Android each time. The viewer shares video only.")
+        .font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var moreBuiltInCard: some View {

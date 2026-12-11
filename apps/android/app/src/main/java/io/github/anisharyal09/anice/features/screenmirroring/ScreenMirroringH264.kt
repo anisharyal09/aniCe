@@ -63,13 +63,13 @@ data class ScreenMirroringProfile(
             val rawW = (sourceWidth * scale).roundToInt()
             val rawH = (sourceHeight * scale).roundToInt()
 
-            val clampedMinW = max(160, alignUp(minWidth, alignW))
-            val clampedMinH = max(160, alignUp(minHeight, alignH))
-            val clampedMaxW = min(3840, alignDown(maxWidth, alignW))
-            val clampedMaxH = min(3840, alignDown(maxHeight, alignH))
+            val clampedMinW = alignUp(max(160, minWidth), alignW)
+            val clampedMinH = alignUp(max(160, minHeight), alignH)
+            val clampedMaxW = alignDown(min(safeLongEdge, maxWidth), alignW)
+            val clampedMaxH = alignDown(min(safeLongEdge, maxHeight), alignH)
 
-            val width = alignNearest(rawW, alignW).coerceIn(clampedMinW, max(clampedMinW, clampedMaxW))
-            val height = alignNearest(rawH, alignH).coerceIn(clampedMinH, max(clampedMinH, clampedMaxH))
+            val width = alignNearest(rawW, alignW).coerceIn(clampedMinW, clampedMaxW)
+            val height = alignNearest(rawH, alignH).coerceIn(clampedMinH, clampedMaxH)
             val normalizedRotation = if (rotation in VALID_ROTATIONS) rotation else 0
             return ScreenMirroringProfile(width, height, safeFps, bitrateBps, normalizedRotation)
         }

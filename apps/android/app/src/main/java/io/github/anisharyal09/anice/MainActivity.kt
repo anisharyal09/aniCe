@@ -16,6 +16,7 @@ import io.github.anisharyal09.anice.app.AppRoot
 import io.github.anisharyal09.anice.features.deviceidentity.DeviceIdentityViewModel
 import io.github.anisharyal09.anice.features.discovery.DiscoveryViewModel
 import io.github.anisharyal09.anice.features.pairing.PairingViewModel
+import io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService
 import io.github.anisharyal09.anice.features.session.SessionViewModel
 import io.github.anisharyal09.anice.ui.theme.AniCeTheme
 
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
         transferNavigation(intent)
         updateNavigation(intent)
         listeningNavigation(intent)
+        mirroringNavigation(intent)
         startupApp.startupMark("media_navigation")
         enableEdgeToEdge()
         startupApp.startupMark("edge_to_edge")
@@ -159,6 +161,13 @@ class MainActivity : ComponentActivity() {
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent); mediaNavigation(intent); transferNavigation(intent); updateNavigation(intent); listeningNavigation(intent)
+        mirroringNavigation(intent)
+    }
+
+    private fun mirroringNavigation(intent: Intent?) {
+        if (intent?.getBooleanExtra(ScreenMirroringService.OPEN, false) != true) return
+        (application as AniCeApplication).screenMirroring.openWorkspace()
+        intent.removeExtra(ScreenMirroringService.OPEN)
     }
 
     override fun onStart() {

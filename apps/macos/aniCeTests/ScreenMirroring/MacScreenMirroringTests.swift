@@ -3,22 +3,13 @@
 import CoreMedia
 import CoreVideo
 import Foundation
+import os
 import VideoToolbox
 import XCTest
 @testable import aniCe
 
 @MainActor
 final class MacScreenMirroringTests: XCTestCase {
-  private final class LockedBox<T>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: T
-    init(_ value: T) { storage = value }
-    var value: T {
-      get { lock.lock(); defer { lock.unlock() }; return storage }
-      set { lock.lock(); defer { lock.unlock() }; storage = newValue }
-    }
-  }
-
   private func makePhonePeer() throws -> DeviceIdentity {
     let json = """
     {
@@ -69,6 +60,11 @@ final class MacScreenMirroringTests: XCTestCase {
     let descriptor = ChannelDescriptor(instance: "lan-1", transport: "lan", peer: try makePhonePeer(), maximumDataBytes: 524416)
     let channel = FakeChannel(descriptor: descriptor)
 
+    let legacy = FakeChannel(descriptor: ChannelDescriptor(instance: "legacy", transport: "lan",
+      peer: descriptor.peer, maximumDataBytes: SessionProfile.lanTransfer.maximumPlaintext))
+    model.available(legacy)
+    XCTAssertTrue(legacy.sent.isEmpty)
+    XCTAssertFalse(model.canRequestMirroring)
     model.available(channel)
     try await Task.sleep(for: .milliseconds(30))
     XCTAssertEqual(channel.sent.first?.kind, ScreenMirroringMessage.kindCapability)
@@ -117,11 +113,21 @@ final class MacScreenMirroringTests: XCTestCase {
     let stopMsg: ScreenMirroringMessage = try XCTUnwrap(channel.sent.last)
     XCTAssertEqual(stopMsg.kind, ScreenMirroringMessage.kindStop)
     XCTAssertEqual(stopMsg.text(0), streamID)
+
+    // A cancelled or retired stream cannot put the viewer back on screen.
+    _ = await model.handle(start, on: descriptor)
+    XCTAssertFalse(model.active)
+    model.requestMirroring()
+    try await Task.sleep(for: .milliseconds(30))
+    let cancelled = try XCTUnwrap(channel.sent.last)
+    model.cancelInvite()
+    let late = try ScreenMirroringMessage.start(
+      streamID: cancelled.text(0), width: 720, height: 1600, rotation: 0, maxFPS: 60).encode()
+    _ = await model.handle(late, on: descriptor)
+    XCTAssertFalse(model.active)
   }
 
-  func testVideoToolboxRoundTripEncodesAndDecodesAvccFrame() throws {
-    // Encode a single synthetic 320x240 BGRA frame with VTCompressionSession to produce valid SPS/PPS + AVCC IDR,
-    // then verify ScreenMirroringDecoder decodes it into a CVPixelBuffer of matching dimensions.
+  private func encodeTestFrame() throws -> (sps: Data, pps: Data, payload: Data) {
     var compressionSession: VTCompressionSession?
     let createStatus = VTCompressionSessionCreate(
       allocator: kCFAllocatorDefault,
@@ -149,9 +155,7 @@ final class MacScreenMirroringTests: XCTestCase {
     let inputBuffer = try XCTUnwrap(pixelBuffer)
 
     let encodedExpectation = expectation(description: "encoded")
-    var capturedSPS: Data?
-    var capturedPPS: Data?
-    var capturedPayload: Data?
+    let encoded = OSAllocatedUnfairLock<(sps: Data, pps: Data, payload: Data)?>(initialState: nil)
 
     let encodeStatus = VTCompressionSessionEncodeFrame(
       encoder,
@@ -169,16 +173,13 @@ final class MacScreenMirroringTests: XCTestCase {
         var spsLen = 0
         var ppsPtr: UnsafePointer<UInt8>?
         var ppsLen = 0
-        if CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+        guard CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
           desc, parameterSetIndex: 0, parameterSetPointerOut: &spsPtr,
           parameterSetSizeOut: &spsLen, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil) == noErr,
           CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
             desc, parameterSetIndex: 1, parameterSetPointerOut: &ppsPtr,
             parameterSetSizeOut: &ppsLen, parameterSetCountOut: nil, nalUnitHeaderLengthOut: nil) == noErr,
-          let spsPtr, let ppsPtr {
-          capturedSPS = Data(bytes: spsPtr, count: spsLen)
-          capturedPPS = Data(bytes: ppsPtr, count: ppsLen)
-        }
+          let spsPtr, let ppsPtr else { return }
 
         let length = CMBlockBufferGetDataLength(dataBuffer)
         var payload = Data(count: length)
@@ -187,37 +188,86 @@ final class MacScreenMirroringTests: XCTestCase {
             CMBlockBufferCopyDataBytes(dataBuffer, atOffset: 0, dataLength: length, destination: base)
           }
         }
-        capturedPayload = payload
+        let frame = (sps: Data(bytes: spsPtr, count: spsLen), pps: Data(bytes: ppsPtr, count: ppsLen), payload: payload)
+        encoded.withLock { $0 = frame }
       }
     XCTAssertEqual(encodeStatus, noErr)
     VTCompressionSessionCompleteFrames(encoder, untilPresentationTimeStamp: .invalid)
     wait(for: [encodedExpectation], timeout: 5.0)
 
-    let sps = try XCTUnwrap(capturedSPS)
-    let pps = try XCTUnwrap(capturedPPS)
-    let payload = try XCTUnwrap(capturedPayload)
+    return try XCTUnwrap(encoded.withLock { $0 })
+  }
 
+  func testVideoToolboxRoundTripEncodesAndDecodesAvccFrame() async throws {
+    let (sps, pps, payload) = try encodeTestFrame()
     let decoder = ScreenMirroringDecoder()
-    defer { decoder.flushAndClose() }
-    let decodedExpectation = expectation(description: "decoded")
-    let decodedBox = LockedBox<ScreenMirroringDecodedFrame?>(nil)
-    decoder.onFrame = { frame in
-      decodedBox.value = frame
-      decodedExpectation.fulfill()
-    }
-
-    decoder.configure(generation: 1, width: 320, height: 240, rotation: 0, sps: sps, pps: pps)
-    decoder.decodeFrame(
-      generation: 1,
-      sequence: 1,
-      ptsUs: 0,
-      flags: ScreenMirroringMessage.frameFlagKeyframe,
-      payload: payload)
-
-    wait(for: [decodedExpectation], timeout: 5.0)
-    let result = try XCTUnwrap(decodedBox.value)
+    defer { decoder.reset() }
+    try await decoder.configure(width: 320, height: 240, sps: sps, pps: pps)
+    let image = await decoder.decodeFrame(ptsUs: 0, payload: payload)
+    let result = try XCTUnwrap(image)
     XCTAssertEqual(CVPixelBufferGetWidth(result.pixelBuffer), 320)
     XCTAssertEqual(CVPixelBufferGetHeight(result.pixelBuffer), 240)
-    XCTAssertEqual(result.sequence, 1)
+  }
+
+  func testRenewalRequiresNewConfigAndRejectedFramesStillAdvanceCredit() async throws {
+    let (sps, pps, payload) = try encodeTestFrame()
+    let features = FeatureDispatch()
+    let model = MacScreenMirroringModel(windowFactory: { nil })
+    features.register(model)
+    let peer = try makePhonePeer()
+    let instance = "retained-lan"
+    let descriptor = ChannelDescriptor(instance: instance, transport: "lan", peer: peer,
+      maximumDataBytes: SessionProfile.lanTransfer512.maximumPlaintext)
+    var outgoing = [ScreenMirroringMessage]()
+    features.available(descriptor) { bytes in
+      outgoing.append(try XCTUnwrap(ScreenMirroringMessage.decode(bytes)))
+    }
+    let id = UUID().uuidString.lowercased()
+    func receive(_ message: ScreenMirroringMessage) async throws -> DataHandling {
+      await features.handle(try message.encode(), transport: "lan", instance: instance)
+    }
+    func config(_ generation: Int64) throws -> ScreenMirroringMessage {
+      try .codecConfig(streamID: id, generation: generation, width: 320, height: 240,
+        rotation: 0, sps: sps, pps: pps)
+    }
+    func frame(_ generation: Int64, _ sequence: Int64, keyframe: Bool) throws -> ScreenMirroringMessage {
+      try .frame(streamID: id, generation: generation, sequence: sequence, ptsUs: sequence * 16000,
+        flags: keyframe ? ScreenMirroringMessage.frameFlagKeyframe : 0, payload: payload)
+    }
+    _ = try await receive(.capability(maxLongEdge: 1600, maxFPS: 60, maxFrameBytes: 262144, enabled: true))
+    _ = try await receive(.start(streamID: id, width: 320, height: 240, rotation: 0, maxFPS: 60))
+    let configured = try await receive(config(1))
+    XCTAssertEqual(configured, .handled)
+
+    let missedIDR = try await receive(frame(1, 1, keyframe: false))
+    XCTAssertEqual(missedIDR, .discarded)
+    try await Task.sleep(for: .milliseconds(30))
+    let recovery = try XCTUnwrap(outgoing.last)
+    XCTAssertEqual(recovery.kind, ScreenMirroringMessage.kindFeedback)
+    XCTAssertEqual(recovery.number(2), 1)
+    XCTAssertEqual(recovery.number(3), ScreenMirroringMessage.feedbackFlagRequestIDR)
+
+    let first = try await receive(frame(1, 2, keyframe: true))
+    XCTAssertEqual(first, .handled)
+    XCTAssertEqual(model.state, 2)
+    features.maintenance("lan", instance: instance, snapshot: .init(elapsedMillis: 500, revision: 2))
+    features.capacityAvailable("lan")
+    XCTAssertTrue(model.active)
+    XCTAssertEqual(model.state, 1)
+    let stale = try await receive(frame(1, 3, keyframe: true))
+    XCTAssertEqual(stale, .discarded)
+    let reconfigured = try await receive(config(2))
+    XCTAssertEqual(reconfigured, .handled)
+    let resumed = try await receive(frame(2, 4, keyframe: true))
+    XCTAssertEqual(resumed, .handled)
+    XCTAssertEqual(model.state, 2)
+    XCTAssertEqual(model.videoWidth, 320)
+    try await Task.sleep(for: .milliseconds(30))
+    let progress = try XCTUnwrap(outgoing.last)
+    XCTAssertEqual(progress.kind, ScreenMirroringMessage.kindFeedback)
+    XCTAssertEqual(progress.number(1), 2)
+    XCTAssertEqual(progress.number(2), 4)
+    features.retired("lan")
+    XCTAssertFalse(model.active)
   }
 }

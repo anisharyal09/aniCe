@@ -10,6 +10,7 @@ import io.github.anisharyal09.anice.infrastructure.identity.AndroidIdentityKeys
 import io.github.anisharyal09.anice.infrastructure.identity.AndroidIdentityMetadata
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityService
 import io.github.anisharyal09.anice.features.sms.SmsTrace
+import io.github.anisharyal09.anice.features.transfer.TransferController.LowLatencyMediaOwner
 
 class AniCeApplication : Application() {
     internal val updates by lazy { io.github.anisharyal09.anice.update.AndroidUpdateManager(this) }
@@ -213,7 +214,7 @@ class AniCeApplication : Application() {
                 }
             }
             listening.ownershipChanged = { active ->
-                transfer.setLowLatencyMediaActive(active)
+                transfer.setLowLatencyMediaActive(LowLatencyMediaOwner.AUDIO_SHARING, active)
                 mediaNotification.listeningOwnershipChanged()
             }
             listening.transferReady = ::listeningTransferReady
@@ -241,8 +242,11 @@ class AniCeApplication : Application() {
                 android.util.Log.d(probe.TAG, probe.PREFIX + org.json.JSONObject(report.fields).toString())
             }
             reverse.forwardActive = {
-                (listeningOwner.isInitialized() && listeningOwner.value.busy) ||
-                    (screenMirroringOwner.isInitialized() && screenMirroringOwner.value.busy)
+                listeningOwner.isInitialized() && listeningOwner.value.busy
+            }
+            reverse.projectionConflict = {
+                screenMirroringOwner.isInitialized() &&
+                    (screenMirroringOwner.value.busy || screenMirroringOwner.value.consentPending)
             }
             reverse.onLanRequired = { lanSessionController.requestAutomaticConnection() }
             reverse.startService = { request, authorization ->
@@ -277,7 +281,11 @@ class AniCeApplication : Application() {
     private val screenMirroringOwner: Lazy<io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringController> = lazy {
         io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringController().also { mirroring ->
             mirroring.projectionConflict = {
-                phoneAudioOwner.isInitialized() && phoneAudioOwner.value.busy
+                phoneAudioOwner.isInitialized() &&
+                    (phoneAudioOwner.value.busy || phoneAudioOwner.value.consentPending)
+            }
+            mirroring.activeChanged = { active ->
+                transfer.setLowLatencyMediaActive(LowLatencyMediaOwner.SCREEN_MIRRORING, active)
             }
             mirroring.onLanRequired = { lanSessionController.requestAutomaticConnection() }
             mirroring.startService = { request, authorization ->
@@ -360,12 +368,12 @@ class AniCeApplication : Application() {
                     if (!pauseNotice) lanSessionController.onApplicationActivity(descriptor, bytes)
                 }
             }
+            it.register(screenMirroring)
             it.register(lanSessionController.rendezvous)
             it.register(companionSetup)
             it.register(peerNames)
             it.register(nowPlaying)
             it.register(phoneAudio)
-            it.register(screenMirroring)
             it.register(audioSharing)
             it.register(transfer)
             it.register(findDevice)

@@ -15,6 +15,7 @@ struct AniCeApp: App {
   @State private var lan: MacLanSessionModel
   @State private var audioSharing: MacAudioSharingModel
   @State private var phoneAudio: MacPhoneAudioModel
+  @State private var screenMirroring: MacScreenMirroringModel
   @State private var connectionPause: MacConnectionPauseModel
   @State private var playback: MacPlaybackModel
   @State private var clipboard: MacClipboardModel
@@ -98,6 +99,11 @@ struct AniCeApp: App {
     phoneAudio.onActiveChanged = { [weak audioSharing] active in
       audioSharing?.setReverseActive(active)
     }
+    let screenMirroring = MacScreenMirroringModel()
+    _screenMirroring = State(initialValue: screenMirroring)
+    screenMirroring.onActiveChanged = { [weak transfer] active in
+      transfer?.setLowLatencyMediaActive(active, for: .screenMirroring)
+    }
     #if DEBUG && ANICE_PREVIEW
     _physicalListening = State(initialValue: AudioSharingPhysicalRunner(
       listening: audioSharing, transfer: transfer,
@@ -109,13 +115,16 @@ struct AniCeApp: App {
         return true
       }))
     #endif
-    audioSharing.pacingChanged = { [weak transfer] active in transfer?.setLowLatencyMediaActive(active) }
+    audioSharing.pacingChanged = { [weak transfer] active in
+      transfer?.setLowLatencyMediaActive(active, for: .audioSharing)
+    }
     audioSharing.transferReady = { [weak transfer] in transfer?.lowLatencyBacklogReady ?? true }
     audioSharing.transferHealth = { [weak transfer] healthy, sequence, underruns in
       transfer?.reportListeningHealth(healthy, sequence: sequence, underruns: underruns)
     }
     audioSharing.onLanRequired = { [weak lan] in lan?.requestAutomaticConnection() ?? false }
     phoneAudio.onLanRequired = { [weak lan] in lan?.requestAutomaticConnection() ?? false }
+    screenMirroring.onLanRequired = { [weak lan] in lan?.requestAutomaticConnection() ?? false }
     clipboard.onLanRequired = { [weak lan] in _ = lan?.requestAutomaticConnection() }
     transfer.onLanRequired = { [weak lan] in lan?.requestAutomaticConnection() ?? false }
     transfer.onDemandLanConnection = { [weak lan] in lan?.requestTransferConnection() ?? false }
@@ -163,9 +172,12 @@ struct AniCeApp: App {
       PeerNames.shared.configure(identity: identity.service, trust: { try await pairing.sessionStore() })
     }
     identity.onRename = { PeerNames.shared.refresh() }
+    features.register(screenMirroring)
     features.register(PeerNames.shared)
     features.applicationActivity = { [weak lan] descriptor, bytes in
-      if (try? MacConnectionPauseMessage.decode(bytes)) == nil { lan?.onApplicationActivity(descriptor, bytes) }
+      if descriptor.transport == "ble", (try? MacConnectionPauseMessage.decode(bytes)) == nil {
+        lan?.onApplicationActivity(descriptor, bytes)
+      }
     }
     features.register(lan.rendezvous)
     features.register(MacCompanionSetup(
@@ -227,6 +239,7 @@ struct AniCeApp: App {
     pairing.trustRemoved = {
       audioSharing.stop(reason: 7, message: "Trust changed.", notify: false)
       phoneAudio.invalidate()
+      screenMirroring.invalidate()
       PeerNames.shared.invalidate()
       connectionPause.clear()
       transfer.invalidate()
@@ -243,6 +256,7 @@ struct AniCeApp: App {
     identity.onIdentityReset = {
       audioSharing.stop(reason: 7, message: "Local identity changed.", notify: false)
       phoneAudio.invalidate()
+      screenMirroring.invalidate()
       PeerNames.shared.invalidate()
       connectionPause.clear()
       dndSync.removeSelections()
@@ -297,6 +311,7 @@ struct AniCeApp: App {
     clipboard.installLifecycle()
     audioSharing.installLifecycle()
     phoneAudio.installLifecycle()
+    screenMirroring.installLifecycle()
     session.restoreAutomatic()
     comparisonPresenter = MacComparisonPresenter(model: pairing) {
       // Keep comparison in the normal window rather than introducing a second cancellable sheet.
@@ -339,6 +354,7 @@ struct AniCeApp: App {
     delegate.onTerminate = {
       audioSharing.shutdown()
       phoneAudio.shutdown()
+      screenMirroring.shutdown()
       pairing.cancel()
       comparisonPresenter?.hide()
       MacUpdateModel.shared.prepareForTermination()
@@ -387,7 +403,7 @@ struct AniCeApp: App {
     Window(MacAppStorage.applicationName, id: "main") {
       MainWindowView(
         delegate: delegate, identity: identity, discovery: discovery, pairing: pairing,
-        session: session, lan: lan, audioSharing: audioSharing, phoneAudio: phoneAudio, connectionPause: connectionPause, playback: playback, transfer: transfer, edgeDrop: edgeDrop,
+        session: session, lan: lan, audioSharing: audioSharing, phoneAudio: phoneAudio, screenMirroring: screenMirroring, connectionPause: connectionPause, playback: playback, transfer: transfer, edgeDrop: edgeDrop,
         clipboard: clipboard, findDevice: findDevice, findNotifier: findNotifier, sms: sms,
         keyboardTrackpad: keyboardTrackpad, phoneInput: phoneInput, smsPreferences: smsPreferences,
         onInitialRender: {

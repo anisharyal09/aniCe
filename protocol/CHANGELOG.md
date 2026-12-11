@@ -4,6 +4,10 @@ Shared contract changes and compatibility implications, grouped by application v
 
 ## [Unreleased]
 
+### Added
+
+- Define [Screen Mirroring v1](screen-mirroring/README.md) for bounded H.264 video, capture consent, feedback and retained-channel renewal over authenticated LAN profile 4.
+
 ## [v1.1.0]
 
 Protocol updates for `1.1.0`.

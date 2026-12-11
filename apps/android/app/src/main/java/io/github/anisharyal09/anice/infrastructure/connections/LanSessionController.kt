@@ -241,6 +241,8 @@ class LanSessionController(private val app: AniCeApplication,
         consumeTransferDemand()
         scheduleAutomatic()
         backgroundRetentionReason = when {
+            workLeases.holds("screen-mirroring") -> "Kept open while mirroring your screen."
+            workLeases.holds("audio-sharing") || workLeases.holds("phone-audio") -> "Kept open for audio sharing."
             workLease -> "Kept open for a transfer or pending resume."
             pickerLease -> "Kept open while choosing files."
             mediaLease -> "Kept open for playback."

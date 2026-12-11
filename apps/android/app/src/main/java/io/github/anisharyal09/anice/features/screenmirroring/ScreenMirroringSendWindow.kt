@@ -53,19 +53,19 @@ internal class ScreenMirroringSendWindow(
 
     var droppedFrames = 0L
         private set
-    var idrRequestsNeeded = 0L
-        private set
 
     fun reset(generation: Long) {
+        clear()
         currentGeneration = generation
-        inFlight.clear()
-        inFlightBytes = 0
-        pending = null
-        awaitingKeyframe = true
-        discontinuityPending = false
+    }
+
+    fun startStream() {
+        clear()
+        droppedFrames = 0
     }
 
     fun clear() {
+        currentGeneration = 0
         inFlight.clear()
         inFlightBytes = 0
         pending = null
@@ -83,17 +83,26 @@ internal class ScreenMirroringSendWindow(
         }
     }
 
+    fun reject(generation: Long, sequence: Long): Boolean {
+        if (generation != currentGeneration) return false
+        val rejected = inFlight.lastOrNull() ?: return false
+        if (rejected.sequence != sequence) return false
+        inFlight.removeLast()
+        inFlightBytes -= rejected.bytes
+        droppedFrames++
+        requestKeyframe()
+        return true
+    }
+
     /**
      * Offers a newly encoded frame. Returns `true` if the caller should request a sync frame (IDR)
      * from the encoder because a P-frame was dropped or rejected.
      */
-    fun offer(frame: ScreenMirroringEncodedFrame): Boolean {
+    fun offer(frame: ScreenMirroringEncodedFrame, oversized: Boolean = false): Boolean {
         if (frame.generation != currentGeneration) return false
-        if (frame.payload.size > ScreenMirroringMessage.MAX_PAYLOAD_BYTES) {
+        if (oversized || frame.payload.size > ScreenMirroringMessage.MAX_PAYLOAD_BYTES || reservedBytes(frame) > maxInFlightBytes) {
             droppedFrames++
-            awaitingKeyframe = true
-            discontinuityPending = true
-            idrRequestsNeeded++
+            requestKeyframe()
             return true
         }
         if (awaitingKeyframe && !frame.isKeyframe) {
@@ -114,7 +123,6 @@ internal class ScreenMirroringSendWindow(
                 droppedFrames++
                 awaitingKeyframe = true
                 discontinuityPending = true
-                idrRequestsNeeded++
                 return true
             }
             // Drop the obsolete P-frame and wait for a fresh IDR rather than sending a broken P-frame chain.
@@ -122,7 +130,6 @@ internal class ScreenMirroringSendWindow(
             droppedFrames += 2
             awaitingKeyframe = true
             discontinuityPending = true
-            idrRequestsNeeded++
             return true
         }
         pending = frame
@@ -132,8 +139,7 @@ internal class ScreenMirroringSendWindow(
 
     fun canSendNext(): Boolean {
         val next = pending ?: return false
-        if (inFlight.isEmpty()) return true
-        return inFlight.size < maxInFlightFrames && (inFlightBytes + next.payload.size) <= maxInFlightBytes
+        return inFlight.size < maxInFlightFrames && inFlightBytes + reservedBytes(next) <= maxInFlightBytes
     }
 
     data class DequeuedFrame(val frame: ScreenMirroringEncodedFrame, val flags: Long)
@@ -142,8 +148,9 @@ internal class ScreenMirroringSendWindow(
         if (!canSendNext()) return null
         val frame = pending ?: return null
         pending = null
-        inFlight.addLast(InFlightEntry(frame.sequence, frame.payload.size))
-        inFlightBytes += frame.payload.size
+        val bytes = reservedBytes(frame)
+        inFlight.addLast(InFlightEntry(frame.sequence, bytes))
+        inFlightBytes += bytes
         var flags = 0L
         if (frame.isKeyframe) flags = flags or ScreenMirroringMessage.FRAME_FLAG_KEYFRAME
         if (discontinuityPending) {
@@ -166,8 +173,13 @@ internal class ScreenMirroringSendWindow(
     val hasPending get() = pending != null
     val isAwaitingKeyframe get() = awaitingKeyframe
 
+    private fun reservedBytes(frame: ScreenMirroringEncodedFrame) = frame.payload.size + FRAME_ENVELOPE_BUDGET
+
     companion object {
         const val MAX_IN_FLIGHT_FRAMES = 3
         const val MAX_IN_FLIGHT_BYTES = 262144
+        // Reserve the wire contract's full allowance for a frame's CBOR envelope.
+        const val FRAME_ENVELOPE_BUDGET =
+            ScreenMirroringMessage.MAX_FRAME_RECORD_BYTES - ScreenMirroringMessage.MAX_PAYLOAD_BYTES
     }
 }

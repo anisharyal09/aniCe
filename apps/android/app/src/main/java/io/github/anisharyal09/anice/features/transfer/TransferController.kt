@@ -323,7 +323,8 @@ class TransferController(
     internal var peerMaxChunkBytes: Long = 3072L
     internal var peerMaxWindow: Long = 64L
     internal var sendWindow: TransferSendWindow? = null
-    @Volatile private var lowLatencyMedia = false
+    internal enum class LowLatencyMediaOwner { AUDIO_SHARING, SCREEN_MIRRORING }
+    @Volatile private var lowLatencyMediaOwners = emptySet<LowLatencyMediaOwner>()
     private val listeningPacing = ListeningTransferPacing()
     @Volatile private var listeningCreditBytes = 131072L
     private var listeningHealthAt: Long? = null
@@ -331,49 +332,60 @@ class TransferController(
     private var listeningHealthGeneration = 0
     @Volatile internal var mediaPacingRevision = 0
         private set
-    private val pacedLan get() = lowLatencyMedia && activeChannel?.descriptor?.transport == "lan"
+    private val pacedLan get() = lowLatencyMediaOwners.isNotEmpty() && activeChannel?.descriptor?.transport == "lan"
+    private val mediaCreditBytes get() =
+        if (LowLatencyMediaOwner.SCREEN_MIRRORING in lowLatencyMediaOwners) 131072L else listeningCreditBytes
     internal val senderChunkBytes get() = (sendWindow?.chunkBytes ?: peerMaxChunkBytes).let {
-        if (pacedLan) minOf(it, maxOf(65536, listeningCreditBytes / 8)) else it
+        if (pacedLan) minOf(it, maxOf(65536, mediaCreditBytes / 8)) else it
     }
     internal val sendCreditBytes: Long
         get() = (sendWindow?.creditBytes ?: (peerMaxChunkBytes * peerMaxWindow)).let {
-            if (pacedLan) minOf(it, listeningCreditBytes, senderChunkBytes * peerMaxWindow) else it
+            if (pacedLan) minOf(it, mediaCreditBytes, senderChunkBytes * peerMaxWindow) else it
         }
     internal val lowLatencyBacklogReady get() =
         activeChannel?.descriptor?.transport != "lan" || receiving || sendingFile == null ||
             sentBytes - acknowledgedBytes <= 131072
-    internal fun setLowLatencyMediaActive(active: Boolean) {
-        if (lowLatencyMedia == active) return
-        lowLatencyMedia = active
-        listeningPacing.reset()
-        listeningCreditBytes = listeningPacing.creditBytes
-        listeningHealthAt = null
-        listeningHealthGeneration++
-        listeningHealthJob?.cancel(); listeningHealthJob = null
+    internal fun setLowLatencyMediaActive(owner: LowLatencyMediaOwner, active: Boolean) {
+        if ((owner in lowLatencyMediaOwners) == active) return
+        if (owner == LowLatencyMediaOwner.AUDIO_SHARING) {
+            listeningPacing.reset()
+            listeningCreditBytes = listeningPacing.creditBytes
+            listeningHealthAt = null
+            listeningHealthGeneration++
+            listeningHealthJob?.cancel()
+            listeningHealthJob = null
+        }
+        lowLatencyMediaOwners = if (active) lowLatencyMediaOwners + owner else lowLatencyMediaOwners - owner
         mediaPacingRevision += 1
         resumeCredit()
     }
 
     internal fun reportListeningHealth(healthy: Boolean, sequence: Long, underruns: Long) {
-        if (!lowLatencyMedia) return
+        if (LowLatencyMediaOwner.AUDIO_SHARING !in lowLatencyMediaOwners) return
         listeningHealthAt = clock()
         listeningPacing.report(healthy, sequence, underruns, clock())
         val credit = listeningPacing.creditBytes
         if (credit == listeningCreditBytes) return
+        val previous = mediaCreditBytes
         listeningCreditBytes = credit
-        mediaPacingRevision++
-        resumeCredit()
+        if (mediaCreditBytes != previous) {
+            mediaPacingRevision++
+            resumeCredit()
+        }
         if (credit > 131072 && listeningHealthJob == null) {
             val generation = listeningHealthGeneration
             listeningHealthJob = scope.launch {
-                while (lowLatencyMedia && listeningCreditBytes > 131072) {
+                while (listeningCreditBytes > 131072) {
                     delay(1000)
                     if (generation != listeningHealthGeneration) return@launch
                     if (listeningHealthAt?.let { clock() - it > 2500 } == true) {
+                        val previousCredit = mediaCreditBytes
                         listeningPacing.reset()
                         listeningCreditBytes = 131072
-                        mediaPacingRevision++
-                        resumeCredit()
+                        if (mediaCreditBytes != previousCredit) {
+                            mediaPacingRevision++
+                            resumeCredit()
+                        }
                     }
                 }
                 if (generation == listeningHealthGeneration) listeningHealthJob = null

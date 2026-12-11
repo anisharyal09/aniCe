@@ -4,15 +4,16 @@ import AppKit
 import CoreVideo
 
 @MainActor final class ScreenMirroringWindowController: NSWindowController, NSWindowDelegate {
-  let metalView = ScreenMirroringMetalView(frame: NSRect(x: 0, y: 0, width: 420, height: 860))
+  let metalView = ScreenMirroringMetalView(frame: NSRect(x: 0, y: 0, width: 360, height: 600))
   var onWindowClosed: () -> Void = {}
   private var lastAspectWidth: Int = 0
   private var lastAspectHeight: Int = 0
   private var suppressingCloseCallback = false
+  var isAvailable: Bool { metalView.isAvailable }
 
   init() {
     let window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 420, height: 860),
+      contentRect: metalView.frame,
       styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered,
       defer: false)
@@ -45,15 +46,17 @@ import CoreVideo
     guard effW != lastAspectWidth || effH != lastAspectHeight else { return }
     lastAspectWidth = effW
     lastAspectHeight = effH
-    window.contentAspectRatio = NSSize(width: effW, height: effH)
-
-    // Resize smoothly on orientation flip while preserving current window long edge.
+    // Fit orientation changes to the current display; manual resizing remains unconstrained.
     let currentSize = window.contentRect(forFrameRect: window.frame).size
     let currentLong = max(360, max(currentSize.width, currentSize.height))
-    let scale = currentLong / CGFloat(max(effW, effH))
+    var scale = currentLong / CGFloat(max(effW, effH))
+    if let visible = window.screen?.visibleFrame {
+      let available = window.contentRect(forFrameRect: visible)
+      scale = min(scale, available.width / CGFloat(effW), available.height / CGFloat(effH))
+    }
     let target = NSSize(
-      width: max(window.minSize.width, round(CGFloat(effW) * scale)),
-      height: max(window.minSize.height, round(CGFloat(effH) * scale)))
+      width: max(window.minSize.width, floor(CGFloat(effW) * scale)),
+      height: max(window.minSize.height, floor(CGFloat(effH) * scale)))
     window.setContentSize(target)
   }
 
@@ -61,19 +64,24 @@ import CoreVideo
     metalView.enqueue(pixelBuffer: pixelBuffer, rotation: rotation)
   }
 
+  func windowDidChangeOcclusionState(_ notification: Notification) {
+    metalView.scheduleRender()
+  }
+
   func dismiss() {
     metalView.clear()
     lastAspectWidth = 0
     lastAspectHeight = 0
+    guard !suppressingCloseCallback else { return }
     suppressingCloseCallback = true
     window?.close()
     suppressingCloseCallback = false
   }
 
   func windowWillClose(_ notification: Notification) {
-    metalView.clear()
-    if !suppressingCloseCallback {
-      onWindowClosed()
-    }
+    guard !suppressingCloseCallback else { return }
+    suppressingCloseCallback = true
+    onWindowClosed()
+    suppressingCloseCallback = false
   }
 }

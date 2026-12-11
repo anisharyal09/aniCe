@@ -8,33 +8,36 @@ import Observation
   private final class Session {
     let streamID: String
     let descriptor: ChannelDescriptor
-    let startedAt: Int64
     var codecGeneration: Int64 = 0
     var lastAckedSequence: Int64 = 0
-    var width: Int = 0
-    var height: Int = 0
     var rotation: Int = 0
-    var maintenanceActive = false
+    var awaitingKeyframe = true
+    var requestedKeyframe = false
+    var showingVideo = false
+    var needsCodecConfig = true
+    var maintenanceTotal: Int64
 
-    init(streamID: String, descriptor: ChannelDescriptor, startedAt: Int64) {
+    init(streamID: String, descriptor: ChannelDescriptor, maintenanceTotal: Int64) {
       self.streamID = streamID
       self.descriptor = descriptor
-      self.startedAt = startedAt
+      self.maintenanceTotal = maintenanceTotal
     }
   }
 
   private let decoder: ScreenMirroringDecoder
-  private let now: () -> Int64
   private let windowFactory: () -> ScreenMirroringWindowController?
   @ObservationIgnored private var windowController: ScreenMirroringWindowController?
-  @ObservationIgnored private var channel: (any SecuredChannel)?
+  private var channel: (any SecuredChannel)?
   @ObservationIgnored private var session: Session?
   @ObservationIgnored private var pendingInviteID: String?
+  @ObservationIgnored private var usedStreamIDs = Set<String>()
   @ObservationIgnored private var outgoing = [ScreenMirroringMessage]()
   @ObservationIgnored private var terminal: ScreenMirroringMessage?
+  @ObservationIgnored private var pendingFeedback: ScreenMirroringMessage?
   @ObservationIgnored private var sendTask: Task<Void, Never>?
   @ObservationIgnored private var waitingForCapacity = false
-  @ObservationIgnored private var channelGeneration = 0
+  @ObservationIgnored private var sendGeneration = 0
+  @ObservationIgnored private var capacityRevision = 0
   @ObservationIgnored private var sleepObserver: NSObjectProtocol?
 
   private(set) var state: Int64 = 0
@@ -44,7 +47,6 @@ import Observation
   private(set) var invitePending = false
   private(set) var videoWidth: Int = 0
   private(set) var videoHeight: Int = 0
-  private(set) var decodedFrames: Int64 = 0
 
   var onActiveChanged: (Bool) -> Void = { _ in }
   var onLanRequired: () -> Bool = { false }
@@ -52,44 +54,20 @@ import Observation
   var peer: DeviceIdentity? { channel?.descriptor.peer }
   var canRequestMirroring: Bool {
     channel != nil &&
-      (channel?.descriptor.maximumDataBytes ?? 0) >= ScreenMirroringMessage.maximumFrameRecordBytes &&
+      channel?.descriptor.maximumDataBytes == SessionProfile.lanTransfer512.maximumPlaintext &&
       phoneSupported &&
       !active &&
       !invitePending &&
+      usedStreamIDs.count < Self.maximumStreamIDs &&
       channel?.maintenance?.active != true
   }
 
   init(
     decoder: ScreenMirroringDecoder = ScreenMirroringDecoder(),
-    now: @escaping () -> Int64 = { Int64(ProcessInfo.processInfo.systemUptime * 1000) },
     windowFactory: @escaping () -> ScreenMirroringWindowController? = { ScreenMirroringWindowController() }
   ) {
     self.decoder = decoder
-    self.now = now
     self.windowFactory = windowFactory
-    wireDecoderCallbacks()
-  }
-
-  private func wireDecoderCallbacks() {
-    decoder.onFrame = { [weak self] frame in
-      guard let self else { return }
-      Task { @MainActor in
-        self.handleDecodedFrame(frame)
-      }
-    }
-    decoder.onNeedsIDR = { [weak self] generation in
-      guard let self else { return }
-      Task { @MainActor in
-        self.sendFeedback(generation: generation, flags: ScreenMirroringMessage.feedbackFlagRequestIDR)
-      }
-    }
-    decoder.onError = { [weak self] generation, message in
-      guard let self else { return }
-      Task { @MainActor in
-        guard self.session?.codecGeneration == generation else { return }
-        self.stop(reason: Self.stopDecoderFailure, message: message, notify: true)
-      }
-    }
   }
 
   func installLifecycle() {
@@ -108,24 +86,22 @@ import Observation
       sleepObserver = nil
     }
     stop(reason: Self.stopSleepOrQuit, message: "Screen mirroring stopped.", notify: true)
-    decoder.flushAndClose()
   }
 
   func invalidate() {
     stop(reason: Self.stopUser, message: "Device trust changed.", notify: false)
     channel = nil
     phoneSupported = false
-    pendingInviteID = nil
-    invitePending = false
+    usedStreamIDs.removeAll()
   }
 
-  func requestMirroring(maxLongEdge: Int64 = 1600, maxFPS: Int64 = 60) {
+  func requestMirroring() {
     guard let channel else {
       _ = onLanRequired()
       status = "Connect your trusted phone over local network first."
       return
     }
-    guard channel.descriptor.maximumDataBytes >= ScreenMirroringMessage.maximumFrameRecordBytes else {
+    guard channel.descriptor.maximumDataBytes == SessionProfile.lanTransfer512.maximumPlaintext else {
       status = "Update aniCe on your phone for screen mirroring support."
       return
     }
@@ -133,27 +109,21 @@ import Observation
       status = "Screen mirroring is not ready on your phone."
       return
     }
-    guard !active, !invitePending else { return }
+    guard canRequestMirroring else { return }
     let streamID = UUID().uuidString.lowercased()
+    guard let invite = try? ScreenMirroringMessage.invite(
+      streamID: streamID, maxLongEdge: Self.maximumLongEdge, maxFPS: Self.maximumFPS)
+    else { return }
+    usedStreamIDs.insert(streamID)
     pendingInviteID = streamID
     invitePending = true
     status = "Approve screen mirroring on your phone…"
-    if let invite = try? ScreenMirroringMessage.invite(
-      streamID: streamID,
-      maxLongEdge: maxLongEdge,
-      maxFPS: maxFPS) {
-      enqueueControl(invite)
-    }
+    enqueueControl(invite)
   }
 
   func cancelInvite() {
-    guard let streamID = pendingInviteID else { return }
-    pendingInviteID = nil
-    invitePending = false
-    status = "Screen mirroring request cancelled."
-    if let stopMsg = try? ScreenMirroringMessage.stop(streamID: streamID, reason: Self.stopUser) {
-      enqueueControl(stopMsg)
-    }
+    guard pendingInviteID != nil else { return }
+    stop(message: "Screen mirroring request cancelled.")
   }
 
   func stop(
@@ -161,7 +131,7 @@ import Observation
     message: String = "Screen mirroring stopped.",
     notify: Bool = true
   ) {
-    let existing = session
+    let streamID = session?.streamID ?? pendingInviteID
     let wasActive = active
     session = nil
     pendingInviteID = nil
@@ -172,17 +142,20 @@ import Observation
     videoHeight = 0
     status = message
     outgoing.removeAll()
+    pendingFeedback = nil
     terminal = nil
+    sendGeneration += 1
     sendTask?.cancel()
     sendTask = nil
-    decoder.reset()
-    windowController?.dismiss()
 
     if wasActive {
+      decoder.reset()
+      windowController?.dismiss()
+      windowController = nil
       onActiveChanged(false)
     }
-    if notify, let existing, matches(existing.descriptor),
-      let stopMsg = try? ScreenMirroringMessage.stop(streamID: existing.streamID, reason: reason) {
+    if notify, let streamID, channel != nil,
+      let stopMsg = try? ScreenMirroringMessage.stop(streamID: streamID, reason: reason) {
       terminal = stopMsg
       pump()
     }
@@ -193,20 +166,19 @@ import Observation
     guard !matches(channel.descriptor) else { return }
     if let old = self.channel { retired(old.descriptor) }
     self.channel = channel
-    channelGeneration += 1
+    sendGeneration += 1
     phoneSupported = false
     pendingInviteID = nil
     invitePending = false
     waitingForCapacity = false
-    decodedFrames = 0
     state = 0
-    let supported = channel.descriptor.maximumDataBytes >= ScreenMirroringMessage.maximumFrameRecordBytes
+    let supported = channel.descriptor.maximumDataBytes == SessionProfile.lanTransfer512.maximumPlaintext
     status = supported
       ? "Waiting for phone screen mirroring capability…"
       : "Update aniCe on your phone for screen mirroring support."
     if supported, let cap = try? ScreenMirroringMessage.capability(
-      maxLongEdge: 1600,
-      maxFPS: 60,
+      maxLongEdge: Self.maximumLongEdge,
+      maxFPS: Self.maximumFPS,
       maxFrameBytes: Int64(ScreenMirroringMessage.maximumFrameRecordBytes),
       enabled: true) {
       enqueueControl(cap)
@@ -218,18 +190,21 @@ import Observation
     stop(reason: Self.stopDisconnected, message: "Local network ended. Reconnect to mirror again.", notify: false)
     channel = nil
     phoneSupported = false
+    usedStreamIDs.removeAll()
     waitingForCapacity = false
   }
 
   func capacityAvailable(_ descriptor: ChannelDescriptor) {
     guard matches(descriptor) else { return }
+    capacityRevision += 1
     waitingForCapacity = false
     reflectMaintenance()
     pump()
   }
 
   func handle(_ bytes: Data, on descriptor: ChannelDescriptor) async -> DataHandling {
-    guard matches(descriptor) else { return .unrecognized }
+    guard matches(descriptor), descriptor.maximumDataBytes == SessionProfile.lanTransfer512.maximumPlaintext,
+      ScreenMirroringMessage.hasEnvelopePrefix(bytes) else { return .unrecognized }
     let message: ScreenMirroringMessage
     do {
       guard let decoded = try ScreenMirroringMessage.decode(bytes) else { return .unrecognized }
@@ -244,104 +219,83 @@ import Observation
       let enabled = message.flag(3)
       phoneSupported = enabled
       if !enabled {
-        if active {
+        if active || invitePending {
           stop(reason: Self.stopUser, message: "Screen mirroring was disabled on your phone.", notify: false)
         } else {
           pendingInviteID = nil
           invitePending = false
           status = "Screen mirroring is disabled on your phone."
         }
-      } else if !active {
+      } else if !active && !invitePending {
         status = "Ready to mirror your phone’s screen."
       }
       return .handled
 
     case ScreenMirroringMessage.kindStart:
       let streamID = message.text(0)
-      if active && session?.streamID != streamID {
-        if let busy = try? ScreenMirroringMessage.startResult(streamID: streamID, result: 2) {
-          enqueueControl(busy)
-        }
-        return .handled
-      }
-      if session?.streamID == streamID {
-        if let ready = try? ScreenMirroringMessage.startResult(streamID: streamID, result: 0) {
-          enqueueControl(ready)
-        }
-        return .handled
-      }
-      pendingInviteID = nil
-      invitePending = false
-      let newSession = Session(streamID: streamID, descriptor: descriptor, startedAt: now())
-      newSession.width = Int(message.number(2))
-      newSession.height = Int(message.number(3))
-      newSession.rotation = Int(message.number(4))
-      session = newSession
-      active = true
-      state = 2
-      decodedFrames = 0
-      videoWidth = newSession.width
-      videoHeight = newSession.height
-      status = "Mirroring \(descriptor.peer.deviceName)."
-      onActiveChanged(true)
-      presentViewer(peerName: descriptor.peer.deviceName, width: newSession.width, height: newSession.height, rotation: newSession.rotation)
-      if let ready = try? ScreenMirroringMessage.startResult(streamID: streamID, result: 0) {
-        enqueueControl(ready)
+      let result = admitStart(message, on: descriptor)
+      if let response = try? ScreenMirroringMessage.startResult(streamID: streamID, result: result) {
+        enqueueControl(response)
       }
       return .handled
 
     case ScreenMirroringMessage.kindCodecConfig:
       guard let session, message.text(0) == session.streamID else { return .discarded }
+      reflectMaintenance()
+      guard channel?.maintenance?.active != true else { return .discarded }
       let generation = message.number(1)
-      guard generation >= session.codecGeneration else { return .discarded }
+      guard generation > session.codecGeneration else { return .discarded }
       let width = Int(message.number(2))
       let height = Int(message.number(3))
       let rotation = Int(message.number(4))
-      let sps = message.bytes(5)
-      let pps = message.bytes(6)
+      guard max(width, height) <= Self.maximumLongEdge else {
+        stop(reason: Self.stopProtocolError, message: "The phone sent an unsupported video size.")
+        return .discarded
+      }
       session.codecGeneration = generation
       session.lastAckedSequence = 0
-      session.width = width
-      session.height = height
+      session.awaitingKeyframe = true
+      session.requestedKeyframe = false
+      session.needsCodecConfig = false
       session.rotation = rotation
+      pendingFeedback = nil
+      do {
+        try await decoder.configure(width: width, height: height, sps: message.bytes(5), pps: message.bytes(6))
+      } catch {
+        if self.session === session, session.codecGeneration == generation {
+          stop(reason: Self.stopDecoderFailure, message: "The Mac could not initialize the H.264 decoder.")
+        }
+        return .discarded
+      }
+      reflectMaintenance()
+      guard self.session === session, session.codecGeneration == generation, !session.needsCodecConfig else { return .discarded }
       videoWidth = width
       videoHeight = height
       windowController?.updateVideoGeometry(width: width, height: height, rotation: rotation)
-      decoder.configure(
-        generation: generation,
-        width: width,
-        height: height,
-        rotation: rotation,
-        sps: sps,
-        pps: pps)
       return .handled
 
     case ScreenMirroringMessage.kindFrame:
-      guard let session, message.text(0) == session.streamID else { return .discarded }
-      let generation = message.number(1)
-      guard generation == session.codecGeneration else { return .discarded }
-      let sequence = message.number(2)
-      let ptsUs = message.number(3)
-      let flags = message.number(4)
-      let payload = message.bytes(5)
-      decoder.decodeFrame(
-        generation: generation,
-        sequence: sequence,
-        ptsUs: ptsUs,
-        flags: flags,
-        payload: payload)
-      return .handled
+      return await receiveFrame(message)
 
     case ScreenMirroringMessage.kindStop:
       let streamID = message.text(0)
       if pendingInviteID == streamID {
-        pendingInviteID = nil
-        invitePending = false
-        status = "Screen mirroring request was declined on your phone."
+        let detail = switch message.number(1) {
+        case 2: "Your phone is busy. Stop Phone Audio or the current sharing session and try again."
+        case 3: "Your phone could not start screen capture."
+        default: "Screen mirroring request ended on your phone."
+        }
+        stop(message: detail, notify: false)
         return .handled
       }
       if let session, session.streamID == streamID {
-        stop(reason: message.number(1), message: "Screen mirroring ended on your phone.", notify: false)
+        let reason = message.number(1)
+        let detail = switch reason {
+        case 3: "Screen capture stopped on your phone."
+        case 5: "Screen capture did not start in time."
+        default: "Screen mirroring ended on your phone."
+        }
+        stop(reason: reason, message: detail, notify: false)
         return .handled
       }
       return .discarded
@@ -351,91 +305,180 @@ import Observation
     }
   }
 
-  private func handleDecodedFrame(_ frame: ScreenMirroringDecodedFrame) {
-    guard let session, frame.generation == session.codecGeneration else { return }
-    decodedFrames += 1
-    windowController?.display(pixelBuffer: frame.pixelBuffer, rotation: frame.rotation)
-    if frame.sequence > session.lastAckedSequence {
-      session.lastAckedSequence = frame.sequence
-      sendFeedback(generation: frame.generation, flags: 0)
+  private func admitStart(_ message: ScreenMirroringMessage, on descriptor: ChannelDescriptor) -> Int64 {
+    let streamID = message.text(0)
+    guard phoneSupported else { return 1 }
+    guard channel?.maintenance?.active != true else { return 4 }
+    if let session { return session.streamID == streamID ? 0 : 2 }
+    let invited = pendingInviteID == streamID
+    guard invited || (pendingInviteID == nil && usedStreamIDs.count < Self.maximumStreamIDs &&
+      !usedStreamIDs.contains(streamID)) else { return 2 }
+    guard max(message.number(2), message.number(3)) <= Self.maximumLongEdge,
+      message.number(5) <= Self.maximumFPS else { return 3 }
+    pendingInviteID = nil
+    invitePending = false
+    usedStreamIDs.insert(streamID)
+    let viewer = windowFactory()
+    if let viewer, !viewer.isAvailable {
+      status = "The Mac could not open the Metal viewer."
+      return 6
     }
+    viewer?.onWindowClosed = { [weak self] in
+      self?.stop(reason: Self.stopWindowClosed, message: "Screen mirroring window closed.")
+    }
+    windowController = viewer
+    session = Session(streamID: streamID, descriptor: descriptor,
+      maintenanceTotal: channel?.maintenance?.elapsedMillis ?? 0)
+    active = true
+    onActiveChanged(true)
+    reflectMaintenance()
+    viewer?.present(peerName: descriptor.peer.displayName)
+    return 0
   }
 
-  private func sendFeedback(generation: Int64, flags: Int64) {
-    guard let session, generation == session.codecGeneration else { return }
-    if let fb = try? ScreenMirroringMessage.feedback(
-      streamID: session.streamID,
-      generation: generation,
-      ackSequence: session.lastAckedSequence,
-      flags: flags) {
-      enqueueControl(fb)
+  private func receiveFrame(_ message: ScreenMirroringMessage) async -> DataHandling {
+    reflectMaintenance()
+    guard let session, message.text(0) == session.streamID,
+      !session.needsCodecConfig,
+      message.number(1) == session.codecGeneration, message.number(2) > session.lastAckedSequence
+    else { return .discarded }
+    let generation = message.number(1)
+    let sequence = message.number(2)
+    let flags = message.number(4)
+    let keyframe = flags & ScreenMirroringMessage.frameFlagKeyframe != 0
+    let discontinuity = flags & ScreenMirroringMessage.frameFlagDiscontinuity != 0
+    let sequential = session.lastAckedSequence == sequence - 1
+    if !keyframe && (session.awaitingKeyframe || discontinuity || !sequential) {
+      acknowledgeDroppedFrame(session, sequence: sequence, retryIDR: false)
+      return .discarded
     }
+    // Secured LAN delivers DATA in order and awaits this result. Only one decode uses the worker at a time.
+    let image = await decoder.decodeFrame(ptsUs: message.number(3), payload: message.bytes(5))
+    reflectMaintenance()
+    guard self.session === session, session.codecGeneration == generation, !session.needsCodecConfig else { return .discarded }
+    guard let image else {
+      acknowledgeDroppedFrame(session, sequence: sequence, retryIDR: keyframe)
+      return .discarded
+    }
+    session.awaitingKeyframe = false
+    session.requestedKeyframe = false
+    session.lastAckedSequence = sequence
+    windowController?.display(pixelBuffer: image.pixelBuffer, rotation: session.rotation)
+    if !session.showingVideo {
+      session.showingVideo = true
+      reflectMaintenance()
+    }
+    sendFeedback(session, flags: 0)
+    return .handled
   }
 
-  private func presentViewer(peerName: String, width: Int, height: Int, rotation: Int) {
-    if windowController == nil {
-      let controller = windowFactory()
-      controller?.onWindowClosed = { [weak self] in
-        self?.stop(reason: Self.stopWindowClosed, message: "Screen mirroring window closed.", notify: true)
-      }
-      windowController = controller
+  private func acknowledgeDroppedFrame(_ session: Session, sequence: Int64, retryIDR: Bool) {
+    let requestIDR = !session.requestedKeyframe || retryIDR
+    session.lastAckedSequence = sequence
+    session.awaitingKeyframe = true
+    session.requestedKeyframe = true
+    sendFeedback(session, flags: requestIDR ? ScreenMirroringMessage.feedbackFlagRequestIDR : 0)
+  }
+
+  private func sendFeedback(_ session: Session, flags: Int64) {
+    guard let message = try? ScreenMirroringMessage.feedback(
+      streamID: session.streamID, generation: session.codecGeneration,
+      ackSequence: session.lastAckedSequence, flags: flags) else { return }
+    retainFeedback(message)
+    pump()
+  }
+
+  private func retainFeedback(_ message: ScreenMirroringMessage) {
+    guard let session, !session.needsCodecConfig, session.streamID == message.text(0),
+      session.codecGeneration == message.number(1) else { return }
+    if let queued = pendingFeedback {
+      let flags = session.awaitingKeyframe ? message.number(3) | queued.number(3) : 0
+      pendingFeedback = try? ScreenMirroringMessage.feedback(
+        streamID: session.streamID, generation: session.codecGeneration,
+        ackSequence: max(message.number(2), queued.number(2)), flags: flags)
+    } else {
+      pendingFeedback = message
     }
-    windowController?.updateVideoGeometry(width: width, height: height, rotation: rotation)
-    windowController?.present(peerName: peerName)
   }
 
   private func reflectMaintenance() {
     guard let session else { return }
-    let maintenanceActive = channel?.maintenance?.active == true
-    guard maintenanceActive != session.maintenanceActive else { return }
-    session.maintenanceActive = maintenanceActive
-    if maintenanceActive {
-      state = 4
-      status = "Renewing secure LAN…"
-    } else {
-      state = 2
-      status = "Mirroring \(session.descriptor.peer.deviceName)."
+    let maintenance = channel?.maintenance
+    let renewing = maintenance?.active == true
+    let total = maintenance?.elapsedMillis ?? 0
+    if renewing || total > session.maintenanceTotal {
+      session.maintenanceTotal = total
+      session.needsCodecConfig = true
+      session.showingVideo = false
+      pendingFeedback = nil
+    }
+    let next: Int64 = renewing ? 4 : session.showingVideo ? 2 : 1
+    guard next != state else { return }
+    state = next
+    switch next {
+    case 4: status = "Renewing secure LAN…"
+    case 2: status = "Mirroring \(session.descriptor.peer.displayName)."
+    default: status = "Preparing to mirror \(session.descriptor.peer.displayName)…"
     }
   }
 
   private func enqueueControl(_ message: ScreenMirroringMessage) {
+    if message.kind == ScreenMirroringMessage.kindStartResult {
+      outgoing.removeAll { $0.kind == message.kind && $0.text(0) == message.text(0) }
+    }
+    if outgoing.count == 8 {
+      guard message.kind != ScreenMirroringMessage.kindStartResult ||
+        session?.streamID == message.text(0) else { return }
+      outgoing.removeLast()
+    }
     outgoing.append(message)
     pump()
   }
 
   private func pump() {
-    guard sendTask == nil, !waitingForCapacity, let activeChannel = channel else { return }
-    guard !outgoing.isEmpty || terminal != nil else { return }
-    let gen = channelGeneration
+    guard sendTask == nil, !waitingForCapacity, let activeChannel = channel,
+      activeChannel.maintenance?.active != true,
+      !outgoing.isEmpty || terminal != nil || pendingFeedback != nil else { return }
+    let token = sendGeneration
     sendTask = Task { @MainActor [weak self] in
       guard let self else { return }
       defer {
-        self.sendTask = nil
-        if !self.waitingForCapacity, self.channel === activeChannel,
-          self.channelGeneration == gen, (!self.outgoing.isEmpty || self.terminal != nil) {
+        if self.sendGeneration == token {
+          self.sendTask = nil
           self.pump()
         }
       }
-      while self.channel === activeChannel, self.channelGeneration == gen {
+      while self.sendGeneration == token, !Task.isCancelled, activeChannel.maintenance?.active != true {
         let next: ScreenMirroringMessage?
-        if !self.outgoing.isEmpty {
-          next = self.outgoing.removeFirst()
-        } else if let term = self.terminal {
+        let isTerminal = self.terminal != nil
+        if let term = self.terminal {
           self.terminal = nil
           next = term
+        } else if !self.outgoing.isEmpty {
+          next = self.outgoing.removeFirst()
         } else {
-          next = nil
+          next = self.pendingFeedback
+          self.pendingFeedback = nil
         }
         guard let next else { break }
+        let revision = self.capacityRevision
         do {
           let encoded = try next.encode()
           try await activeChannel.sendData(encoded)
         } catch is SessionBackpressure {
-          self.outgoing.insert(next, at: 0)
-          self.waitingForCapacity = true
+          guard self.sendGeneration == token else { return }
+          self.waitingForCapacity = self.capacityRevision == revision
+          if isTerminal {
+            self.terminal = next
+          } else if next.kind == ScreenMirroringMessage.kindFeedback {
+            self.retainFeedback(next)
+          } else {
+            if self.outgoing.count == 8 { self.outgoing.removeLast() }
+            self.outgoing.insert(next, at: 0)
+          }
           break
         } catch {
-          if self.channel === activeChannel, self.session != nil {
+          if self.sendGeneration == token {
             self.stop(reason: Self.stopDisconnected, message: "Screen mirroring send failed.", notify: false)
           }
           break
@@ -445,15 +488,18 @@ import Observation
   }
 
   private func matches(_ descriptor: ChannelDescriptor) -> Bool {
-    channel?.descriptor == descriptor
+    guard let current = channel?.descriptor else { return false }
+    return current == descriptor && current.peer.publicKey == descriptor.peer.publicKey &&
+      current.peer.algorithm == descriptor.peer.algorithm && current.peer.platform == descriptor.peer.platform &&
+      current.peer.identitySchemaVersion == descriptor.peer.identitySchemaVersion
   }
 
+  private static let maximumLongEdge: Int64 = 1600
+  private static let maximumFPS: Int64 = 60
+  private static let maximumStreamIDs = 256
   static let stopUser: Int64 = 0
   static let stopDisconnected: Int64 = 1
-  static let stopBusy: Int64 = 2
-  static let stopEncoderFailure: Int64 = 3
   static let stopDecoderFailure: Int64 = 4
-  static let stopTimeout: Int64 = 5
   static let stopWindowClosed: Int64 = 6
   static let stopSleepOrQuit: Int64 = 7
   static let stopProtocolError: Int64 = 8

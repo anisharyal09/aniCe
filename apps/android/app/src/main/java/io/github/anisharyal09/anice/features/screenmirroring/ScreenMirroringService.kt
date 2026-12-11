@@ -98,17 +98,11 @@ class ScreenMirroringService : Service() {
                             profile: ScreenMirroringProfile,
                             params: H264ParameterSets,
                         ) {
-                            handler.post {
-                                if (request === ticket) {
-                                    controller.onCodecConfig(ticket, generation, profile, params)
-                                }
-                            }
+                            controller.onCodecConfig(ticket, generation, profile, params)
                         }
 
                         override fun onEncodedFrame(frame: ScreenMirroringEncodedFrame) {
-                            if (request === ticket) {
-                                controller.onEncodedFrame(ticket, frame)
-                            }
+                            controller.onEncodedFrame(ticket, frame)
                         }
 
                         override fun onStopped(cause: ScreenMirroringStopCause, detail: String?) {

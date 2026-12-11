@@ -84,6 +84,12 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
             session.audioSharing.workspaceOpened()
         }
     }
+    LaunchedEffect(session.screenMirroring.openWorkspaceRequest) {
+        if (session.screenMirroring.openWorkspaceRequest) {
+            navigation.openFeature(AppFeature.ScreenMirroring)
+            session.screenMirroring.workspaceOpened()
+        }
+    }
     LaunchedEffect(session.transfer.openWorkspaceRequest) {
         if (session.transfer.workspaceOpened()) navigation.openFeature(AppFeature.Files)
     }
@@ -383,6 +389,7 @@ private fun currentGuideTopic(navigation: AppNavigation): GuideTopic? {
             AppFeature.Clipboard -> GuideTopic.ClipboardAndQuickSend
             AppFeature.Playback -> GuideTopic.NowPlayingAndAudio
             AppFeature.AudioSharing -> GuideTopic.AudioSharing
+            AppFeature.ScreenMirroring -> GuideTopic.ScreenMirroring
             AppFeature.Sms -> GuideTopic.MessagesAndSms
             null -> null
         }

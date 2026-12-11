@@ -158,10 +158,12 @@ class PhoneAudioController internal constructor(
     var controlPending by mutableStateOf(false)
         private set
     val busy get() = active || stopping
+    internal val projectionBusy get() = projectionConflict()
     val canStart get() = peer != null && macReceiving && !busy && !consentPending &&
-        !controlPending && !forwardActive() && channel?.maintenance?.active != true
+        !controlPending && !forwardActive() && !projectionBusy && channel?.maintenance?.active != true
 
     internal var forwardActive: () -> Boolean = { false }
+    internal var projectionConflict: () -> Boolean = { false }
     internal var onLanRequired: () -> Unit = {}
     internal var startService: (PhoneAudioRequest, PhoneAudioGrant) -> Unit = { _, _ ->
         throw IllegalStateException("Phone audio service is unavailable")
@@ -226,6 +228,7 @@ class PhoneAudioController internal constructor(
         }
         if (!macReceiving) { status = "Allow phone audio on your Mac first."; return false }
         if (forwardActive()) { status = "Stop listening to this Mac before sending phone audio."; return false }
+        if (projectionBusy) { status = "Stop screen mirroring before sending phone audio."; return false }
         if (channel?.maintenance?.active == true) { status = "Wait for secure LAN renewal, then retry."; return false }
         return true
     }

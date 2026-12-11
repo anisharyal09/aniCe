@@ -118,7 +118,7 @@ class TransferControllerTests {
         owner.activeChannel = MockAndroidSecuredChannel()
         owner.peerMaxChunkBytes = 524288
         owner.peerMaxWindow = 8
-        owner.setLowLatencyMediaActive(true)
+        owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.AUDIO_SHARING, true)
         for (second in 0L..30) {
             time = second * 1000
             owner.reportListeningHealth(true, second + 1, 0)
@@ -129,7 +129,7 @@ class TransferControllerTests {
         owner.reportListeningHealth(false, 32, 1)
         assertEquals(65536L, owner.senderChunkBytes)
         assertEquals(131072L, owner.sendCreditBytes)
-        owner.setLowLatencyMediaActive(false)
+        owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.AUDIO_SHARING, false)
         owner.dismiss()
     }
     @Test fun listeningPacingBoundsFutureLanRecordsWithoutDiscardingOutstandingFileBytes() {
@@ -140,7 +140,7 @@ class TransferControllerTests {
         owner.sendingFile = TransferFile(UUID.randomUUID().toString(), "fixture.bin", 1048576, ByteArray(32))
         owner.sentBytes = 1048576
         owner.acknowledgedBytes = 0
-        owner.setLowLatencyMediaActive(true)
+        owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.AUDIO_SHARING, true)
         assertEquals(65536L, owner.senderChunkBytes)
         assertEquals(131072L, owner.sendCreditBytes)
         assertFalse(owner.lowLatencyBacklogReady)
@@ -149,8 +149,36 @@ class TransferControllerTests {
         owner.activeChannel = MockAndroidSecuredChannel(transport = "ble")
         assertEquals(524288L, owner.senderChunkBytes)
         owner.activeChannel = MockAndroidSecuredChannel()
-        owner.setLowLatencyMediaActive(false)
+        owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.AUDIO_SHARING, false)
         assertEquals(524288L, owner.senderChunkBytes)
+        assertEquals(4194304L, owner.sendCreditBytes)
+        owner.dismiss()
+    }
+
+    @Test fun endingOneMediaOwnerKeepsTheOtherOwnersLanPacing() {
+        var time = 0L
+        val owner = TransferController(dispatcher = Dispatchers.Unconfined, clock = { time })
+        owner.activeChannel = MockAndroidSecuredChannel()
+        owner.peerMaxChunkBytes = 524288
+        owner.peerMaxWindow = 8
+        val audio = TransferController.LowLatencyMediaOwner.AUDIO_SHARING
+        val mirroring = TransferController.LowLatencyMediaOwner.SCREEN_MIRRORING
+
+        owner.setLowLatencyMediaActive(audio, true)
+        owner.setLowLatencyMediaActive(mirroring, true)
+        for (second in 0L..4L) {
+            time = second * 1000
+            owner.reportListeningHealth(true, second + 1, 0)
+        }
+        assertEquals(65536L, owner.senderChunkBytes)
+        assertEquals(131072L, owner.sendCreditBytes)
+        owner.setLowLatencyMediaActive(mirroring, false)
+        assertEquals(262144L, owner.sendCreditBytes)
+
+        owner.setLowLatencyMediaActive(mirroring, true)
+        owner.setLowLatencyMediaActive(audio, false)
+        assertEquals(131072L, owner.sendCreditBytes)
+        owner.setLowLatencyMediaActive(mirroring, false)
         assertEquals(4194304L, owner.sendCreditBytes)
         owner.dismiss()
     }
@@ -1800,7 +1828,7 @@ class TransferControllerTests {
     }
 
     @Test fun failedPreparationPublishesNoOfferAndCanPrepareAgain() = runBlocking {
-        val owner = TransferController(dispatcher = Dispatchers.Unconfined)
+        val owner = TransferController(dispatcher = coroutineContext[kotlin.coroutines.ContinuationInterceptor] as kotlinx.coroutines.CoroutineDispatcher)
         val channel = MockAndroidSecuredChannel()
         owner.available(channel)
         owner.handle(channel.descriptor, TransferMessage.capability().encode())

@@ -3,6 +3,7 @@
 import CoreMedia
 import CoreVideo
 import Foundation
+import os
 import VideoToolbox
 
 enum ScreenMirroringDecodeError: Error {
@@ -10,178 +11,81 @@ enum ScreenMirroringDecodeError: Error {
   case decompressionSessionFailed(OSStatus)
   case blockBufferFailed(OSStatus)
   case sampleBufferFailed(OSStatus)
-  case decodeFailed(OSStatus)
+  case unexpectedDimensions
 }
 
-struct ScreenMirroringDecodedFrame: @unchecked Sendable {
+// The decoder hands a retained, read-only image to the presentation thread.
+struct ScreenMirroringDecodedImage: @unchecked Sendable {
   let pixelBuffer: CVPixelBuffer
-  let generation: Int64
-  let sequence: Int64
-  let ptsUs: Int64
-  let width: Int
-  let height: Int
-  let rotation: Int
 }
 
 final class ScreenMirroringDecoder: @unchecked Sendable {
   private let queue = DispatchQueue(label: "io.github.anisharyal09.anice.screen-mirroring.decode", qos: .userInteractive)
   private var session: VTDecompressionSession?
   private var formatDescription: CMVideoFormatDescription?
-  private var currentGeneration: Int64 = 0
-  private var currentWidth: Int = 0
-  private var currentHeight: Int = 0
-  private var currentRotation: Int = 0
-  private var waitingForKeyframe = true
 
-  var onFrame: (@Sendable (ScreenMirroringDecodedFrame) -> Void)?
-  var onNeedsIDR: (@Sendable (Int64) -> Void)?
-  var onError: (@Sendable (Int64, String) -> Void)?
-
-  func configure(
-    generation: Int64,
-    width: Int,
-    height: Int,
-    rotation: Int,
-    sps: Data,
-    pps: Data
-  ) {
-    queue.async { [weak self] in
-      self?.configureOnQueue(
-        generation: generation,
-        width: width,
-        height: height,
-        rotation: rotation,
-        sps: sps,
-        pps: pps)
+  func configure(width: Int, height: Int, sps: Data, pps: Data) async throws {
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      queue.async {
+        continuation.resume(with: Result { try self.configureOnQueue(width: width, height: height, sps: sps, pps: pps) })
+      }
     }
   }
 
-  func decodeFrame(
-    generation: Int64,
-    sequence: Int64,
-    ptsUs: Int64,
-    flags: Int64,
-    payload: Data
-  ) {
-    queue.async { [weak self] in
-      self?.decodeFrameOnQueue(
-        generation: generation,
-        sequence: sequence,
-        ptsUs: ptsUs,
-        flags: flags,
-        payload: payload)
+  func decodeFrame(ptsUs: Int64, payload: Data) async -> ScreenMirroringDecodedImage? {
+    await withCheckedContinuation { continuation in
+      queue.async {
+        continuation.resume(returning: self.decodeFrameOnQueue(ptsUs: ptsUs, payload: payload))
+      }
     }
   }
 
   func reset() {
-    queue.async { [weak self] in
-      self?.teardownOnQueue()
-    }
+    queue.async { self.teardownOnQueue() }
   }
 
-  func flushAndClose() {
-    queue.sync {
-      teardownOnQueue()
-    }
-  }
-
-  private func configureOnQueue(
-    generation: Int64,
-    width: Int,
-    height: Int,
-    rotation: Int,
-    sps: Data,
-    pps: Data
-  ) {
+  private func configureOnQueue(width: Int, height: Int, sps: Data, pps: Data) throws {
     teardownOnQueue()
-    do {
-      let desc = try Self.makeFormatDescription(sps: sps, pps: pps)
-      let attributes: [CFString: Any] = [
-        kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
-        kCVPixelBufferMetalCompatibilityKey: true,
-        kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
-      ]
-      var newSession: VTDecompressionSession?
-      let status = VTDecompressionSessionCreate(
-        allocator: kCFAllocatorDefault,
-        formatDescription: desc,
-        decoderSpecification: nil,
-        imageBufferAttributes: attributes as CFDictionary,
-        outputCallback: nil,
-        decompressionSessionOut: &newSession)
-      guard status == noErr, let created = newSession else {
-        throw ScreenMirroringDecodeError.decompressionSessionFailed(status)
-      }
-      VTSessionSetProperty(created, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue)
-      VTSessionSetProperty(created, key: kVTDecompressionPropertyKey_ThreadCount, value: 1 as CFNumber)
-      // Disable frame reordering / temporal processing for minimum glass-to-glass latency.
-      VTSessionSetProperty(created, key: kVTDecompressionPropertyKey_MaximizePowerEfficiency, value: kCFBooleanFalse)
-
-      formatDescription = desc
-      session = created
-      currentGeneration = generation
-      currentWidth = width
-      currentHeight = height
-      currentRotation = rotation
-      waitingForKeyframe = true
-    } catch {
-      onError?(generation, "Could not initialize VideoToolbox H.264 decoder (\(error)).")
+    let description = try Self.makeFormatDescription(sps: sps, pps: pps)
+    let dimensions = CMVideoFormatDescriptionGetDimensions(description)
+    guard dimensions.width == width, dimensions.height == height else {
+      throw ScreenMirroringDecodeError.unexpectedDimensions
     }
+    let attributes: [CFString: Any] = [
+      kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+      kCVPixelBufferMetalCompatibilityKey: true,
+      kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
+    ]
+    var newSession: VTDecompressionSession?
+    let status = VTDecompressionSessionCreate(
+      allocator: kCFAllocatorDefault,
+      formatDescription: description,
+      decoderSpecification: [kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder: true] as CFDictionary,
+      imageBufferAttributes: attributes as CFDictionary,
+      outputCallback: nil,
+      decompressionSessionOut: &newSession)
+    guard status == noErr, let created = newSession else {
+      throw ScreenMirroringDecodeError.decompressionSessionFailed(status)
+    }
+    VTSessionSetProperty(created, key: kVTDecompressionPropertyKey_RealTime, value: kCFBooleanTrue)
+    formatDescription = description
+    session = created
   }
 
-  private func decodeFrameOnQueue(
-    generation: Int64,
-    sequence: Int64,
-    ptsUs: Int64,
-    flags: Int64,
-    payload: Data
-  ) {
-    guard generation == currentGeneration,
-      let session,
-      let formatDescription else { return }
-
-    let isKeyframe = (flags & ScreenMirroringMessage.frameFlagKeyframe) != 0
-    if waitingForKeyframe && !isKeyframe {
-      return
-    }
-
-    do {
-      let sampleBuffer = try Self.makeSampleBuffer(
-        payload: payload,
-        ptsUs: ptsUs,
-        formatDescription: formatDescription)
-      var infoFlags = VTDecodeInfoFlags()
-      let width = currentWidth
-      let height = currentHeight
-      let rotation = currentRotation
-      let frameCallback = onFrame
-
-      let status = VTDecompressionSessionDecodeFrame(
-        session,
-        sampleBuffer: sampleBuffer,
-        flags: [],
-        infoFlagsOut: &infoFlags) { decodeStatus, _, imageBuffer, _, _ in
-          guard decodeStatus == noErr, let imageBuffer else { return }
-          frameCallback?(ScreenMirroringDecodedFrame(
-            pixelBuffer: imageBuffer,
-            generation: generation,
-            sequence: sequence,
-            ptsUs: ptsUs,
-            width: width,
-            height: height,
-            rotation: rotation))
+  private func decodeFrameOnQueue(ptsUs: Int64, payload: Data) -> ScreenMirroringDecodedImage? {
+    guard let session, let formatDescription,
+      let sample = try? Self.makeSampleBuffer(payload: payload, ptsUs: ptsUs, formatDescription: formatDescription)
+    else { return nil }
+    let output = OSAllocatedUnfairLock<ScreenMirroringDecodedImage?>(initialState: nil)
+    // Without asynchronous or temporal processing, the output handler completes before this call returns.
+    let status = VTDecompressionSessionDecodeFrame(
+      session, sampleBuffer: sample, flags: [], infoFlagsOut: nil) { result, _, pixelBuffer, _, _ in
+        if result == noErr, let pixelBuffer {
+          let image = ScreenMirroringDecodedImage(pixelBuffer: pixelBuffer)
+          output.withLock { $0 = image }
         }
-
-      if status == noErr {
-        waitingForKeyframe = false
-      } else {
-        waitingForKeyframe = true
-        onNeedsIDR?(generation)
       }
-    } catch {
-      waitingForKeyframe = true
-      onNeedsIDR?(generation)
-    }
+    return status == noErr ? output.withLock { $0 } : nil
   }
 
   private func teardownOnQueue() {
@@ -190,11 +94,6 @@ final class ScreenMirroringDecoder: @unchecked Sendable {
     }
     session = nil
     formatDescription = nil
-    currentGeneration = 0
-    currentWidth = 0
-    currentHeight = 0
-    currentRotation = 0
-    waitingForKeyframe = true
   }
 
   static func makeFormatDescription(sps: Data, pps: Data) throws -> CMVideoFormatDescription {

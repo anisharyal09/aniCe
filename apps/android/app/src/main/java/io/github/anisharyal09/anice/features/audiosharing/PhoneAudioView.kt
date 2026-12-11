@@ -78,13 +78,17 @@ fun PhoneAudioView(controller: PhoneAudioController, forwardActive: Boolean) {
             Text(stringResource(R.string.phone_audio_title), style = MaterialTheme.typography.titleSmall)
             controller.peer?.displayName?.let { ListeningNote(it) }
         }
-        Text(if (forwardActive && !controller.busy) stringResource(R.string.phone_audio_forward_busy)
-            else controller.status, style = MaterialTheme.typography.bodyMedium)
+        Text(when {
+            controller.busy -> controller.status
+            controller.projectionBusy -> stringResource(R.string.phone_audio_mirroring_busy)
+            forwardActive -> stringResource(R.string.phone_audio_forward_busy)
+            else -> controller.status
+        }, style = MaterialTheme.typography.bodyMedium)
         if (controller.active) {
             AniCeActionButton(onClick = { controller.stop() }) { Text(stringResource(R.string.phone_audio_stop)) }
         } else if (controller.stopping || controller.controlPending) {
             AniCeActionButton(onClick = {}, enabled = false) { Text(stringResource(R.string.listening_stopping)) }
-        } else if (needsAppSettings) {
+        } else if (needsAppSettings && !controller.projectionBusy) {
             ListeningNote(stringResource(R.string.phone_audio_permission_help))
             AniCeActionButton(onClick = requestAudio) { Text(stringResource(R.string.phone_audio_permission_settings)) }
         } else {

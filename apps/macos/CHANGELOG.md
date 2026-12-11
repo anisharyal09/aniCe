@@ -4,6 +4,10 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ## [Unreleased]
 
+### Added
+
+- Receive Screen Mirroring from a paired Android phone in a resizable VideoToolbox and Metal viewer.
+
 ## [v1.1.0]
 
 Application release v1.1.0, build 1010099.

@@ -8,6 +8,10 @@ Shared product changes, repository structure, documentation and development conv
 
 ## [Unreleased]
 
+### Added
+
+- Add native Android-to-Mac Screen Mirroring over authenticated local network with Android capture consent and a dedicated Mac viewer.
+
 ## [v1.1.0]
 
 Application release v1.1.0, build 1010099.

@@ -12,10 +12,11 @@ final class ScreenMirroringMetalView: NSView {
   private var textureCache: CVMetalTextureCache?
   private let metalLayer = CAMetalLayer()
 
-  private let frameLock = NSLock()
   private var latestPixelBuffer: CVPixelBuffer?
   private var latestRotation: Int = 0
   private var renderScheduled = false
+  private var presentedFrame: (CVMetalTexture, CVPixelBuffer)?
+  var isAvailable: Bool { commandQueue != nil && pipelineState != nil && textureCache != nil }
 
   override init(frame frameRect: NSRect) {
     device = MTLCreateSystemDefaultDevice()
@@ -29,7 +30,6 @@ final class ScreenMirroringMetalView: NSView {
     metalLayer.presentsWithTransaction = false
     metalLayer.contentsScale = NSScreen.main?.backingScaleFactor ?? 2.0
     metalLayer.backgroundColor = NSColor.black.cgColor
-    layer = metalLayer
     if let device {
       CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &textureCache)
     }
@@ -39,6 +39,8 @@ final class ScreenMirroringMetalView: NSView {
   required init?(coder: NSCoder) {
     fatalError("init(coder:) has not been implemented")
   }
+
+  override func makeBackingLayer() -> CALayer { metalLayer }
 
   override func layout() {
     super.layout()
@@ -56,55 +58,37 @@ final class ScreenMirroringMetalView: NSView {
   }
 
   func enqueue(pixelBuffer: CVPixelBuffer, rotation: Int) {
-    frameLock.lock()
     latestPixelBuffer = pixelBuffer
     latestRotation = rotation
-    let shouldSchedule = !renderScheduled
-    renderScheduled = true
-    frameLock.unlock()
-
-    if shouldSchedule {
-      DispatchQueue.main.async { [weak self] in
-        self?.renderLatest()
-      }
-    }
+    scheduleRender()
   }
 
   func clear() {
-    frameLock.lock()
     latestPixelBuffer = nil
     latestRotation = 0
-    frameLock.unlock()
     if let cache = textureCache {
       CVMetalTextureCacheFlush(cache, 0)
     }
   }
 
-  private func scheduleRender() {
-    frameLock.lock()
-    let hasFrame = latestPixelBuffer != nil
-    let shouldSchedule = hasFrame && !renderScheduled
-    if shouldSchedule { renderScheduled = true }
-    frameLock.unlock()
-    if shouldSchedule {
-      DispatchQueue.main.async { [weak self] in
-        self?.renderLatest()
-      }
+  func scheduleRender() {
+    guard latestPixelBuffer != nil, !renderScheduled else { return }
+    renderScheduled = true
+    if presentedFrame == nil {
+      DispatchQueue.main.async { [weak self] in self?.renderLatest() }
     }
   }
 
   private func renderLatest() {
-    frameLock.lock()
-    let buffer = latestPixelBuffer
-    let rotation = latestRotation
     renderScheduled = false
-    frameLock.unlock()
 
-    guard let buffer,
+    guard let buffer = latestPixelBuffer,
+      window?.occlusionState.contains(.visible) == true,
       let commandQueue,
       let pipelineState,
       let textureCache,
       let drawable = metalLayer.nextDrawable() else { return }
+    let rotation = latestRotation
 
     let texWidth = CVPixelBufferGetWidth(buffer)
     let texHeight = CVPixelBufferGetHeight(buffer)
@@ -154,6 +138,14 @@ final class ScreenMirroringMetalView: NSView {
     encoder.setFragmentTexture(texture, index: 0)
     encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
     encoder.endEncoding()
+    // Core Video may reuse the source surface once the texture's owning objects are released.
+    presentedFrame = (cvTexture, buffer)
+    commandBuffer.addCompletedHandler { [self] _ in
+      DispatchQueue.main.async {
+        self.presentedFrame = nil
+        if self.renderScheduled { self.renderLatest() }
+      }
+    }
     commandBuffer.present(drawable)
     commandBuffer.commit()
   }

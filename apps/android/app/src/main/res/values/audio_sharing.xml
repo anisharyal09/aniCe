@@ -56,6 +56,7 @@
     <string name="phone_audio_permission_settings">Open app settings</string>
     <string name="phone_audio_stop">Stop phone audio</string>
     <string name="phone_audio_forward_busy">Stop listening to Mac audio before sharing phone audio.</string>
+    <string name="phone_audio_mirroring_busy">Stop screen mirroring before sharing phone audio.</string>
     <string name="phone_audio_help">Adjust media volume on your phone and output volume on your Mac.</string>
     <string name="phone_audio_short_note">Eligible app audio only; calls and mic stay on your phone.</string>
     <string name="phone_audio_show_details">Show phone audio details</string>
