@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Supplies Screen Mirroring setup, notification, and stream-action labels. -->
+<resources>
+    <string name="screen_mirroring_title">Screen Mirroring</string>
+    <string name="screen_mirroring_overview">Mirror this phone’s screen to your paired Mac over local network.</string>
+    <string name="screen_mirroring_start">Start mirroring</string>
+    <string name="screen_mirroring_stop">Stop mirroring</string>
+    <string name="screen_mirroring_waiting_consent">Waiting for consent…</string>
+    <string name="screen_mirroring_preparing">Preparing screen mirroring…</string>
+    <string name="screen_mirroring_renewing">Renewing secure LAN…</string>
+    <string name="screen_mirroring_notification_title">Screen mirroring</string>
+    <string name="screen_mirroring_notification_active">Mirroring to %1$s</string>
+    <string name="screen_mirroring_invite_title">Mirror screen to %1$s?</string>
+    <string name="screen_mirroring_invite_accept">Start mirroring</string>
+    <string name="screen_mirroring_invite_decline">Decline</string>
+    <string name="screen_mirroring_consent_note">Android asks for screen-capture permission each time. Only the screen image is shared.</string>
+    <string name="screen_mirroring_phone_audio_busy">Stop phone audio before starting screen mirroring.</string>
+</resources>

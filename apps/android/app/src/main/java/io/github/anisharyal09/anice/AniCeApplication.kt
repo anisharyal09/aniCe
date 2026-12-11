@@ -241,7 +241,8 @@ class AniCeApplication : Application() {
                 android.util.Log.d(probe.TAG, probe.PREFIX + org.json.JSONObject(report.fields).toString())
             }
             reverse.forwardActive = {
-                listeningOwner.isInitialized() && listeningOwner.value.busy
+                (listeningOwner.isInitialized() && listeningOwner.value.busy) ||
+                    (screenMirroringOwner.isInitialized() && screenMirroringOwner.value.busy)
             }
             reverse.onLanRequired = { lanSessionController.requestAutomaticConnection() }
             reverse.startService = { request, authorization ->
@@ -273,6 +274,49 @@ class AniCeApplication : Application() {
     }
     private val phoneAudioWorkLeases = java.util.IdentityHashMap<Any, AutoCloseable>()
     val phoneAudio get() = phoneAudioOwner.value
+    private val screenMirroringOwner: Lazy<io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringController> = lazy {
+        io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringController().also { mirroring ->
+            mirroring.projectionConflict = {
+                phoneAudioOwner.isInitialized() && phoneAudioOwner.value.busy
+            }
+            mirroring.onLanRequired = { lanSessionController.requestAutomaticConnection() }
+            mirroring.startService = { request, authorization ->
+                val projection = authorization.consume() as? android.content.Intent
+                    ?: throw SecurityException("Projection grant was already consumed")
+                androidx.core.content.ContextCompat.startForegroundService(
+                    this,
+                    android.content.Intent(
+                        this,
+                        io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService::class.java,
+                    )
+                        .putExtra(io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService.STREAM, request.id)
+                        .putExtra(io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService.INSTANCE, request.descriptor.instance)
+                        .putExtra(io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService.RESULT_CODE, authorization.resultCode)
+                        .putExtra(io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService.RESULT_DATA, projection),
+                )
+            }
+            mirroring.stopService = {
+                stopService(
+                    android.content.Intent(
+                        this,
+                        io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService::class.java,
+                    ),
+                )
+            }
+            mirroring.serviceOwnershipChanged = { _, owner, eligible ->
+                lanSessionController.updateWorkOwner(owner, eligible)
+                if (eligible) {
+                    if (!screenMirroringWorkLeases.containsKey(owner)) {
+                        screenMirroringWorkLeases[owner] = lanSessionController.acquireWorkLease("screen-mirroring", owner)
+                    }
+                } else {
+                    screenMirroringWorkLeases.remove(owner)?.close()
+                }
+            }
+        }
+    }
+    private val screenMirroringWorkLeases = java.util.IdentityHashMap<Any, AutoCloseable>()
+    val screenMirroring get() = screenMirroringOwner.value
     internal val listeningOwned get() = listeningOwner.isInitialized() && listeningOwner.value.active
     internal fun listeningMediaStateChanged() = mediaNotification.update()
     internal fun listeningMediaToken() = mediaNotification.listeningToken()
@@ -321,6 +365,7 @@ class AniCeApplication : Application() {
             it.register(peerNames)
             it.register(nowPlaying)
             it.register(phoneAudio)
+            it.register(screenMirroring)
             it.register(audioSharing)
             it.register(transfer)
             it.register(findDevice)
@@ -349,6 +394,9 @@ class AniCeApplication : Application() {
         }
         if (phoneAudioOwner.isInitialized()) {
             android.os.Handler(android.os.Looper.getMainLooper()).post { phoneAudio.invalidate() }
+        }
+        if (screenMirroringOwner.isInitialized()) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { screenMirroring.invalidate() }
         }
         android.os.Handler(android.os.Looper.getMainLooper()).post { peerNames.invalidate() }
         if (connectionPauseOwner.isInitialized()) {
