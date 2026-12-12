@@ -17,6 +17,7 @@ usage() {
     echo "Usage: $0 mac [--preview] | android [--preview] [--serial DEVICE_SERIAL]"
     echo "Mac requires ANICE_DEVELOPMENT_TEAM; optional ANICE_CODE_SIGN_IDENTITY."
     echo "aniCe Preview uses isolated app data; Android previews require an explicit device or emulator serial."
+    echo "Optional Preview transfer pacing: ANICE_MIRRORING_TRANSFER_PACING=STANDARD|BALANCED|LOW_LATENCY."
     echo "Set ANICE_KEEP_RUNNING=1 to skip the final quit for non-preview Mac builds."
     echo "Local settings may be saved in scripts/dev.local.sh."
 }
@@ -45,6 +46,14 @@ fi
 # This ignored file is shell code owned by the developer, never shared signing settings.
 if [[ "$platform" == mac && -f "$ROOT/scripts/dev.local.sh" ]]; then
     source "$ROOT/scripts/dev.local.sh"
+fi
+mirroring_pacing="${ANICE_MIRRORING_TRANSFER_PACING:-}"
+if [[ -n "$mirroring_pacing" ]]; then
+    [[ "$preview" == true ]] || fail "ANICE_MIRRORING_TRANSFER_PACING requires --preview."
+    case "$mirroring_pacing" in
+        STANDARD|BALANCED|LOW_LATENCY) ;;
+        *) fail "ANICE_MIRRORING_TRANSFER_PACING must be STANDARD, BALANCED, or LOW_LATENCY." ;;
+    esac
 fi
 
 if [[ "$platform" == mac ]]; then
@@ -111,7 +120,11 @@ APPLESCRIPT
         if pgrep -x "$product" >/dev/null; then
             fail "Quit the remaining aniCe Preview copies, then retry."
         fi
-        open "$app"
+        if [[ -n "$mirroring_pacing" ]]; then
+            open --env "ANICE_MIRRORING_TRANSFER_PACING=$mirroring_pacing" "$app"
+        else
+            open "$app"
+        fi
     else
         if [[ "${ANICE_KEEP_RUNNING:-0}" != "1" ]]; then
             pkill -f "$app/Contents/MacOS/$product" || true
@@ -164,6 +177,9 @@ else
     gradle_options=(:app:assembleDebug)
     if [[ "$preview" == true ]]; then
         gradle_options+=("-PanicePreview=true")
+        if [[ -n "$mirroring_pacing" ]]; then
+            gradle_options+=("-PaniceMirroringTransferPacing=$mirroring_pacing")
+        fi
     fi
     (cd "$ROOT/apps/android" && ./gradlew "${gradle_options[@]}")
     apk="$ROOT/apps/android/app/build/outputs/apk/debug/app-debug.apk"

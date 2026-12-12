@@ -3,6 +3,7 @@
 import AppKit
 import CoreVideo
 import Metal
+import os
 import QuartzCore
 
 final class ScreenMirroringMetalView: NSView {
@@ -16,6 +17,15 @@ final class ScreenMirroringMetalView: NSView {
   private var latestRotation: Int = 0
   private var renderScheduled = false
   private var presentedFrame: (CVMetalTexture, CVPixelBuffer)?
+  private var frameEpoch = 0
+  var inputOverlay: NSView?
+  var onFirstPresentation: (() -> Void)?
+  var presentationMeasurementStart: CFTimeInterval?
+  private var previousPresentation: CFTimeInterval?
+  private var measurementWindowStart: CFTimeInterval = 0
+  private var presentationIntervals = 0
+  private var longestPresentationGap: CFTimeInterval = 0
+  private static let presentationLog = Logger(subsystem: MacAppStorage.previewBundleIdentifier, category: "ScreenMirroring")
   var isAvailable: Bool { commandQueue != nil && pipelineState != nil && textureCache != nil }
 
   override init(frame frameRect: NSRect) {
@@ -49,6 +59,7 @@ final class ScreenMirroringMetalView: NSView {
     metalLayer.drawableSize = CGSize(
       width: max(1, bounds.width * scale),
       height: max(1, bounds.height * scale))
+    layoutInputOverlay()
     scheduleRender()
   }
 
@@ -58,12 +69,20 @@ final class ScreenMirroringMetalView: NSView {
   }
 
   func enqueue(pixelBuffer: CVPixelBuffer, rotation: Int) {
+    let previous = latestPixelBuffer
+    let geometryChanged = previous.map {
+      CVPixelBufferGetWidth($0) != CVPixelBufferGetWidth(pixelBuffer) ||
+        CVPixelBufferGetHeight($0) != CVPixelBufferGetHeight(pixelBuffer)
+    } ?? true
+    let rotationChanged = latestRotation != rotation
     latestPixelBuffer = pixelBuffer
     latestRotation = rotation
+    if geometryChanged || rotationChanged { layoutInputOverlay() }
     scheduleRender()
   }
 
   func clear() {
+    frameEpoch &+= 1
     latestPixelBuffer = nil
     latestRotation = 0
     if let cache = textureCache {
@@ -146,8 +165,54 @@ final class ScreenMirroringMetalView: NSView {
         if self.renderScheduled { self.renderLatest() }
       }
     }
+    if onFirstPresentation != nil || presentationMeasurementStart != nil {
+      let epoch = frameEpoch
+      drawable.addPresentedHandler { [weak self] presented in
+        let time = presented.presentedTime
+        guard time > 0 else { return }
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.frameEpoch == epoch else { return }
+          self.didPresent(at: time)
+        }
+      }
+    }
     commandBuffer.present(drawable)
     commandBuffer.commit()
+  }
+
+  private func didPresent(at time: CFTimeInterval) {
+    let notify = onFirstPresentation
+    onFirstPresentation = nil
+    notify?()
+    guard let started = presentationMeasurementStart else { return }
+    guard let previous = previousPresentation else {
+      previousPresentation = time
+      measurementWindowStart = time
+      Self.presentationLog.notice("first_frame_ms=\(max(0, (time - started) * 1000), format: .fixed(precision: 1), privacy: .public)")
+      return
+    }
+    guard time > previous else { return }
+    previousPresentation = time
+    presentationIntervals += 1
+    longestPresentationGap = max(longestPresentationGap, time - previous)
+    let elapsed = time - measurementWindowStart
+    guard elapsed >= 5 else { return }
+    let fps = Double(presentationIntervals) / elapsed
+    let gapMilliseconds = longestPresentationGap * 1000
+    Self.presentationLog.notice("presented_fps=\(fps, format: .fixed(precision: 1), privacy: .public) max_gap_ms=\(gapMilliseconds, format: .fixed(precision: 1), privacy: .public)")
+    measurementWindowStart = time
+    presentationIntervals = 0
+    longestPresentationGap = 0
+  }
+
+  private func layoutInputOverlay() {
+    guard let inputOverlay, let buffer = latestPixelBuffer else { return }
+    let width = CGFloat(CVPixelBufferGetWidth(buffer))
+    let height = CGFloat(CVPixelBufferGetHeight(buffer))
+    let sideways = latestRotation == 90 || latestRotation == 270
+    let fit = Self.aspectFitRect(contentWidth: sideways ? height : width, contentHeight: sideways ? width : height,
+      containerWidth: bounds.width, containerHeight: bounds.height)
+    if inputOverlay.frame != fit { inputOverlay.frame = fit }
   }
 
   static func aspectFitRect(

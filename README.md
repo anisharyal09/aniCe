@@ -86,6 +86,7 @@
 
 ### Audio & media
 
+- **[Screen Mirroring](docs/features/SCREEN_MIRRORING.md):** View your Android screen in a resizable Mac window over LAN, with Android capture consent.
 - **[Audio Sharing](docs/features/AUDIO_SHARING.md) (Experimental):** Stream audio in either direction over your local network with encrypted LAN sessions:
   - **Mac → Phone:** Listen to Mac system audio through Android headphones or the phone speaker, with **Balanced** and **Lower delay** buffering options.
   - **Phone → Mac:** Share eligible phone media and game audio to your Mac speakers or headphones; phone playback stays on, and calls and the microphone stay excluded.

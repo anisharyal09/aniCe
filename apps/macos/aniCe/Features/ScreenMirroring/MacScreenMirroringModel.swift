@@ -50,6 +50,7 @@ import Observation
 
   var onActiveChanged: (Bool) -> Void = { _ in }
   var onLanRequired: () -> Bool = { false }
+  var onOpenControlSetup: (DeviceIdentity) -> Void = { _ in }
 
   var peer: DeviceIdentity? { channel?.descriptor.peer }
   var canRequestMirroring: Bool {
@@ -259,6 +260,7 @@ import Observation
       session.needsCodecConfig = false
       session.rotation = rotation
       pendingFeedback = nil
+      windowController?.waitForVideo()
       do {
         try await decoder.configure(width: width, height: height, sps: message.bytes(5), pps: message.bytes(6))
       } catch {
@@ -326,13 +328,14 @@ import Observation
     viewer?.onWindowClosed = { [weak self] in
       self?.stop(reason: Self.stopWindowClosed, message: "Screen mirroring window closed.")
     }
+    viewer?.onOpenControlSetup = { [weak self] peer in self?.onOpenControlSetup(peer) }
     windowController = viewer
     session = Session(streamID: streamID, descriptor: descriptor,
       maintenanceTotal: channel?.maintenance?.elapsedMillis ?? 0)
     active = true
     onActiveChanged(true)
     reflectMaintenance()
-    viewer?.present(peerName: descriptor.peer.displayName)
+    viewer?.present(peer: descriptor.peer)
     return 0
   }
 
@@ -407,6 +410,7 @@ import Observation
     let renewing = maintenance?.active == true
     let total = maintenance?.elapsedMillis ?? 0
     if renewing || total > session.maintenanceTotal {
+      if !session.needsCodecConfig { windowController?.waitForVideo() }
       session.maintenanceTotal = total
       session.needsCodecConfig = true
       session.showingVideo = false

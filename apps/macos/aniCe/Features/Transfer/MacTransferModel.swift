@@ -221,18 +221,48 @@ enum TransferEvent: Equatable {
   var peerMaxWindow: Int64 = 64
   var sendWindow: TransferSendWindow?
   enum LowLatencyMediaOwner { case audioSharing, screenMirroring }
+  enum ScreenMirroringTransferPacing: String {
+    case standard = "STANDARD", balanced = "BALANCED", lowLatency = "LOW_LATENCY"
+
+    var chunkBytes: Int64 {
+      switch self {
+      case .standard: .max
+      case .balanced: 131072
+      case .lowLatency: 65536
+      }
+    }
+
+    var creditBytes: Int64 {
+      switch self {
+      case .standard: .max
+      case .balanced: 524288
+      case .lowLatency: 131072
+      }
+    }
+  }
+
+  private let screenMirroringPacing: ScreenMirroringTransferPacing
   private var lowLatencyMediaOwners: Set<LowLatencyMediaOwner> = []
   private var listeningPacing = ListeningTransferPacing()
   private var listeningHealthAt: TimeInterval?
   @ObservationIgnored nonisolated(unsafe) private var listeningHealthTask: Task<Void, Never>?
   private(set) var mediaPacingRevision = 0
-  private var pacedLan: Bool { !lowLatencyMediaOwners.isEmpty && activeChannel?.descriptor.transport == "lan" }
+  private var listeningActive: Bool { lowLatencyMediaOwners.contains(.audioSharing) }
+  private var mirroringPacing: ScreenMirroringTransferPacing {
+    lowLatencyMediaOwners.contains(.screenMirroring) ? screenMirroringPacing : .standard
+  }
+  private var pacedLan: Bool {
+    activeChannel?.descriptor.transport == "lan" && (listeningActive || mirroringPacing != .standard)
+  }
   private var mediaCreditBytes: Int64 {
-    lowLatencyMediaOwners.contains(.screenMirroring) ? 131072 : listeningPacing.creditBytes
+    min(mirroringPacing.creditBytes, listeningActive ? listeningPacing.creditBytes : .max)
+  }
+  private var mediaChunkBytes: Int64 {
+    min(mirroringPacing.chunkBytes, listeningActive ? max(65536, listeningPacing.creditBytes / 8) : .max)
   }
   var senderChunkBytes: Int64 {
     let chunk = sendWindow?.chunkBytes ?? peerMaxChunkBytes
-    return pacedLan ? min(chunk, max(65536, mediaCreditBytes / 8)) : chunk
+    return pacedLan ? min(chunk, mediaChunkBytes) : chunk
   }
   var sendCreditBytes: Int64 {
     let credit = sendWindow?.creditBytes ?? (peerMaxChunkBytes * peerMaxWindow)
@@ -258,22 +288,27 @@ enum TransferEvent: Equatable {
     resume?()
   }
   func reportListeningHealth(_ healthy: Bool, sequence: Int64, underruns: Int64) {
-    guard lowLatencyMediaOwners.contains(.audioSharing) else { return }
+    guard listeningActive else { return }
     listeningHealthAt = ProcessInfo.processInfo.systemUptime
-    let previous = mediaCreditBytes
+    let previousCredit = mediaCreditBytes
+    let previousChunk = mediaChunkBytes
     listeningPacing.report(healthy: healthy, sequence: sequence, underruns: underruns,
       now: ProcessInfo.processInfo.systemUptime)
-    if mediaCreditBytes != previous { mediaPacingRevision += 1; resumeCredit() }
+    if mediaCreditBytes != previousCredit || mediaChunkBytes != previousChunk {
+      mediaPacingRevision += 1
+      resumeCredit()
+    }
     if listeningPacing.creditBytes > 131072 && listeningHealthTask == nil {
       listeningHealthTask = Task { [weak self] in
         while !Task.isCancelled {
           do { try await Task.sleep(for: .seconds(1)) } catch { return }
-          guard let self, lowLatencyMediaOwners.contains(.audioSharing) else { return }
+          guard let self, listeningActive else { return }
           if let last = listeningHealthAt, ProcessInfo.processInfo.systemUptime - last > 2.5,
             listeningPacing.creditBytes > 131072 {
             let previousCredit = mediaCreditBytes
+            let previousChunk = mediaChunkBytes
             listeningPacing = ListeningTransferPacing()
-            if mediaCreditBytes != previousCredit {
+            if mediaCreditBytes != previousCredit || mediaChunkBytes != previousChunk {
               mediaPacingRevision += 1
               resumeCredit()
             }
@@ -378,11 +413,13 @@ enum TransferEvent: Equatable {
        notificationPreferences: TransferNotificationPreferences = TransferNotificationPreferences(),
        autoReceivePreferences: TransferAutoReceivePreferences = TransferAutoReceivePreferences(),
        receiveDestinationPreferences: TransferReceiveDestinationPreferences = TransferReceiveDestinationPreferences(),
+       screenMirroringPacing: ScreenMirroringTransferPacing = .lowLatency,
        checkReceiveCapacity: @escaping @Sendable (URL, Int64) async throws -> Void = TransferReceiveStorage.checkCapacity,
        closeSource: @escaping @Sendable (FileHandle) throws -> Void = { try $0.close() }) {
     self.notificationPreferences = notificationPreferences
     self.autoReceivePreferences = autoReceivePreferences
     self.receiveDestinationPreferences = receiveDestinationPreferences
+    self.screenMirroringPacing = screenMirroringPacing
     self.checkReceiveCapacity = checkReceiveCapacity
     precondition(recoveryURL == nil || identity != nil)
     self.pauseTimeout = pauseTimeout

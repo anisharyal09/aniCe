@@ -13,6 +13,12 @@ val releaseKeyAlias = providers.environmentVariable("ANICE_ANDROID_KEY_ALIAS").o
 val releaseKeyPassword = providers.environmentVariable("ANICE_ANDROID_KEY_PASSWORD").orNull
 val releaseSigningReady = listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 val previewBuild = providers.gradleProperty("anicePreview").orNull == "true"
+val mirroringTransferPacing = providers.gradleProperty("aniceMirroringTransferPacing").orNull
+if (mirroringTransferPacing != null) {
+    require(previewBuild && mirroringTransferPacing in setOf("STANDARD", "BALANCED", "LOW_LATENCY")) {
+        "aniceMirroringTransferPacing is only available in aniCe Preview: STANDARD, BALANCED, or LOW_LATENCY."
+    }
+}
 
 android {
     signingConfigs {
@@ -30,6 +36,8 @@ android {
             if (previewBuild) {
                 applicationIdSuffix = ".preview"
                 manifestPlaceholders["aniceAppLabel"] = "aniCe Preview"
+                buildConfigField("String", "MIRRORING_TRANSFER_PACING", "\"${mirroringTransferPacing ?: "LOW_LATENCY"}\"")
+                buildConfigField("boolean", "MIRRORING_COMPARISON", (mirroringTransferPacing != null).toString())
             }
         }
         release { if (releaseSigningReady) signingConfig = signingConfigs.getByName("production") }
@@ -46,6 +54,8 @@ android {
         applicationId = "io.github.anisharyal09.anice"
         manifestPlaceholders["aniceAppLabel"] = "@string/app_name"
         buildConfigField("boolean", "IN_APP_UPDATES_ENABLED", "true")
+        buildConfigField("String", "MIRRORING_TRANSFER_PACING", "\"LOW_LATENCY\"")
+        buildConfigField("boolean", "MIRRORING_COMPARISON", "false")
         minSdk = 29
         targetSdk = 36
         versionCode = providers.gradleProperty("aniceVersionCode").orNull?.toInt() ?: 1010099

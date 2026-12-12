@@ -19,6 +19,7 @@
 - [Messages](docs/features/SMS.md) — SMS relay, history, replies and SIM selection.
 - [Now Playing](docs/features/NOW_PLAYING.md) — Playback, artwork and player/output volume.
 - [Audio Sharing](docs/features/AUDIO_SHARING.md) — Mac-to-phone and phone-to-Mac audio over LAN, output choices and platform limits.
+- [Screen Mirroring](docs/features/SCREEN_MIRRORING.md) — Android-to-Mac video, capture consent and stream limits.
 - [Do Not Disturb](docs/features/DND_SYNC.md) — Android-to-Mac sync through selected Shortcuts.
 - [Find Device](docs/features/FIND_DEVICE.md) — Native peer alerts and Android ringing.
 
@@ -39,7 +40,6 @@
 - [Roadmap](ROADMAP.md) — Ongoing work and upcoming feature directions.
 - [Android](apps/android/README.md) — Gradle, preview packages and native builds.
 - [macOS](apps/macos/README.md) — Xcode, preview bundles and signing.
-- [Screen Mirroring physical verification](docs/SCREEN_MIRRORING_TESTING.md) — Preview smoke test, capture consent, lifecycle and performance comparisons.
 - [Rust pairing bridge](core/rust/pairing/README.md) — PAKE interface and toolchain setup.
 
 ## Change history

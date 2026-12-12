@@ -7,6 +7,8 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 ### Added
 
 - Receive Screen Mirroring from a paired Android phone in a resizable VideoToolbox and Metal viewer.
+- Show a waiting message in the Screen Mirroring viewer until the first frame is displayed.
+- Control the mirrored phone with its existing Control Android link, including Back, Home, and Recents from the viewer.
 
 ## [v1.1.0]
 

@@ -100,7 +100,7 @@ struct GuideTopicEntry: Identifiable {
         title: "Screen Mirroring",
         summary: "View an Android screen in a resizable Mac window over the local network.",
         symbol: AppFeature.screenMirroring.symbol,
-        body: "Connect your paired devices over LAN and open Features → Screen Mirroring. Choose Request mirroring on Mac, or Start mirroring on Android. Android asks for screen-capture consent each time. Only video is shared; use the phone to interact with its screen. Stop on either device or close the Mac viewer. Phone Audio must stop before you can mirror the screen."
+        body: "Connect your paired devices over LAN and open Features → Screen Mirroring. Choose Request mirroring on Mac, or Start mirroring on Android. Android asks for screen-capture consent each time. Audio stays on the phone.\n\nLink the same phone in Control Android. In the viewer, choose Control phone to move the Android pointer, click, scroll, and type. The toolbar also offers Back, Home, and Recents. Press Esc to stop input, or close the viewer to stop mirroring. Phone Audio must stop before you can mirror the screen."
       ),
       GuideTopicEntry(
         topic: .messagesAndSms,

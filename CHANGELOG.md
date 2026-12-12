@@ -11,6 +11,7 @@ Shared product changes, repository structure, documentation and development conv
 ### Added
 
 - Add native Android-to-Mac Screen Mirroring over authenticated local network with Android capture consent and a dedicated Mac viewer.
+- Add optional Bluetooth mouse, keyboard, and Android navigation controls to the Mac viewer.
 
 ## [v1.1.0]
 

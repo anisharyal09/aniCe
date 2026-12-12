@@ -27,7 +27,7 @@ class DevLauncherTests(unittest.TestCase):
                         GRADLE_ARGS_LOG=str(self.root / 'gradle-args'),
                         ANDROID_HOME=str(self.root / 'sdk'), ANDROID_SDK_ROOT='',
                         ANICE_DEVELOPMENT_TEAM='', ANICE_CODE_SIGN_IDENTITY='',
-                        ANICE_KEEP_RUNNING='0')
+                         ANICE_KEEP_RUNNING='0', ANICE_MIRRORING_TRANSFER_PACING='')
         self.tool('adb', '''if [ "$1" = devices ]; then
   printf 'List of devices attached\\n%s\\n' "$DEVICES"
 else
@@ -179,6 +179,18 @@ fi''')
         self.assertNotEqual(self.run_dev('mac', '--serial', 'phone').returncode, 0)
         self.assertEqual(self.calls(), '')
 
+    def test_mirroring_pacing_rejects_non_preview_and_invalid_values_before_building(self):
+        for args, pacing in [
+            (('mac',), 'STANDARD'),
+            (('android',), 'BALANCED'),
+            (('android', '--preview', '--serial', 'phone'), 'invalid'),
+        ]:
+            with self.subTest(args=args, pacing=pacing):
+                result = self.run_dev(*args, ANICE_MIRRORING_TRANSFER_PACING=pacing)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('ANICE_MIRRORING_TRANSFER_PACING', result.stderr)
+                self.assertEqual(self.calls(), '')
+
     def test_android_preview_verifies_package_and_restarts_on_an_explicit_target(self):
         tool = self.root / 'sdk/build-tools/36.0.0/aapt'
         tool.parent.mkdir(parents=True)
@@ -191,9 +203,11 @@ printf "package: name=\\047%s\\047 versionCode=\\04790021\\047\\n" "${APK_PACKAG
         for serial in ('phone', 'emulator-5554'):
             with self.subTest(serial=serial):
                 result = self.run_dev('android', '--preview', '--serial', serial,
+                                      ANICE_MIRRORING_TRANSFER_PACING='BALANCED',
                                       DEVICES='phone\tdevice\nemulator-5554\tdevice')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn('-PanicePreview=true', (self.root / 'gradle-args').read_text())
+                self.assertIn('-PaniceMirroringTransferPacing=BALANCED', (self.root / 'gradle-args').read_text())
                 build, verify, install, launch = self.calls().splitlines()
                 self.assertEqual(build, 'build')
                 verified_apk = verify.removeprefix('verify ')
@@ -240,6 +254,10 @@ fi''')
         self.assertIn('aniCePreview.app', calls)
         self.assertIn('pkill -x aniCePreview', calls)
         self.assertTrue(calls.splitlines()[-1].startswith('open /'))
+        self.log.unlink()
+        result = self.run_dev('mac', '--preview', ANICE_MIRRORING_TRANSFER_PACING='BALANCED')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.calls().splitlines()[-1].startswith('open --env ANICE_MIRRORING_TRANSFER_PACING=BALANCED /'))
         for invalid in (dict(SIGNATURE_IDENTIFIER='io.github.anisharyal09.anice'),
                         dict(SIGNATURE_AUTHORITY='adhoc'), dict(SIGNATURE_TEAM='WRONG'),
                         dict(RUNNING='0')):

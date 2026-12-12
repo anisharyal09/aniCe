@@ -668,7 +668,7 @@ struct MacKeyboardTrackpadView: View {
         .accessibilityLabel("Home")
         .help("Home")
         .disabled(!model.canSendShortcut || !model.reportProtocol)
-      Button(action: model.sendRecentApps) {
+      Button { model.sendRecentApps() } label: {
         Image(systemName: "square.on.square")
       }
         .accessibilityLabel("Recents")
@@ -1183,11 +1183,12 @@ private struct MousePadSurface: NSViewRepresentable {
 }
 
 @MainActor final class MousePadNSView: NSView {
+  var mirroredPeer: DeviceIdentity?
   var model: MacKeyboardTrackpadModel?
   var presentationID = UUID()
   var inputID = UUID()
   var captureOwner: KeyboardTrackpadCaptureOwner {
-    KeyboardTrackpadCaptureOwner(presentationID: presentationID, inputID: inputID, surface: .pad)
+    KeyboardTrackpadCaptureOwner(presentationID: presentationID, inputID: inputID, surface: .pad, mirroredPeer: mirroredPeer)
   }
   var onFocusChange: ((Bool) -> Void)?
   // AppKit owns these views on the main thread; deinit is nonisolated in Swift 6.
@@ -1204,7 +1205,9 @@ private struct MousePadSurface: NSViewRepresentable {
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
     if let mouseTrackingArea { removeTrackingArea(mouseTrackingArea) }
-    let area = NSTrackingArea(rect: .zero, options: [.activeInKeyWindow, .inVisibleRect, .mouseMoved], owner: self, userInfo: nil)
+    var options: NSTrackingArea.Options = [.activeInKeyWindow, .inVisibleRect, .mouseMoved]
+    if mirroredPeer != nil { options.insert(.mouseEnteredAndExited) }
+    let area = NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil)
     addTrackingArea(area)
     mouseTrackingArea = area
   }
@@ -1247,11 +1250,19 @@ private struct MousePadSurface: NSViewRepresentable {
     }
   }
 
-  override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+  override func resetCursorRects() { addCursorRect(bounds, cursor: mirroredPeer == nil ? .crosshair : .arrow) }
+
+  func armMirroringControl() {
+    guard mirroredPeer != nil, let window, window.isKeyWindow, !isHidden,
+      window.makeFirstResponder(self) else { return }
+    combinedCapsLock = NSEvent.modifierFlags.contains(.capsLock)
+    model?.requestControl(owner: captureOwner)
+  }
 
   override func mouseDown(with event: NSEvent) {
-    model?.cancelScrollGesture(owner: captureOwner)
     let wasActivePad = model?.isControlling(owner: captureOwner) == true
+    if mirroredPeer != nil && (!wasActivePad || !isInsidePad(event)) { return }
+    model?.cancelScrollGesture(owner: captureOwner)
     consumingArmingGesture = !wasActivePad
     if !wasActivePad { combinedCapsLock = event.modifierFlags.contains(.capsLock) }
     window?.makeFirstResponder(self)
@@ -1260,7 +1271,7 @@ private struct MousePadSurface: NSViewRepresentable {
   }
 
   override func keyDown(with event: NSEvent) {
-    if event.keyCode == 53 && event.modifierFlags.contains([.command, .shift]) {
+    if event.keyCode == 53 && (mirroredPeer != nil || event.modifierFlags.contains([.command, .shift])) {
       model?.stopControl(owner: captureOwner)
       return
     }
@@ -1278,12 +1289,16 @@ private struct MousePadSurface: NSViewRepresentable {
     forwardCombinedKey(event) || super.performKeyEquivalent(with: event)
   }
   private func forwardCombinedKey(_ event: NSEvent) -> Bool {
-    guard let model, model.combinedInput, model.isControlling(owner: captureOwner),
+    guard let model, model.combinedInput || mirroredPeer != nil, model.isControlling(owner: captureOwner),
       let window, window.isKeyWindow, window.firstResponder === self else { return false }
-    if event.keyCode == 53 && event.modifierFlags.contains([.command, .shift]) {
+    if event.type == .keyDown && event.keyCode == 53 &&
+      (mirroredPeer != nil || event.modifierFlags.contains([.command, .shift])) {
       model.stopControl(owner: captureOwner); return true
     }
-    let modifiers = KeyboardInputNSView.hidModifiers(event.modifierFlags)
+    if mirroredPeer != nil && event.type == .keyDown && event.modifierFlags.contains(.command) { return false }
+    let physicalModifiers = KeyboardInputNSView.hidModifiers(event.modifierFlags)
+    // Preserve Mac menu shortcuts without holding either Meta key on the phone.
+    let modifiers = mirroredPeer == nil ? physicalModifiers : physicalModifiers & ~UInt8(0x88)
     if event.type == .flagsChanged {
       if event.keyCode == 0x39 {
         let enabled = event.modifierFlags.contains(.capsLock)
@@ -1309,8 +1324,9 @@ private struct MousePadSurface: NSViewRepresentable {
   }
 
   override func rightMouseDown(with event: NSEvent) {
-    model?.cancelScrollGesture(owner: captureOwner)
     let wasActivePad = model?.isControlling(owner: captureOwner) == true
+    if mirroredPeer != nil && (!wasActivePad || !isInsidePad(event)) { return }
+    model?.cancelScrollGesture(owner: captureOwner)
     consumingArmingGesture = !wasActivePad
     window?.makeFirstResponder(self)
     if wasActivePad { model?.pointerButtonDown(secondary: true, owner: captureOwner) }
@@ -1325,6 +1341,7 @@ private struct MousePadSurface: NSViewRepresentable {
   }
 
   override func mouseMoved(with event: NSEvent) { sendMotion(event) }
+  override func mouseExited(with event: NSEvent) { model?.cancelScrollGesture(owner: captureOwner) }
   override func mouseDragged(with event: NSEvent) { sendMotion(event) }
   override func rightMouseDragged(with event: NSEvent) { sendMotion(event) }
 

@@ -17,6 +17,7 @@ import android.os.HandlerThread
 import android.util.DisplayMetrics
 import android.view.Surface
 import android.view.WindowManager
+import io.github.anisharyal09.anice.BuildConfig
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class ScreenMirroringStopCause { LOCAL, REVOKED, FAILURE }
@@ -259,12 +260,13 @@ internal class ScreenMirroringCapture(
             if (!info.isEncoder || !info.isHardwareAccelerated || mime !in info.supportedTypes) continue
             val caps = info.getCapabilitiesForType(mime)
             if (MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface !in caps.colorFormats) continue
+            val videoCapabilities = caps.videoCapabilities ?: continue
             val aligned = try {
-                alignProfileToCodecCapabilities(caps.videoCapabilities, profile)
+                alignProfileToCodecCapabilities(videoCapabilities, profile)
             } catch (_: IllegalArgumentException) {
                 continue
             }
-            if (!caps.videoCapabilities.areSizeAndRateSupported(aligned.width, aligned.height, aligned.fps.toDouble())) {
+            if (!videoCapabilities.areSizeAndRateSupported(aligned.width, aligned.height, aligned.fps.toDouble())) {
                 continue
             }
             val format = MediaFormat.createVideoFormat(mime, aligned.width, aligned.height).apply {
@@ -288,6 +290,10 @@ internal class ScreenMirroringCapture(
                 candidate.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 surface = candidate.createInputSurface()
                 candidate.start()
+                if (BuildConfig.MIRRORING_COMPARISON) {
+                    android.util.Log.i("AniCeMirroring", "encoder=${info.name} width=${aligned.width} height=${aligned.height} " +
+                        "target_fps=${aligned.fps} bitrate_bps=${aligned.bitrateBps} pacing=${BuildConfig.MIRRORING_TRANSFER_PACING}")
+                }
                 return Triple(candidate, aligned, surface)
             } catch (error: Exception) {
                 releaseCodecQuietly(codec, surface)

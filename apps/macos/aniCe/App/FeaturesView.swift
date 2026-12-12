@@ -261,7 +261,7 @@ struct FeaturesView: View {
           .buttonStyle(AniCeButtonStyle(prominent: true))
           .disabled(!screenMirroring.canRequestMirroring)
       }
-      Text("Approve screen capture on Android each time. The viewer shares video only.")
+      Text("Approve screen capture on Android each time. To use the Mac keyboard and pointer, set up Control Android for this phone.")
         .font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
     }
     .frame(maxWidth: .infinity, alignment: .leading)

@@ -123,7 +123,9 @@ and their local clocks and queue states do not attribute a root cause. See
 
 Android uses one locally granted `MediaProjection`, one virtual display, and a hardware H.264 encoder. Mac decodes one ordered stream with VideoToolbox off the presentation thread and presents the latest frame through a Metal-backed window. Feature ownership binds the authenticated LAN profile 4 channel, peer credential and stream ID; configuration, frames and feedback also use a codec generation. A retained-socket renewal discards obsolete video and resumes with fresh configuration and an IDR. A retired connection requires a new request and consent.
 
-Android's capture service holds eligible LAN work and excludes Phone Audio while capture consent, service or cleanup is in progress. Mac-to-phone Audio Sharing can coexist. Transfer pacing tracks the two active media owners independently, applying the stricter limit while both are active. See the [Screen Mirroring contract](protocol/screen-mirroring/README.md) and [physical verification](docs/SCREEN_MIRRORING_TESTING.md).
+The Mac viewer can explicitly arm the existing Control Android HID owner for the mirrored peer. Input is local to the focused viewer and stops on focus loss, stream retirement or a video reconfiguration.
+
+Android's capture service holds eligible LAN work and excludes Phone Audio while capture consent, service or cleanup is in progress. Mac-to-phone Audio Sharing can coexist. Transfer pacing tracks the two active media owners independently, applying the stricter limit while both are active. See the [feature guide](docs/features/SCREEN_MIRRORING.md) and [wire contract](protocol/screen-mirroring/README.md).
 
 ## Application DATA and source organization
 

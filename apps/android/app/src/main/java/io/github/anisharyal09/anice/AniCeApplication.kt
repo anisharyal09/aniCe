@@ -10,6 +10,7 @@ import io.github.anisharyal09.anice.infrastructure.identity.AndroidIdentityKeys
 import io.github.anisharyal09.anice.infrastructure.identity.AndroidIdentityMetadata
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityService
 import io.github.anisharyal09.anice.features.sms.SmsTrace
+import io.github.anisharyal09.anice.features.transfer.TransferController
 import io.github.anisharyal09.anice.features.transfer.TransferController.LowLatencyMediaOwner
 
 class AniCeApplication : Application() {
@@ -286,6 +287,9 @@ class AniCeApplication : Application() {
             }
             mirroring.activeChanged = { active ->
                 transfer.setLowLatencyMediaActive(LowLatencyMediaOwner.SCREEN_MIRRORING, active)
+                if (BuildConfig.MIRRORING_COMPARISON && !active) {
+                    android.util.Log.i("AniCeMirroring", "sender_dropped_frames=${mirroring.droppedFrames}")
+                }
             }
             mirroring.onLanRequired = { lanSessionController.requestAutomaticConnection() }
             mirroring.startService = { request, authorization ->
@@ -351,7 +355,8 @@ class AniCeApplication : Application() {
     val findDeviceNotification by lazy { io.github.anisharyal09.anice.features.finddevice.FindDeviceNotification(this) }
     val findDevice by lazy { io.github.anisharyal09.anice.features.finddevice.FindDeviceController(findDeviceNotification) }
     val nowPlaying = io.github.anisharyal09.anice.features.nowplaying.MediaController()
-    val transfer = io.github.anisharyal09.anice.features.transfer.TransferController(this)
+    val transfer = TransferController(this,
+        screenMirroringPacing = TransferController.ScreenMirroringTransferPacing.valueOf(BuildConfig.MIRRORING_TRANSFER_PACING))
     private val transferNotification by lazy {
         io.github.anisharyal09.anice.features.transfer.TransferNotification(this, transfer) {
             (lanOwner.isInitialized() && lanOwner.value.foreground) || (bleOwner.isInitialized() && bleOwner.value.foreground)

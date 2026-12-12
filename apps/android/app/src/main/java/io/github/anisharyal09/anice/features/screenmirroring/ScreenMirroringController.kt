@@ -312,6 +312,7 @@ class ScreenMirroringController internal constructor(
     ) {
         val request: ScreenMirroringRequest?
         val staleSend: Job?
+        val finalDropCount: Long
         val wasActive = active
         val pending = consentRequest?.let { it.streamId to it.descriptor }
             ?: pendingInvite?.let { it.streamId to it.descriptor }
@@ -322,11 +323,13 @@ class ScreenMirroringController internal constructor(
             staleSend = sendJob
             sendJob = null
             sendingFrame = false
+            finalDropCount = sendWindow.droppedFrames
             sendWindow.clear()
             outgoingControl.clear()
             terminal = null
         }
         staleSend?.cancel()
+        droppedFrames = finalDropCount
         active = false
         consentRequest = null
         consentPending = false

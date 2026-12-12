@@ -111,7 +111,8 @@ class TransferController(
     },
     internal val recoveryIdentity: suspend () -> String = {
         (context as io.github.anisharyal09.anice.AniCeApplication).identityService.getOrCreateIdentity().identity.fingerprint
-    }
+    },
+    private val screenMirroringPacing: ScreenMirroringTransferPacing = ScreenMirroringTransferPacing.LOW_LATENCY,
 ) : WorkerFeatureHandler {
 
     var state by mutableStateOf<TransferState>(TransferState.Idle); internal set
@@ -324,6 +325,11 @@ class TransferController(
     internal var peerMaxWindow: Long = 64L
     internal var sendWindow: TransferSendWindow? = null
     internal enum class LowLatencyMediaOwner { AUDIO_SHARING, SCREEN_MIRRORING }
+    enum class ScreenMirroringTransferPacing(val chunkBytes: Long, val creditBytes: Long) {
+        STANDARD(Long.MAX_VALUE, Long.MAX_VALUE),
+        BALANCED(131072, 524288),
+        LOW_LATENCY(65536, 131072),
+    }
     @Volatile private var lowLatencyMediaOwners = emptySet<LowLatencyMediaOwner>()
     private val listeningPacing = ListeningTransferPacing()
     @Volatile private var listeningCreditBytes = 131072L
@@ -332,11 +338,18 @@ class TransferController(
     private var listeningHealthGeneration = 0
     @Volatile internal var mediaPacingRevision = 0
         private set
-    private val pacedLan get() = lowLatencyMediaOwners.isNotEmpty() && activeChannel?.descriptor?.transport == "lan"
+    private val listeningActive get() = LowLatencyMediaOwner.AUDIO_SHARING in lowLatencyMediaOwners
+    private val mirroringPacing get() =
+        if (LowLatencyMediaOwner.SCREEN_MIRRORING in lowLatencyMediaOwners) screenMirroringPacing
+        else ScreenMirroringTransferPacing.STANDARD
+    private val pacedLan get() = activeChannel?.descriptor?.transport == "lan" &&
+        (listeningActive || mirroringPacing != ScreenMirroringTransferPacing.STANDARD)
     private val mediaCreditBytes get() =
-        if (LowLatencyMediaOwner.SCREEN_MIRRORING in lowLatencyMediaOwners) 131072L else listeningCreditBytes
+        minOf(mirroringPacing.creditBytes, if (listeningActive) listeningCreditBytes else Long.MAX_VALUE)
+    private val mediaChunkBytes get() =
+        minOf(mirroringPacing.chunkBytes, if (listeningActive) maxOf(65536, listeningCreditBytes / 8) else Long.MAX_VALUE)
     internal val senderChunkBytes get() = (sendWindow?.chunkBytes ?: peerMaxChunkBytes).let {
-        if (pacedLan) minOf(it, maxOf(65536, mediaCreditBytes / 8)) else it
+        if (pacedLan) minOf(it, mediaChunkBytes) else it
     }
     internal val sendCreditBytes: Long
         get() = (sendWindow?.creditBytes ?: (peerMaxChunkBytes * peerMaxWindow)).let {
@@ -361,14 +374,15 @@ class TransferController(
     }
 
     internal fun reportListeningHealth(healthy: Boolean, sequence: Long, underruns: Long) {
-        if (LowLatencyMediaOwner.AUDIO_SHARING !in lowLatencyMediaOwners) return
+        if (!listeningActive) return
         listeningHealthAt = clock()
         listeningPacing.report(healthy, sequence, underruns, clock())
         val credit = listeningPacing.creditBytes
         if (credit == listeningCreditBytes) return
-        val previous = mediaCreditBytes
+        val previousCredit = mediaCreditBytes
+        val previousChunk = mediaChunkBytes
         listeningCreditBytes = credit
-        if (mediaCreditBytes != previous) {
+        if (mediaCreditBytes != previousCredit || mediaChunkBytes != previousChunk) {
             mediaPacingRevision++
             resumeCredit()
         }
@@ -380,9 +394,10 @@ class TransferController(
                     if (generation != listeningHealthGeneration) return@launch
                     if (listeningHealthAt?.let { clock() - it > 2500 } == true) {
                         val previousCredit = mediaCreditBytes
+                        val previousChunk = mediaChunkBytes
                         listeningPacing.reset()
                         listeningCreditBytes = 131072
-                        if (mediaCreditBytes != previousCredit) {
+                        if (mediaCreditBytes != previousCredit || mediaChunkBytes != previousChunk) {
                             mediaPacingRevision++
                             resumeCredit()
                         }

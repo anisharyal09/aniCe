@@ -63,11 +63,22 @@ struct AniCeApp: App {
     let playback = MacPlaybackModel()
     _playback = State(initialValue: playback)
     let identity = IdentityAssembly.makeModel()
+    #if DEBUG && ANICE_PREVIEW
+    let mirroringComparison = ProcessInfo.processInfo.environment["ANICE_MIRRORING_TRANSFER_PACING"]
+      .flatMap(MacTransferModel.ScreenMirroringTransferPacing.init(rawValue:))
+    if let mirroringComparison {
+      Logger(subsystem: MacAppStorage.previewBundleIdentifier, category: "ScreenMirroring")
+        .notice("pacing=\(mirroringComparison.rawValue, privacy: .public)")
+    }
+    #else
+    let mirroringComparison: MacTransferModel.ScreenMirroringTransferPacing? = nil
+    #endif
     let transfer = MacTransferModel(recoveryURL: IdentityView.isTesting ? nil : MacAppStorage.applicationSupport
       .appendingPathComponent("Transfers/checkpoint.json"), identity: identity.service,
       notificationPreferences: TransferNotificationPreferences(storage: .standard),
       autoReceivePreferences: TransferAutoReceivePreferences(storage: .standard),
-      receiveDestinationPreferences: TransferReceiveDestinationPreferences(storage: .standard))
+      receiveDestinationPreferences: TransferReceiveDestinationPreferences(storage: .standard),
+      screenMirroringPacing: mirroringComparison ?? .lowLatency)
     _transfer = State(initialValue: transfer)
     let edgeDrop = MacEdgeDropController(model: transfer, preferences: EdgeDropPreferences(storage: .standard))
     _edgeDrop = State(initialValue: edgeDrop)
@@ -99,7 +110,11 @@ struct AniCeApp: App {
     phoneAudio.onActiveChanged = { [weak audioSharing] active in
       audioSharing?.setReverseActive(active)
     }
-    let screenMirroring = MacScreenMirroringModel()
+    let keyboardTrackpad = MacKeyboardTrackpadModel(preferences: .standard)
+    _keyboardTrackpad = State(initialValue: keyboardTrackpad)
+    let screenMirroring = MacScreenMirroringModel(windowFactory: {
+      ScreenMirroringWindowController(measurePresentation: mirroringComparison != nil, keyboardTrackpad: keyboardTrackpad)
+    })
     _screenMirroring = State(initialValue: screenMirroring)
     screenMirroring.onActiveChanged = { [weak transfer] active in
       transfer?.setLowLatencyMediaActive(active, for: .screenMirroring)
@@ -138,8 +153,6 @@ struct AniCeApp: App {
     self.notificationMirrorNotifier = notificationMirrorNotifier
     let notificationMirror = MacNotificationMirrorModel(notifier: notificationMirrorNotifier)
     _notificationMirror = State(initialValue: notificationMirror)
-    let keyboardTrackpad = MacKeyboardTrackpadModel(preferences: .standard)
-    _keyboardTrackpad = State(initialValue: keyboardTrackpad)
     let phoneInput = MacPhoneInputModel()
     _phoneInput = State(initialValue: phoneInput)
     let dndSync = MacDndSyncModel()
@@ -273,6 +286,11 @@ struct AniCeApp: App {
     _pairing = State(initialValue: pairing)
     _session = State(initialValue: session)
     let appDelegate = delegate
+    screenMirroring.onOpenControlSetup = { [weak keyboardTrackpad, weak navigation, weak appDelegate] peer in
+      keyboardTrackpad?.selectMirroredPeer(peer)
+      navigation?.openFeature(.keyboardTrackpad)
+      appDelegate?.openMainFromCompanion()
+    }
     let transferNotifier = MacTransferNotifier(model: transfer, openMainWindow: { [weak navigation, weak appDelegate] in
       navigation?.openFeature(.files)
       appDelegate?.openMainFromCompanion()
