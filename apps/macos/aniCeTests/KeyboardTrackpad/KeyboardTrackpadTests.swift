@@ -3,6 +3,7 @@
 import CryptoKit
 import AppKit
 import Foundation
+import os
 import XCTest
 import Observation
 import SwiftUI
@@ -751,7 +752,7 @@ final class KeyboardTrackpadTests: XCTestCase {
     XCTAssertEqual(transport.writes, [.keyboard(0, [4]), .keyboard(0, [])])
   }
 
-  @MainActor func testViewerPadRequiresExplicitArmAndKeepsMacShortcutsLocal() throws {
+  @MainActor func testViewerClickRearmsControlWithoutSendingAClickAndKeepsMacShortcutsLocal() throws {
     let peer = try phone("Phone")
     let transport = FakeKeyboardTrackpadTransport()
     transport.devices = [paired(peer)]
@@ -762,20 +763,53 @@ final class KeyboardTrackpadTests: XCTestCase {
     let pad = MousePadNSView(frame: frame)
     pad.mirroredPeer = peer
     pad.model = model
+    var captures = 0
+    let releases = OSAllocatedUnfairLock(initialState: 0)
+    pad.captureVideoPointer = { _ in
+      captures += 1
+      return { releases.withLock { $0 += 1 } }
+    }
     model.enterPanel(id: pad.presentationID, automaticallyConnect: false, refreshPairedDevices: false)
     let window = KeyboardTrackpadTestWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = pad
     defer { window.contentView = nil }
-    let click = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 130, y: 200),
-      modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
-      clickCount: 1, pressure: 1))
-    pad.mouseDown(with: click)
+    func mouse(_ type: NSEvent.EventType, at point: NSPoint = NSPoint(x: 130, y: 200)) throws -> NSEvent {
+      try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0))
+    }
+    let down = try mouse(.leftMouseDown)
+    let up = try mouse(.leftMouseUp)
+    XCTAssertTrue(pad.acceptsFirstMouse(for: down))
+    pad.mouseDown(with: try mouse(.leftMouseDown, at: NSPoint(x: -10, y: 200)))
     XCTAssertFalse(model.isControlling)
-    XCTAssertTrue(transport.writes.isEmpty)
 
-    pad.armMirroringControl()
+    pad.mouseDown(with: down)
+    pad.mouseDragged(with: try mouse(.leftMouseDragged, at: NSPoint(x: 160, y: 200)))
+    XCTAssertEqual(captures, 0, "A press and drag that activates the viewer must stay local.")
+    pad.mouseUp(with: up)
     XCTAssertTrue(window.firstResponder === pad)
     XCTAssertTrue(model.isControlling(owner: pad.captureOwner))
+    XCTAssertTrue(transport.writes.isEmpty)
+    XCTAssertEqual(captures, 1)
+    XCTAssertEqual(releases.withLock { $0 }, 0)
+
+    NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+    XCTAssertFalse(model.isControlling)
+    XCTAssertEqual(releases.withLock { $0 }, 1)
+    XCTAssertEqual(transport.writes, [.keyboard(0, []), .mouse(0, 0, 0, 0)])
+    transport.writes.removeAll()
+
+    pad.mouseMoved(with: try mouse(.mouseMoved))
+    pad.mouseDown(with: down)
+    pad.mouseUp(with: up)
+    XCTAssertTrue(model.isControlling(owner: pad.captureOwner))
+    XCTAssertEqual(captures, 2)
+    XCTAssertTrue(transport.writes.isEmpty, "The click that restores control must stay local.")
+    pad.mouseDown(with: down)
+    pad.mouseUp(with: up)
+    XCTAssertEqual(transport.writes, [.mouse(1, 0, 0, 0), .mouse(0, 0, 0, 0)])
+    transport.writes.removeAll()
+
     let close = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
       windowNumber: window.windowNumber, context: nil, characters: "w", charactersIgnoringModifiers: "w",
       isARepeat: false, keyCode: 13))
@@ -787,7 +821,131 @@ final class KeyboardTrackpadTests: XCTestCase {
       isARepeat: false, keyCode: 53))
     pad.keyDown(with: escape)
     XCTAssertFalse(model.isControlling)
+    XCTAssertEqual(releases.withLock { $0 }, 2)
     XCTAssertEqual(transport.writes, [.keyboard(0, []), .mouse(0, 0, 0, 0)])
+
+    transport.writes.removeAll()
+    pad.mouseDown(with: down)
+    pad.mouseUp(with: up)
+    pad.mouseDown(with: down)
+    pad.isHidden = true
+    XCTAssertEqual(releases.withLock { $0 }, 3)
+    XCTAssertFalse(model.isControlling)
+    XCTAssertEqual(transport.writes, [.mouse(1, 0, 0, 0), .keyboard(0, []), .mouse(0, 0, 0, 0)])
+  }
+
+  @MainActor func testViewerSendsRelativeMotionWhileTheMacPointerIsParked() throws {
+    let peer = try phone("Phone")
+    let transport = FakeKeyboardTrackpadTransport()
+    transport.devices = [paired(peer)]
+    let model = readyModel(peer: peer, transport: transport)
+    defer { model.shutdown() }
+    model.connect()
+    model.pointerSpeed = .fast
+    let frame = NSRect(x: 0, y: 0, width: 260, height: 400)
+    let pad = MousePadNSView(frame: frame)
+    pad.mirroredPeer = peer
+    pad.model = model
+    var anchor: NSPoint?
+    pad.captureVideoPointer = { point in
+      anchor = point
+      return {}
+    }
+    model.enterPanel(id: pad.presentationID, automaticallyConnect: false, refreshPairedDevices: false)
+    let window = KeyboardTrackpadTestWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.contentView = pad
+    defer { window.contentView = nil }
+    func move(deltaX x: Int64, deltaY y: Int64) throws -> NSEvent {
+      let event = try XCTUnwrap(NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: 100, y: 200),
+        modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+        eventNumber: 0, clickCount: 0, pressure: 0))
+      let cgEvent = try XCTUnwrap(event.cgEvent)
+      cgEvent.setIntegerValueField(.mouseEventDeltaX, value: x)
+      cgEvent.setIntegerValueField(.mouseEventDeltaY, value: y)
+      return try XCTUnwrap(NSEvent(cgEvent: cgEvent))
+    }
+    pad.armMirroringControl()
+    XCTAssertEqual(anchor, window.convertPoint(toScreen: NSPoint(x: 130, y: 200)))
+    pad.mouseMoved(with: try move(deltaX: 300, deltaY: 0))
+    XCTAssertTrue(transport.writes.isEmpty, "A huge synthetic warp jump is discarded.")
+    pad.mouseMoved(with: try move(deltaX: 8, deltaY: -4))
+    XCTAssertEqual(transport.writes, [.mouse(0, 8, -4, 0)])
+    pad.stopInput()
+  }
+
+  @MainActor func testViewerCapturesThePointerOnlyWhileTheBluetoothRequestStillOwnsFocus() async throws {
+    let peer = try phone("Phone")
+    let transport = FakeKeyboardTrackpadTransport()
+    transport.devices = [paired(peer)]
+    transport.deferConnect = true
+    let model = readyModel(peer: peer, transport: transport, lifecycleCenter: NotificationCenter())
+    defer { model.shutdown() }
+    let frame = NSRect(x: 0, y: 0, width: 260, height: 400)
+    let pad = MousePadNSView(frame: frame)
+    pad.mirroredPeer = peer
+    pad.model = model
+    let captured = expectation(description: "Native pointer captured after Bluetooth connects")
+    let released = expectation(description: "Native pointer restored when the HID owner stops")
+    var captureCount = 0
+    pad.captureVideoPointer = { _ in
+      captureCount += 1
+      captured.fulfill()
+      return { released.fulfill() }
+    }
+    model.enterPanel(id: pad.presentationID, automaticallyConnect: false, refreshPairedDevices: false)
+    let window = KeyboardTrackpadTestWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.contentView = pad
+    defer { window.contentView = nil }
+
+    pad.armMirroringControl()
+    XCTAssertTrue(model.isPending(owner: pad.captureOwner))
+    NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
+    XCTAssertFalse(model.isPending(owner: pad.captureOwner))
+    transport.finishConnect()
+    XCTAssertEqual(model.phase, .connectedIdle)
+    XCTAssertFalse(model.isControlling)
+    XCTAssertEqual(captureCount, 0)
+
+    model.disconnect()
+    pad.armMirroringControl()
+    XCTAssertTrue(model.isPending(owner: pad.captureOwner))
+    transport.finishConnect()
+    await fulfillment(of: [captured], timeout: 1)
+
+    model.applicationWasInterrupted()
+    await fulfillment(of: [released], timeout: 1)
+    XCTAssertEqual(captureCount, 1)
+    XCTAssertFalse(model.isControlling)
+  }
+
+  @MainActor func testViewerFastMotionSplitsWithoutTruncationBeforeClick() throws {
+    let peer = try phone("Phone")
+    let transport = FakeKeyboardTrackpadTransport()
+    transport.devices = [paired(peer)]
+    let model = readyModel(peer: peer, transport: transport, lifecycleCenter: NotificationCenter())
+    defer { model.shutdown() }
+    model.pointerSpeed = .standard
+    model.connect()
+    let owner = KeyboardTrackpadCaptureOwner(presentationID: UUID(), inputID: UUID(),
+      surface: .pad, mirroredPeer: peer)
+    model.enterPanel(id: owner.presentationID, automaticallyConnect: false, refreshPairedDevices: false)
+    model.requestControl(owner: owner)
+    transport.completeWrites = false
+
+    model.pointerMoved(deltaX: 8, deltaY: 0, owner: owner)
+    model.pointerMoved(deltaX: 400, deltaY: 0, owner: owner)
+    model.pointerButtonDown(owner: owner)
+    model.pointerButtonUp(owner: owner)
+
+    // Viewer scaling (0.55x) turns 8 -> 4 and 400 -> 220 (drained as 127 + 93 without waiting for the 60 Hz timer).
+    transport.finishWrite()
+    XCTAssertEqual(transport.writes, [.mouse(0, 4, 0, 0), .mouse(0, 127, 0, 0)])
+    transport.finishWrite()
+    XCTAssertEqual(transport.writes, [.mouse(0, 4, 0, 0), .mouse(0, 127, 0, 0), .mouse(0, 93, 0, 0)])
+    transport.finishWrite()
+    transport.finishWrite()
+    XCTAssertEqual(Array(transport.writes.suffix(2)), [.mouse(1, 0, 0, 0), .mouse(0, 0, 0, 0)])
+    XCTAssertTrue(model.isControlling(owner: owner))
   }
 
   @MainActor func testNavigationCancellationWaitsForPressThenSendsOneRelease() throws {

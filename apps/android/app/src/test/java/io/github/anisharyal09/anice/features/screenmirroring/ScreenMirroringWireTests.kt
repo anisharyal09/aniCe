@@ -43,7 +43,7 @@ class ScreenMirroringWireTests {
             assertTrue(name, encoded.size <= maxBytes)
             kinds.add(message.kind)
         }
-        assertEquals((0L..7L).toSet(), kinds)
+        assertEquals((0L..10L).toSet(), kinds)
 
         for (index in 0 until invalid.length()) {
             val row = invalid.getJSONObject(index)
@@ -98,6 +98,9 @@ class ScreenMirroringWireTests {
         val start = ScreenMirroringMessage.start(streamId, 720, 1600, 0, 60)
         assertNull(AudioSharingMessage.decode(start.encode()))
         assertNull(PhoneAudioMessage.decode(start.encode()))
+        val shared = ScreenMirroringMessage.audioCapability(enabled = true)
+        assertNull(AudioSharingMessage.decode(shared.encode()))
+        assertNull(PhoneAudioMessage.decode(shared.encode()))
         val audio = AudioSharingMessage.capability(enabled = true)
         assertNull(ScreenMirroringMessage.decode(audio.encode()))
     }

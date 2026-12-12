@@ -130,40 +130,14 @@ final class ScreenMirroringDecoder: @unchecked Sendable {
     ptsUs: Int64,
     formatDescription: CMVideoFormatDescription
   ) throws -> CMSampleBuffer {
-    var blockBuffer: CMBlockBuffer?
-    let count = payload.count
-    var status = CMBlockBufferCreateWithMemoryBlock(
-      allocator: kCFAllocatorDefault,
-      memoryBlock: nil,
-      blockLength: count,
-      blockAllocator: kCFAllocatorDefault,
-      customBlockSource: nil,
-      offsetToData: 0,
-      dataLength: count,
-      flags: 0,
-      blockBufferOut: &blockBuffer)
-    guard status == kCMBlockBufferNoErr, let block = blockBuffer else {
-      throw ScreenMirroringDecodeError.blockBufferFailed(status)
-    }
-    status = payload.withUnsafeBytes { raw in
-      guard let base = raw.baseAddress else { return kCMBlockBufferBadLengthParameterErr }
-      return CMBlockBufferReplaceDataBytes(
-        with: base,
-        blockBuffer: block,
-        offsetIntoDestination: 0,
-        dataLength: count)
-    }
-    guard status == kCMBlockBufferNoErr else {
-      throw ScreenMirroringDecodeError.blockBufferFailed(status)
-    }
-
+    let block = try makeScreenMirroringBlockBuffer(payload)
     var timing = CMSampleTimingInfo(
       duration: .invalid,
       presentationTimeStamp: CMTime(value: ptsUs, timescale: 1_000_000),
       decodeTimeStamp: .invalid)
-    var sampleSize = count
+    var sampleSize = payload.count
     var sampleBuffer: CMSampleBuffer?
-    status = CMSampleBufferCreateReady(
+    let status = CMSampleBufferCreateReady(
       allocator: kCFAllocatorDefault,
       dataBuffer: block,
       formatDescription: formatDescription,
@@ -178,4 +152,34 @@ final class ScreenMirroringDecoder: @unchecked Sendable {
     }
     return ready
   }
+}
+
+func makeScreenMirroringBlockBuffer(_ payload: Data) throws -> CMBlockBuffer {
+  var blockBuffer: CMBlockBuffer?
+  let count = payload.count
+  var status = CMBlockBufferCreateWithMemoryBlock(
+    allocator: kCFAllocatorDefault,
+    memoryBlock: nil,
+    blockLength: count,
+    blockAllocator: kCFAllocatorDefault,
+    customBlockSource: nil,
+    offsetToData: 0,
+    dataLength: count,
+    flags: 0,
+    blockBufferOut: &blockBuffer)
+  guard status == kCMBlockBufferNoErr, let block = blockBuffer else {
+    throw ScreenMirroringDecodeError.blockBufferFailed(status)
+  }
+  status = payload.withUnsafeBytes { raw in
+    guard let base = raw.baseAddress else { return kCMBlockBufferBadLengthParameterErr }
+    return CMBlockBufferReplaceDataBytes(
+      with: base,
+      blockBuffer: block,
+      offsetIntoDestination: 0,
+      dataLength: count)
+  }
+  guard status == kCMBlockBufferNoErr else {
+    throw ScreenMirroringDecodeError.blockBufferFailed(status)
+  }
+  return block
 }

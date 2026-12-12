@@ -9,7 +9,10 @@ screen-mirroring =
   ["aniCe screen mirroring", 1, 4, codec-config] /
   ["aniCe screen mirroring", 1, 5, frame] /
   ["aniCe screen mirroring", 1, 6, feedback] /
-  ["aniCe screen mirroring", 1, 7, stop]
+  ["aniCe screen mirroring", 1, 7, stop] /
+  ["aniCe screen mirroring audio", 1, 8, audio-capability] /
+  ["aniCe screen mirroring audio", 1, 9, audio-state] /
+  ["aniCe screen mirroring audio", 1, 10, audio-packet]
 
 capability = [
   max-long-edge: long-edge,
@@ -67,6 +70,22 @@ feedback = [
 stop = [
   stream-id: uuid,
   reason: 0..8
+]
+
+audio-capability = [
+  enabled: bool
+]
+
+audio-state = [
+  stream-id: uuid,
+  available: bool
+]
+
+audio-packet = [
+  stream-id: uuid,
+  generation: generation,
+  pts-us: uint63,
+  pcm: bstr .size 3840
 ]
 
 ; Even integer constraints (value % 2 == 0) are enforced semantically alongside these bounds.

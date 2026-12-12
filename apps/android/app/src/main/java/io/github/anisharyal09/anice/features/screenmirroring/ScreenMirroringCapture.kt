@@ -18,13 +18,19 @@ import android.util.DisplayMetrics
 import android.view.Surface
 import android.view.WindowManager
 import io.github.anisharyal09.anice.BuildConfig
+import io.github.anisharyal09.anice.features.audiosharing.AudioSharingAudioWorker
+import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioCapture
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 internal enum class ScreenMirroringStopCause { LOCAL, REVOKED, FAILURE }
 
 internal interface ScreenMirroringCaptureCallbacks {
     fun onCodecConfig(generation: Long, profile: ScreenMirroringProfile, params: H264ParameterSets)
     fun onEncodedFrame(frame: ScreenMirroringEncodedFrame)
+    fun onAudioPacket(ptsUs: Long, pcm: ByteArray)
+    fun onAudioUnavailable()
     fun onStopped(cause: ScreenMirroringStopCause, detail: String?)
 }
 
@@ -34,6 +40,7 @@ internal interface ScreenMirroringCaptureControl {
     fun switchToFallbackProfile()
     fun pauseForwarding()
     fun resumeForwarding()
+    fun stopAudio() = Unit
     fun close()
     val available: Boolean
 }
@@ -47,9 +54,11 @@ internal class ScreenMirroringCapture(
     private val context: Context,
     private val projection: MediaProjection,
     private val callbacks: ScreenMirroringCaptureCallbacks,
+    private val includeAudio: Boolean,
 ) : ScreenMirroringCaptureControl {
     private val lock = Any()
     private val closed = AtomicBoolean(false)
+    private val keyframeRequestQueued = AtomicBoolean(false)
     private var forwardingPaused = false
     private var generation = 0L
     private var sequence = 0L
@@ -68,6 +77,9 @@ internal class ScreenMirroringCapture(
     private var lastSourceHeight = 0
     private var displayDensityDpi = DisplayMetrics.DENSITY_DEFAULT
     private var usingFallback = false
+    private var audioDisabled = false
+    private var audioCapture: PhoneAudioCapture? = null
+    private var audioWorker: AudioSharingAudioWorker? = null
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -114,8 +126,10 @@ internal class ScreenMirroringCapture(
     }
 
     override fun requestKeyframe() {
-        if (closed.get()) return
-        workerHandler?.post {
+        val handler = workerHandler ?: return
+        if (closed.get() || !keyframeRequestQueued.compareAndSet(false, true)) return
+        val posted = handler.post {
+            keyframeRequestQueued.set(false)
             if (closed.get()) return@post
             try {
                 val params = Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }
@@ -123,6 +137,7 @@ internal class ScreenMirroringCapture(
             } catch (_: Exception) {
             }
         }
+        if (!posted) keyframeRequestQueued.set(false)
     }
 
     override fun switchToFallbackProfile() {
@@ -182,9 +197,56 @@ internal class ScreenMirroringCapture(
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, workerHandler,
                 ) ?: throw IllegalStateException("VirtualDisplay could not be created")
             }
+            if (includeAudio) startAudioCapture()
         } catch (error: Exception) {
             teardown(ScreenMirroringStopCause.FAILURE, error.message ?: "Screen encoder could not start.")
         }
+    }
+
+    private fun startAudioCapture() {
+        try {
+            synchronized(lock) {
+                if (closed.get() || audioDisabled) return
+                val native = PhoneAudioCapture(context, projection, ownsProjection = false, onStopped = {
+                    disableAudio()
+                })
+                audioCapture = native
+                val worker = AudioSharingAudioWorker("aniCe mirroring audio capture")
+                audioWorker = worker
+                CoroutineScope(worker.dispatcher).launch {
+                    try {
+                        native.prepare()
+                        native.runTimestamped(callbacks::onAudioPacket)
+                    } catch (_: Exception) {
+                        native.close()
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            disableAudio()
+        }
+    }
+
+    override fun stopAudio() {
+        closeAudio()
+    }
+
+    private fun disableAudio() {
+        if (closeAudio()) callbacks.onAudioUnavailable()
+    }
+
+    private fun closeAudio(): Boolean {
+        val owned = synchronized(lock) {
+            if (audioDisabled) return false
+            audioDisabled = true
+            (audioCapture to audioWorker).also {
+                audioCapture = null
+                audioWorker = null
+            }
+        }
+        owned.first?.close()
+        owned.second?.close()
+        return true
     }
 
     private fun resizeCapture(width: Int, height: Int) {
@@ -281,23 +343,27 @@ internal class ScreenMirroringCapture(
                 setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
                 setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
             }
-            var codec: MediaCodec? = null
-            var surface: Surface? = null
-            try {
-                val candidate = MediaCodec.createByCodecName(info.name)
-                codec = candidate
-                candidate.setCallback(EncoderCallback(candidate, aligned), workerHandler)
-                candidate.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                surface = candidate.createInputSurface()
-                candidate.start()
-                if (BuildConfig.MIRRORING_COMPARISON) {
-                    android.util.Log.i("AniCeMirroring", "encoder=${info.name} width=${aligned.width} height=${aligned.height} " +
-                        "target_fps=${aligned.fps} bitrate_bps=${aligned.bitrateBps} pacing=${BuildConfig.MIRRORING_TRANSFER_PACING}")
+            // Some vendor codecs reject latency hints rather than ignoring them.
+            val lowLatencyFormat = MediaFormat(format).apply { setInteger(MediaFormat.KEY_LATENCY, 1) }
+            for (configuration in listOf(lowLatencyFormat, format)) {
+                var codec: MediaCodec? = null
+                var surface: Surface? = null
+                try {
+                    val candidate = MediaCodec.createByCodecName(info.name)
+                    codec = candidate
+                    candidate.setCallback(EncoderCallback(candidate, aligned), workerHandler)
+                    candidate.configure(configuration, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                    surface = candidate.createInputSurface()
+                    candidate.start()
+                    if (BuildConfig.MIRRORING_COMPARISON) {
+                        android.util.Log.i("AniCeMirroring", "encoder=${info.name} width=${aligned.width} height=${aligned.height} " +
+                            "target_fps=${aligned.fps} bitrate_bps=${aligned.bitrateBps} pacing=${BuildConfig.MIRRORING_TRANSFER_PACING}")
+                    }
+                    return Triple(candidate, aligned, surface)
+                } catch (error: Exception) {
+                    releaseCodecQuietly(codec, surface)
+                    lastError = error
                 }
-                return Triple(candidate, aligned, surface)
-            } catch (error: Exception) {
-                releaseCodecQuietly(codec, surface)
-                lastError = error
             }
         }
         throw IllegalStateException("No hardware H.264 encoder supports this mirroring profile.", lastError)
@@ -341,6 +407,10 @@ internal class ScreenMirroringCapture(
 
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
             if (closed.get() || synchronized(lock) { encoder !== codecRef }) return
+            if (BuildConfig.MIRRORING_COMPARISON) {
+                val latency = runCatching { format.getInteger(MediaFormat.KEY_LATENCY) }.getOrNull() ?: "na"
+                android.util.Log.i("AniCeMirroring", "encoder_latency_frames=$latency")
+            }
             val csd0 = format.getByteBuffer("csd-0")?.let { copyByteBuffer(it) }
             val csd1 = format.getByteBuffer("csd-1")?.let { copyByteBuffer(it) }
             val params = H264Framing.extractParameterSets(csd0, csd1) ?: return
@@ -374,6 +444,10 @@ internal class ScreenMirroringCapture(
                             avcc.inlineParameterSets?.let { updateCodecConfig(profile, it) }
                             if (currentParams == null || generation == 0L) return
                             val ptsUs = info.presentationTimeUs.coerceAtLeast(0L)
+                            if (includeAudio && encodedAtNanos / 1000 - ptsUs !in -5_000L..1_000_000L) {
+                                // A vendor encoder may use a different epoch; never play unsynchronized audio.
+                                disableAudio()
+                            }
                             callbacks.onEncodedFrame(
                                 ScreenMirroringEncodedFrame(
                                     generation = generation,
@@ -429,6 +503,7 @@ internal class ScreenMirroringCapture(
 
     private fun teardown(cause: ScreenMirroringStopCause, detail: String?) {
         if (!closed.compareAndSet(false, true)) return
+        stopAudio()
         val oldCodec: MediaCodec?
         val oldSurface: Surface?
         val oldDisplay: VirtualDisplay?

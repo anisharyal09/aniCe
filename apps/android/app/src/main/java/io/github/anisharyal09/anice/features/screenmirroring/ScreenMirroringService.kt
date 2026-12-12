@@ -92,6 +92,7 @@ class ScreenMirroringService : Service() {
                 ScreenMirroringCapture(
                     context = this,
                     projection = mediaProjection,
+                    includeAudio = ticket.includeAudio,
                     callbacks = object : ScreenMirroringCaptureCallbacks {
                         override fun onCodecConfig(
                             generation: Long,
@@ -103,6 +104,14 @@ class ScreenMirroringService : Service() {
 
                         override fun onEncodedFrame(frame: ScreenMirroringEncodedFrame) {
                             controller.onEncodedFrame(ticket, frame)
+                        }
+
+                        override fun onAudioPacket(ptsUs: Long, pcm: ByteArray) {
+                            controller.onAudioPacket(ticket, ptsUs, pcm)
+                        }
+
+                        override fun onAudioUnavailable() {
+                            handler.post { controller.onAudioUnavailable(ticket) }
                         }
 
                         override fun onStopped(cause: ScreenMirroringStopCause, detail: String?) {
@@ -135,9 +144,11 @@ class ScreenMirroringService : Service() {
             startWake(ticket)
             notificationJob = scope.launch {
                 var displayedState = 1L
+                var displayedAudio: Boolean? = null
                 while (request === ticket && controller.request(id, instance) === ticket) {
-                    if (displayedState != controller.state) {
+                    if (displayedState != controller.state || displayedAudio != controller.audioShared) {
                         displayedState = controller.state
+                        displayedAudio = controller.audioShared
                         manager.notify(ID, notification(ticket))
                     }
                     delay(1000L)
@@ -202,7 +213,10 @@ class ScreenMirroringService : Service() {
             .setContentTitle(getString(R.string.screen_mirroring_notification_title))
             .setContentText(
                 when (controller.state) {
-                    2L -> getString(R.string.screen_mirroring_notification_active, ticket.descriptor.peer.displayName)
+                    2L -> getString(
+                        if (controller.audioShared == true) R.string.screen_mirroring_notification_active_audio
+                        else R.string.screen_mirroring_notification_active, ticket.descriptor.peer.displayName,
+                    )
                     4L -> getString(R.string.screen_mirroring_renewing)
                     else -> getString(R.string.screen_mirroring_preparing)
                 },

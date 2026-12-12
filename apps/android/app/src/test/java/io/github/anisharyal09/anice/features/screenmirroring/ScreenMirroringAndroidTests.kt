@@ -138,24 +138,87 @@ class ScreenMirroringAndroidTests {
         assertEquals(3, window.inFlightCount)
         assertEquals(1468, window.inFlightByteCount)
 
-        // 4th frame sits in 1-frame pending slot; 5th P-frame triggers drop + IDR request.
+        // A later drop leaves the still-decodable pending frame available when credit returns.
         assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 5, 66_666, false, ByteArray(200))))
         assertNull(window.takeNextToSend())
         assertTrue(window.offer(ScreenMirroringEncodedFrame(1, 6, 83_333, false, ByteArray(200))))
         assertTrue(window.isAwaitingKeyframe)
-
-        // Subsequent P-frame stays dropped until IDR arrives.
         assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 7, 100_000, false, ByteArray(200))))
+        assertEquals(3L, window.droppedFrames)
 
-        // ACK frees capacity; fresh IDR carries KEYFRAME | DISCONTINUITY.
         window.acknowledge(1, 4)
-        assertEquals(0, window.inFlightCount)
+        val queued = requireNotNull(window.takeNextToSend())
+        assertEquals(5L, queued.frame.sequence)
+        assertEquals(0L, queued.flags)
         assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 8, 116_666, true, ByteArray(400))))
         val recovered = requireNotNull(window.takeNextToSend())
         assertEquals(
             ScreenMirroringMessage.FRAME_FLAG_KEYFRAME or ScreenMirroringMessage.FRAME_FLAG_DISCONTINUITY,
             recovered.flags,
         )
+    }
+
+    @Test
+    fun stalePendingFrameIsDroppedAndRejectCanRecoverWithAnAlreadyQueuedIdr() {
+        val window = ScreenMirroringSendWindow()
+        window.reset(1)
+        val idr = ScreenMirroringEncodedFrame(1, 1, 0, true, byteArrayOf(1), encodedAtNanos = 1_000_000)
+        assertFalse(window.offer(idr))
+        // Keep the only recovery picture if the source went idle.
+        assertFalse(window.expirePending(200_000_000))
+        assertNotNull(window.takeNextToSend())
+
+        assertFalse(window.offer(idr.copy(sequence = 2, isKeyframe = false)))
+        assertFalse(window.expirePending(151_000_000))
+        assertTrue(window.expirePending(151_000_001))
+        assertNull(window.takeNextToSend())
+        assertFalse(window.offer(idr.copy(sequence = 3, isKeyframe = false)))
+        assertNull(window.takeNextToSend())
+        window.acknowledge(1, 1)
+
+        assertFalse(window.offer(idr.copy(sequence = 4)))
+        val first = requireNotNull(window.takeNextToSend())
+        assertEquals(ScreenMirroringMessage.FRAME_FLAG_KEYFRAME or ScreenMirroringMessage.FRAME_FLAG_DISCONTINUITY, first.flags)
+        assertFalse(window.offer(idr.copy(sequence = 5)))
+        // The queued keyframe can recover without another encoder request or a reset marker.
+        assertFalse(window.reject(1, 4))
+        assertEquals(0, window.inFlightCount)
+        val replacement = requireNotNull(window.takeNextToSend())
+        assertEquals(5L, replacement.frame.sequence)
+        assertEquals(ScreenMirroringMessage.FRAME_FLAG_KEYFRAME, replacement.flags)
+    }
+
+    @Test
+    fun sustainedSenderDropsSwitchProfileOnceButABriefBurstDoesNot() = runBlocking {
+        var clock = 1_000L
+        val controller = ScreenMirroringController(now = { clock }, dispatcher = Dispatchers.Unconfined,
+            automaticTicks = false)
+        val descriptor = ChannelDescriptor("profile-4", "lan", macPeer, SessionProfile.LAN_TRANSFER_512.maximumPlaintext)
+        val channel = FakeChannel(descriptor) { clock }
+        controller.available(channel)
+        controller.handle(descriptor, ScreenMirroringMessage.capability(1600, 60, 262144, true).encode())
+        lateinit var request: ScreenMirroringRequest
+        controller.startService = { ticket, _ -> request = ticket }
+        controller.completeConsent(requireNotNull(controller.requestConsent()), ScreenMirroringGrant(-1, Any()))
+        val capture = FakeCaptureControl()
+        assertTrue(controller.serviceAttached(request, Any(), capture))
+        controller.handle(descriptor, ScreenMirroringMessage.startResult(request.id, 0).encode())
+        val params = H264ParameterSets(byteArrayOf(0x67), byteArrayOf(0x68))
+        controller.onCodecConfig(request, 1, ScreenMirroringProfile(736, 1600, 60, 6_000_000), params)
+        val idr = ScreenMirroringEncodedFrame(1, 1, 0, true, byteArrayOf(1))
+        controller.onEncodedFrame(request, idr)
+        for (sequence in 2L..25L) {
+            controller.onEncodedFrame(request, idr.copy(sequence = sequence, isKeyframe = false))
+        }
+        assertEquals(0, capture.fallbackSwitches)
+
+        clock += 500
+        controller.onEncodedFrame(request, idr.copy(sequence = 26, isKeyframe = false))
+        controller.onEncodedFrame(request, idr.copy(sequence = 27, isKeyframe = false))
+        assertEquals(1, capture.fallbackSwitches)
+        assertEquals(1, capture.keyframeRequests)
+        assertTrue(controller.active)
+        controller.stop()
     }
 
     @Test
@@ -303,6 +366,74 @@ class ScreenMirroringAndroidTests {
         assertEquals(recovered, channel.sent.last())
         controller.capacityAvailable(descriptor)
         assertEquals(ScreenMirroringMessage.KIND_STOP, channel.sent.last().kind)
+    }
+
+    @Test
+    fun audioRequiresLocalOptInAndOnlySendsCurrentPacketsAcrossBackpressureAndRenewal() = runBlocking {
+        var clock = 1_000L
+        val controller = ScreenMirroringController(now = { clock }, dispatcher = Dispatchers.Unconfined,
+            automaticTicks = false)
+        val descriptor = ChannelDescriptor("profile-4", "lan", macPeer, SessionProfile.LAN_TRANSFER_512.maximumPlaintext)
+        val channel = FakeChannel(descriptor) { clock }
+        controller.available(channel)
+        controller.handle(descriptor, ScreenMirroringMessage.capability(1600, 60, 262144, true).encode())
+        val videoOnly = requireNotNull(controller.requestConsent(includeAudio = true))
+        assertFalse(controller.consentIncludesAudio(videoOnly))
+        controller.cancelConsent(videoOnly)
+        controller.handle(descriptor, ScreenMirroringMessage.audioCapability(enabled = true).encode())
+        val stillVideoOnly = requireNotNull(controller.requestConsent())
+        assertFalse(controller.consentIncludesAudio(stillVideoOnly))
+        controller.cancelConsent(stillVideoOnly)
+
+        lateinit var request: ScreenMirroringRequest
+        controller.startService = { ticket, _ -> request = ticket }
+        val consent = requireNotNull(controller.requestConsent(includeAudio = true))
+        assertTrue(controller.consentIncludesAudio(consent))
+        controller.completeConsent(consent, ScreenMirroringGrant(-1, Any()))
+        assertTrue(request.includeAudio)
+        assertTrue(controller.serviceAttached(request, Any(), FakeCaptureControl()))
+        controller.handle(descriptor, ScreenMirroringMessage.startResult(request.id, 0).encode())
+        val profile = ScreenMirroringProfile(720, 1600, 60, 6_000_000)
+        val params = H264ParameterSets(byteArrayOf(0x67), byteArrayOf(0x68))
+        val pcm = ByteArray(ScreenMirroringMessage.AUDIO_PCM_BYTES)
+        fun keyframe(generation: Long, sequence: Long, ptsUs: Long) {
+            controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(generation, sequence, ptsUs, true, byteArrayOf(1)))
+        }
+        fun audio() = channel.sent.filter { it.kind == ScreenMirroringMessage.KIND_AUDIO_PACKET }
+
+        controller.onCodecConfig(request, 1, profile, params)
+        controller.onAudioPacket(request, 100_000, pcm)
+        assertTrue(audio().isEmpty())
+        keyframe(1, 1, 100_000)
+        channel.refuseNextKind = ScreenMirroringMessage.KIND_AUDIO_PACKET
+        controller.onAudioPacket(request, 100_000, pcm)
+        assertEquals(ScreenMirroringMessage.audioState(request.id, available = true), channel.sent.last())
+        for (pts in 120_000L..200_000L step 20_000L) controller.onAudioPacket(request, pts, pcm)
+        controller.capacityAvailable(descriptor)
+        assertEquals(listOf(160_000L, 180_000L, 200_000L), audio().map { it.number(2) })
+        controller.onAudioPacket(request, 200_000, pcm)
+        assertEquals(3, audio().size)
+
+        channel.maintenance.update(SessionMaintenanceSnapshot(revision = 1, sinceMillis = clock, elapsedMillis = 0))
+        controller.tick()
+        clock += 500
+        channel.maintenance.update(SessionMaintenanceSnapshot(revision = 2, sinceMillis = null, elapsedMillis = 500))
+        controller.capacityAvailable(descriptor)
+        controller.onAudioPacket(request, 700_000, pcm)
+        assertEquals(3, audio().size)
+        controller.onCodecConfig(request, 2, profile, params)
+        keyframe(2, 2, 740_000)
+        controller.onAudioPacket(request, 720_000, pcm)
+        assertEquals("PCM older than the new picture must not be relabeled.", 3, audio().size)
+        controller.onAudioPacket(request, 740_000, pcm)
+        assertEquals(2L, audio().last().number(1))
+
+        controller.onAudioUnavailable(request)
+        assertEquals(ScreenMirroringMessage.audioState(request.id, available = false), channel.sent.last())
+        controller.onAudioPacket(request, 760_000, pcm)
+        assertEquals(4, audio().size)
+        assertTrue(controller.active)
+        controller.stop()
     }
 
     @Test

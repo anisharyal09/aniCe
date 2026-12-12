@@ -250,6 +250,9 @@ struct FeaturesView: View {
         Text(peer.displayName).font(.system(size: 14 * fontScale, weight: .medium))
       }
       Text(screenMirroring.status).font(.system(size: 13 * fontScale))
+      if let notice = screenMirroring.audioNotice {
+        Text(notice).font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+      }
       if screenMirroring.active {
         Button("Stop mirroring") { screenMirroring.stop() }.buttonStyle(AniCeButtonStyle())
       } else if screenMirroring.invitePending {

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Verifies Mac screen mirroring session lifecycle, aspect-fit geometry, generation fencing, and real VideoToolbox decode.
+import AppKit
 import CoreMedia
 import CoreVideo
 import Foundation
 import os
+import QuartzCore
 import VideoToolbox
 import XCTest
 @testable import aniCe
@@ -39,6 +41,21 @@ final class MacScreenMirroringTests: XCTestCase {
     }
   }
 
+  private final class FakePlayback: ScreenMirroringPlaying {
+    var audioPTS = [Int64]()
+    var videoPTS = [Int64]()
+    var resets = 0
+    var stops = 0
+
+    func appendAudio(_ pcm: Data, ptsUs: Int64) -> Bool {
+      audioPTS.append(ptsUs)
+      return true
+    }
+    func appendVideo(_ image: CVPixelBuffer, rotation: Int, ptsUs: Int64) { videoPTS.append(ptsUs) }
+    func reset() { resets += 1 }
+    func stop() { stops += 1 }
+  }
+
   func testAspectFitRectCentersPortraitAndLandscapeCorrectly() {
     let portraitInWide = ScreenMirroringMetalView.aspectFitRect(
       contentWidth: 720, contentHeight: 1600, containerWidth: 1600, containerHeight: 1600)
@@ -55,6 +72,26 @@ final class MacScreenMirroringTests: XCTestCase {
     XCTAssertEqual(landscapeInSquare.origin.y, 250, accuracy: 0.5)
   }
 
+  func testViewerLocksTheVideoAreaToTheRotatedCaptureAspect() throws {
+    let controller = ScreenMirroringWindowController()
+    let window = try XCTUnwrap(controller.window)
+    let accessory = NSTitlebarAccessoryViewController()
+    accessory.automaticallyAdjustsSize = false
+    accessory.view = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 40))
+    window.addTitlebarAccessoryViewController(accessory)
+    defer { controller.dismiss() }
+
+    controller.updateVideoGeometry(width: 800, height: 1600, rotation: 0)
+    XCTAssertEqual(window.contentAspectRatio, NSSize(width: 800, height: 1600))
+    var size = try XCTUnwrap(window.contentView?.bounds.size)
+    XCTAssertEqual(size.width, size.height / 2, accuracy: 1)
+
+    controller.updateVideoGeometry(width: 800, height: 1600, rotation: 90)
+    XCTAssertEqual(window.contentAspectRatio, NSSize(width: 1600, height: 800))
+    size = try XCTUnwrap(window.contentView?.bounds.size)
+    XCTAssertEqual(size.height, size.width / 2, accuracy: 1)
+  }
+
   func testModelLifecycleHandlesCapabilityInviteStartBusyAndStop() async throws {
     let model = MacScreenMirroringModel(windowFactory: { nil })
     let descriptor = ChannelDescriptor(instance: "lan-1", transport: "lan", peer: try makePhonePeer(), maximumDataBytes: 524416)
@@ -68,6 +105,7 @@ final class MacScreenMirroringTests: XCTestCase {
     model.available(channel)
     try await Task.sleep(for: .milliseconds(30))
     XCTAssertEqual(channel.sent.first?.kind, ScreenMirroringMessage.kindCapability)
+    XCTAssertEqual(channel.sent.last, .audioCapability(enabled: true))
 
     let phoneCap = try ScreenMirroringMessage.capability(
       maxLongEdge: 1600, maxFPS: 60, maxFrameBytes: 262144, enabled: true).encode()
@@ -209,10 +247,40 @@ final class MacScreenMirroringTests: XCTestCase {
     XCTAssertEqual(CVPixelBufferGetHeight(result.pixelBuffer), 240)
   }
 
+  func testTimestampedAudioSchedulesVideoAndResetCancelsQueuedPictures() async throws {
+    let displayed = expectation(description: "picture scheduled on the audio timeline")
+    var scheduledTimes: [CFTimeInterval?] = []
+    let playback = try XCTUnwrap(ScreenMirroringPlayback { _, _, time in
+      scheduledTimes.append(time)
+      if scheduledTimes.count == 1 { displayed.fulfill() }
+    })
+    defer { playback.stop() }
+    var pixelBuffer: CVPixelBuffer?
+    XCTAssertEqual(CVPixelBufferCreate(kCFAllocatorDefault, 160, 160,
+      kCVPixelFormatType_32BGRA, nil, &pixelBuffer), kCVReturnSuccess)
+    let picture = try XCTUnwrap(pixelBuffer)
+    let audio = Data(count: ScreenMirroringMessage.audioPCMBytes)
+    let sourcePTS: Int64 = 5_000_000
+    let started = CACurrentMediaTime()
+    XCTAssertTrue(playback.appendAudio(audio, ptsUs: sourcePTS))
+    playback.appendVideo(picture, rotation: 0, ptsUs: sourcePTS + 20_000)
+    XCTAssertTrue(scheduledTimes.isEmpty)
+    await fulfillment(of: [displayed], timeout: 2)
+    let target = try XCTUnwrap(scheduledTimes.first ?? nil)
+    XCTAssertGreaterThan(target - started, 0.075)
+    XCTAssertLessThan(target - started, 0.200)
+
+    playback.appendVideo(picture, rotation: 0, ptsUs: sourcePTS + 120_000)
+    playback.reset()
+    try await Task.sleep(for: .milliseconds(220))
+    XCTAssertEqual(scheduledTimes.count, 1)
+  }
+
   func testRenewalRequiresNewConfigAndRejectedFramesStillAdvanceCredit() async throws {
     let (sps, pps, payload) = try encodeTestFrame()
     let features = FeatureDispatch()
-    let model = MacScreenMirroringModel(windowFactory: { nil })
+    let playback = FakePlayback()
+    let model = MacScreenMirroringModel(windowFactory: { nil }, playbackFactory: { _ in playback })
     features.register(model)
     let peer = try makePhonePeer()
     let instance = "retained-lan"
@@ -234,10 +302,27 @@ final class MacScreenMirroringTests: XCTestCase {
       try .frame(streamID: id, generation: generation, sequence: sequence, ptsUs: sequence * 16000,
         flags: keyframe ? ScreenMirroringMessage.frameFlagKeyframe : 0, payload: payload)
     }
+    func audio(_ generation: Int64, _ ptsUs: Int64, streamID: String? = nil) throws -> ScreenMirroringMessage {
+      try .audioPacket(streamID: streamID ?? id, generation: generation, ptsUs: ptsUs,
+        pcm: Data(count: ScreenMirroringMessage.audioPCMBytes))
+    }
     _ = try await receive(.capability(maxLongEdge: 1600, maxFPS: 60, maxFrameBytes: 262144, enabled: true))
     _ = try await receive(.start(streamID: id, width: 320, height: 240, rotation: 0, maxFPS: 60))
     let configured = try await receive(config(1))
     XCTAssertEqual(configured, .handled)
+    let available = try await receive(.audioState(streamID: id, available: true))
+    XCTAssertEqual(available, .handled)
+    XCTAssertFalse(model.audioEnabled)
+    let muted = try await receive(audio(1, 60_000))
+    XCTAssertEqual(muted, .discarded)
+    model.audioConflict = { true }
+    model.toggleAudio()
+    XCTAssertFalse(model.audioEnabled)
+    model.audioConflict = { false }
+    model.toggleAudio()
+    XCTAssertTrue(model.audioEnabled)
+    let beforeVideo = try await receive(audio(1, 60_000))
+    XCTAssertEqual(beforeVideo, .discarded)
 
     let missedIDR = try await receive(frame(1, 1, keyframe: false))
     XCTAssertEqual(missedIDR, .discarded)
@@ -250,23 +335,48 @@ final class MacScreenMirroringTests: XCTestCase {
     let first = try await receive(frame(1, 2, keyframe: true))
     XCTAssertEqual(first, .handled)
     XCTAssertEqual(model.state, 2)
+    XCTAssertEqual(playback.videoPTS, [32_000])
+    let earlierThanPicture = try await receive(audio(1, 20_000))
+    XCTAssertEqual(earlierThanPicture, .discarded)
+    let wrongStream = try await receive(audio(1, 60_000, streamID: UUID().uuidString.lowercased()))
+    XCTAssertEqual(wrongStream, .discarded)
+    let live = try await receive(audio(1, 60_000))
+    XCTAssertEqual(live, .handled)
+    let duplicate = try await receive(audio(1, 60_000))
+    XCTAssertEqual(duplicate, .discarded)
+    XCTAssertEqual(playback.audioPTS, [60_000])
+
     features.maintenance("lan", instance: instance, snapshot: .init(elapsedMillis: 500, revision: 2))
     features.capacityAvailable("lan")
     XCTAssertTrue(model.active)
     XCTAssertEqual(model.state, 1)
+    XCTAssertEqual(playback.resets, 1)
+    let staleAudio = try await receive(audio(1, 80_000))
+    XCTAssertEqual(staleAudio, .discarded)
     let stale = try await receive(frame(1, 3, keyframe: true))
     XCTAssertEqual(stale, .discarded)
     let reconfigured = try await receive(config(2))
     XCTAssertEqual(reconfigured, .handled)
+    XCTAssertEqual(playback.resets, 2)
     let resumed = try await receive(frame(2, 4, keyframe: true))
     XCTAssertEqual(resumed, .handled)
     XCTAssertEqual(model.state, 2)
     XCTAssertEqual(model.videoWidth, 320)
+    let retiredGeneration = try await receive(audio(1, 100_000))
+    XCTAssertEqual(retiredGeneration, .discarded)
+    let currentAudio = try await receive(audio(2, 100_000))
+    XCTAssertEqual(currentAudio, .handled)
+    XCTAssertEqual(playback.audioPTS, [60_000, 100_000])
     try await Task.sleep(for: .milliseconds(30))
     let progress = try XCTUnwrap(outgoing.last)
     XCTAssertEqual(progress.kind, ScreenMirroringMessage.kindFeedback)
     XCTAssertEqual(progress.number(1), 2)
     XCTAssertEqual(progress.number(2), 4)
+    let unavailable = try await receive(.audioState(streamID: id, available: false))
+    XCTAssertEqual(unavailable, .handled)
+    XCTAssertEqual(playback.stops, 1)
+    XCTAssertFalse(model.audioEnabled)
+    XCTAssertTrue(model.active)
     features.retired("lan")
     XCTAssertFalse(model.active)
   }

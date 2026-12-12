@@ -9,6 +9,7 @@ struct ScreenMirroringMessage: Equatable, Sendable {
   let fields: [SessionCBOR]
 
   static let tag = "aniCe screen mirroring"
+  static let audioTag = "aniCe screen mirroring audio"
   static let version: Int64 = 1
 
   static let kindCapability: Int64 = 0
@@ -19,6 +20,10 @@ struct ScreenMirroringMessage: Equatable, Sendable {
   static let kindFrame: Int64 = 5
   static let kindFeedback: Int64 = 6
   static let kindStop: Int64 = 7
+  static let kindAudioCapability: Int64 = 8
+  static let kindAudioState: Int64 = 9
+  static let kindAudioPacket: Int64 = 10
+  static let audioPCMBytes = 3840
 
   static let codecH264: Int64 = 1
 
@@ -45,7 +50,18 @@ struct ScreenMirroringMessage: Equatable, Sendable {
   static let maximumStopReason: Int64 = 8
 
   private static let validRotations: Set<Int64> = [0, 90, 180, 270]
-  private static let envelopePrefix = Data([0x84, 0x76]) + Data(tag.utf8)
+  private static let videoPrefix = envelopePrefix(for: tag)
+  private static let audioPrefix = envelopePrefix(for: audioTag)
+
+  private static func envelopePrefix(for tag: String) -> Data {
+    // Both tags fit a one-byte CBOR text length following the four-element array header.
+    if tag.utf8.count < 24 { return Data([0x84, 0x60 + UInt8(tag.utf8.count)]) + Data(tag.utf8) }
+    return Data([0x84, 0x78, UInt8(tag.utf8.count)]) + Data(tag.utf8)
+  }
+
+  private static func tag(for kind: Int64) -> String {
+    (kindAudioCapability...kindAudioPacket).contains(kind) ? audioTag : tag
+  }
 
   func text(_ index: Int) -> String {
     guard case .text(let value) = fields[index] else { preconditionFailure() }
@@ -71,7 +87,7 @@ struct ScreenMirroringMessage: Equatable, Sendable {
     try validate()
     let limit = kind == Self.kindFrame ? Self.maximumFrameRecordBytes : Self.maximumControlBytes
     return try SessionCbor.encode(.array([
-      .text(Self.tag), .integer(Self.version), .integer(kind), .array(fields),
+      .text(Self.tag(for: kind)), .integer(Self.version), .integer(kind), .array(fields),
     ]), maximumBytes: limit)
   }
 
@@ -155,29 +171,39 @@ struct ScreenMirroringMessage: Equatable, Sendable {
           integer(3, 0...Self.maxFeedbackFlags))
     case Self.kindStop:
       try require(fields.count == 2 && uuid(0) && integer(1, 0...Self.maximumStopReason))
+    case Self.kindAudioCapability:
+      try require(fields.count == 1)
+      guard case .bool = fields[0] else { throw ScreenMirroringWireError.malformed }
+    case Self.kindAudioState:
+      try require(fields.count == 2 && uuid(0))
+      guard case .bool = fields[1] else { throw ScreenMirroringWireError.malformed }
+    case Self.kindAudioPacket:
+      try require(fields.count == 4 && uuid(0) && integer(1, 1...Self.maximumGeneration) &&
+        integer(2, 0...Int64.max) && blob(3, Self.audioPCMBytes...Self.audioPCMBytes))
     default:
       throw ScreenMirroringWireError.malformed
     }
   }
 
   static func hasEnvelopePrefix(_ bytes: Data) -> Bool {
-    bytes.count >= envelopePrefix.count && bytes.starts(with: envelopePrefix)
+    bytes.starts(with: videoPrefix) || bytes.starts(with: audioPrefix)
   }
 
   static func decode(_ bytes: Data) throws -> Self? {
     // Avoid materializing large unrelated LAN DATA payloads (e.g., 512 KiB file transfer chunks).
-    let ours = hasEnvelopePrefix(bytes)
-    let fitsMirroring = bytes.count <= maximumFrameRecordBytes
+    let maximum = bytes.starts(with: audioPrefix) ? maximumControlBytes
+      : bytes.starts(with: videoPrefix) ? maximumFrameRecordBytes : 0
+    let fitsMirroring = maximum != 0 && bytes.count <= maximum
     guard case .array(let row) = try SessionCbor.decode(
       bytes,
-      maximumBytes: (ours && fitsMirroring) ? maximumFrameRecordBytes : 524416,
-      materializeBytes: ours && fitsMirroring),
-      row.first == .text(tag) else { return nil }
+      maximumBytes: fitsMirroring ? maximum : 524416,
+      materializeBytes: fitsMirroring),
+      case .text(let receivedTag) = row.first, receivedTag == tag || receivedTag == audioTag else { return nil }
     guard fitsMirroring, row.count == 4, row[1] == .integer(version),
       case .integer(let kind) = row[2], case .array(let fields) = row[3] else {
       throw ScreenMirroringWireError.malformed
     }
-    if kind != kindFrame && bytes.count > maximumControlBytes {
+    if receivedTag != tag(for: kind) || (kind != kindFrame && bytes.count > maximumControlBytes) {
       throw ScreenMirroringWireError.malformed
     }
     let message = Self(kind: kind, fields: fields)
@@ -275,6 +301,22 @@ struct ScreenMirroringMessage: Equatable, Sendable {
 
   static func stop(streamID: String, reason: Int64) throws -> Self {
     let message = Self(kind: kindStop, fields: [.text(streamID), .integer(reason)])
+    try message.validate()
+    return message
+  }
+
+  static func audioCapability(enabled: Bool) -> Self {
+    Self(kind: kindAudioCapability, fields: [.bool(enabled)])
+  }
+
+  static func audioState(streamID: String, available: Bool) throws -> Self {
+    let message = Self(kind: kindAudioState, fields: [.text(streamID), .bool(available)])
+    try message.validate()
+    return message
+  }
+
+  static func audioPacket(streamID: String, generation: Int64, ptsUs: Int64, pcm: Data) throws -> Self {
+    let message = Self(kind: kindAudioPacket, fields: [.text(streamID), .integer(generation), .integer(ptsUs), .bytes(pcm)])
     try message.validate()
     return message
   }

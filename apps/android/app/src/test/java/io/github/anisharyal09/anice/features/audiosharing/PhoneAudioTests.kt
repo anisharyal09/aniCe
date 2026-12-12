@@ -63,4 +63,12 @@ class PhoneAudioTests {
         assertEquals(PhoneAudioReadDecision.FAIL, PhoneAudioReadPolicy.decide(false, -6))
         assertEquals(PhoneAudioReadDecision.FAIL, PhoneAudioReadPolicy.decide(false, 3841))
     }
+
+    @Test fun playbackPacketUsesTheFirstPcmSampleTimeOnTheMonotonicClock() {
+        val clockNanos = 4_000_000_000L
+        assertEquals(3_980_000L, playbackPacketTimeUs(960, 1920, clockNanos, clockNanos + 5_000_000))
+        assertEquals(4_000_000L, playbackPacketTimeUs(1920, 1920, clockNanos, clockNanos + 5_000_000))
+        assertNull(playbackPacketTimeUs(960, 1920, clockNanos, clockNanos + 2_000_000_000))
+        assertNull(playbackPacketTimeUs(48_000, 0, clockNanos, clockNanos))
+    }
 }

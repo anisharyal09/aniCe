@@ -19,7 +19,7 @@
 - [Messages](docs/features/SMS.md) — SMS relay, history, replies and SIM selection.
 - [Now Playing](docs/features/NOW_PLAYING.md) — Playback, artwork and player/output volume.
 - [Audio Sharing](docs/features/AUDIO_SHARING.md) — Mac-to-phone and phone-to-Mac audio over LAN, output choices and platform limits.
-- [Screen Mirroring](docs/features/SCREEN_MIRRORING.md) — Android-to-Mac video, capture consent and stream limits.
+- [Screen Mirroring](docs/features/SCREEN_MIRRORING.md) — Android-to-Mac video, optional phone audio, and viewer controls.
 - [Do Not Disturb](docs/features/DND_SYNC.md) — Android-to-Mac sync through selected Shortcuts.
 - [Find Device](docs/features/FIND_DEVICE.md) — Native peer alerts and Android ringing.
 

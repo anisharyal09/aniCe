@@ -11,9 +11,15 @@
     <string name="screen_mirroring_renewing">Renewing secure LAN…</string>
     <string name="screen_mirroring_notification_title">Screen mirroring</string>
     <string name="screen_mirroring_notification_active">Mirroring to %1$s</string>
+    <string name="screen_mirroring_notification_active_audio">Mirroring screen and audio to %1$s</string>
     <string name="screen_mirroring_invite_title">Mirror screen to %1$s?</string>
     <string name="screen_mirroring_invite_accept">Start mirroring</string>
     <string name="screen_mirroring_invite_decline">Decline</string>
-    <string name="screen_mirroring_consent_note">Android asks for screen-capture permission each time. Only the screen image is shared.</string>
+    <string name="screen_mirroring_consent_note">Android asks for screen-capture permission each time.</string>
     <string name="screen_mirroring_phone_audio_busy">Stop phone audio before starting screen mirroring.</string>
+    <string name="screen_mirroring_include_audio">Include phone audio</string>
+    <string name="screen_mirroring_audio_consent_note">Requests the entire screen and shares eligible app audio from this phone. Android requires microphone permission for playback capture; the microphone and calls are excluded. Your phone still plays its audio.</string>
+    <string name="screen_mirroring_audio_permission_denied">Phone audio permission was not granted. Start mirroring again to share video only.</string>
+    <string name="screen_mirroring_audio_shared">Eligible phone audio is shared with your Mac.</string>
+    <string name="screen_mirroring_audio_unavailable">Phone audio is unavailable. Video sharing continues.</string>
 </resources>

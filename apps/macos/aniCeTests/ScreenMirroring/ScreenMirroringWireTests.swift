@@ -27,7 +27,7 @@ final class ScreenMirroringWireTests: XCTestCase {
       XCTAssertLessThanOrEqual(encoded.count, limit, name)
       kinds.insert(message.kind)
     }
-    XCTAssertEqual(kinds, Set(0...7))
+    XCTAssertEqual(kinds, Set(0...10))
 
     for row in invalid {
       let name = row["name"] as? String ?? ""
@@ -70,6 +70,9 @@ final class ScreenMirroringWireTests: XCTestCase {
       streamID: streamID, width: 720, height: 1600, rotation: 0, maxFPS: 60)
     XCTAssertNil(try AudioSharingMessage.decode(start.encode()))
     XCTAssertNil(try PhoneAudioMessage.decode(start.encode()))
+    let shared = ScreenMirroringMessage.audioCapability(enabled: true)
+    XCTAssertNil(try AudioSharingMessage.decode(shared.encode()))
+    XCTAssertNil(try PhoneAudioMessage.decode(shared.encode()))
     let audio = AudioSharingMessage.capability(enabled: true)
     XCTAssertNil(try ScreenMirroringMessage.decode(audio.encode()))
   }

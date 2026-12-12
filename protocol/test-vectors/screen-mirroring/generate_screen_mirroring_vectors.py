@@ -11,6 +11,7 @@ from pathlib import Path
 import cbor2
 
 TAG = "aniCe screen mirroring"
+AUDIO_TAG = "aniCe screen mirroring audio"
 STREAM_ID = "01234567-89ab-4cde-8fab-0123456789ab"
 MAX_INTEGER = 2**63 - 1
 MAX_GENERATION = 2**31 - 1
@@ -41,16 +42,17 @@ def parse(raw):
         raise ValueError("malformed") from error
     if source.tell() != len(raw) or encode(row) != raw:
         raise ValueError("malformed")
-    if type(row) is not list or not row or row[0] != TAG:
+    if type(row) is not list or not row or row[0] not in (TAG, AUDIO_TAG):
         return None
+    kinds = range(8) if row[0] == TAG else range(8, 11)
     if (len(row) != 4 or type(row[1]) is not int or row[1] != 1 or
-            type(row[2]) is not int or row[2] not in range(8) or type(row[3]) is not list):
+            type(row[2]) is not int or row[2] not in kinds or type(row[3]) is not list):
         raise ValueError("malformed")
     kind, fields = row[2], row[3]
     max_bytes = MAX_FRAME_RECORD_BYTES if kind == 5 else MAX_CONTROL_BYTES
     if len(raw) > max_bytes:
         raise ValueError("malformed")
-    arities = (4, 3, 6, 2, 7, 6, 4, 2)
+    arities = (4, 3, 6, 2, 7, 6, 4, 2, 1, 2, 4)
     if len(fields) != arities[kind]:
         raise ValueError("malformed")
 
@@ -90,8 +92,14 @@ def parse(raw):
     elif kind == 6:
         valid = (uuid(0) and integer(1, 1, MAX_GENERATION) and
                  integer(2, 0, MAX_INTEGER) and integer(3, 0, 3))
-    else:
+    elif kind == 7:
         valid = uuid(0) and integer(1, 0, 8)
+    elif kind == 8:
+        valid = type(fields[0]) is bool
+    elif kind == 9:
+        valid = uuid(0) and type(fields[1]) is bool
+    else:
+        valid = uuid(0) and integer(1, 1, MAX_GENERATION) and integer(2) and blob(3, 3840, 3840)
     if not valid:
         raise ValueError("malformed")
     return row
@@ -112,6 +120,9 @@ def vectors():
     frame = [TAG, 1, 5, [STREAM_ID, 1, 1, 0, 1, idr_nalu]]
     feedback = [TAG, 1, 6, [STREAM_ID, 1, 1, 0]]
     stop = [TAG, 1, 7, [STREAM_ID, 0]]
+    audio_capability = [AUDIO_TAG, 1, 8, [True]]
+    audio_state = [AUDIO_TAG, 1, 9, [STREAM_ID, True]]
+    audio_packet = [AUDIO_TAG, 1, 10, [STREAM_ID, MAX_GENERATION, MAX_INTEGER, bytes(3840)]]
 
     valid = [
         ("capability-enabled", capability),
@@ -136,6 +147,10 @@ def vectors():
         ("feedback-request-idr", [TAG, 1, 6, [STREAM_ID, 1, 0, 1]]),
         ("feedback-congested", [TAG, 1, 6, [STREAM_ID, 1, 12, 2]]),
         ("feedback-idr-and-congested", [TAG, 1, 6, [STREAM_ID, MAX_GENERATION, MAX_INTEGER, 3]]),
+        ("mirroring-audio-capability", audio_capability),
+        ("mirroring-audio-available", audio_state),
+        ("mirroring-audio-unavailable", [AUDIO_TAG, 1, 9, [STREAM_ID, False]]),
+        ("mirroring-audio-pcm-max-timestamp", audio_packet),
     ]
     valid += [(f"result-{code}", [TAG, 1, 3, [STREAM_ID, code]]) for code in range(10)]
     valid += [(f"stop-{code}", [TAG, 1, 7, [STREAM_ID, code]]) for code in range(9)]
@@ -164,6 +179,20 @@ def vectors():
     reject("missing-envelope-field", start[:-1])
     reject("extra-envelope-field", start + [0])
     reject("non-array-fields", [TAG, 1, 2, {}])
+    reject("audio-kind-under-video-tag", [TAG] + audio_capability[1:])
+    reject("video-kind-under-audio-tag", [AUDIO_TAG] + start[1:])
+    reject("audio-capability-not-bool", [AUDIO_TAG, 1, 8, [1]])
+    reject("audio-state-not-bool", [AUDIO_TAG, 1, 9, [STREAM_ID, 0]])
+    reject("audio-unknown-kind", [AUDIO_TAG, 1, 11, []])
+    for name, fields in (
+        ("invalid-stream", ["bad", 1, 0, bytes(3840)]),
+        ("generation-zero", [STREAM_ID, 0, 0, bytes(3840)]),
+        ("timestamp-negative", [STREAM_ID, 1, -1, bytes(3840)]),
+        ("timestamp-overflow", [STREAM_ID, 1, MAX_INTEGER + 1, bytes(3840)]),
+        ("short-pcm", [STREAM_ID, 1, 0, bytes(3839)]),
+        ("oversize-pcm", [STREAM_ID, 1, 0, bytes(4000)]),
+    ):
+        reject(f"audio-{name}", [AUDIO_TAG, 1, 10, fields])
 
     seeds = (capability, invite, start, start_result, codec_config, frame, feedback, stop)
     for kind, seed in enumerate(seeds):

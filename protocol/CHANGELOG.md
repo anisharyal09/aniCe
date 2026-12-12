@@ -7,6 +7,7 @@ Shared contract changes and compatibility implications, grouped by application v
 ### Added
 
 - Define [Screen Mirroring v1](screen-mirroring/README.md) for bounded H.264 video, capture consent, feedback and retained-channel renewal over authenticated LAN profile 4.
+- Add an optional timestamped PCM track to Screen Mirroring with a separate envelope tag for compatibility with video-only builds.
 
 ## [v1.1.0]
 

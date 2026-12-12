@@ -17,7 +17,7 @@
 - **Push-to-Talk Intercom (Phone Mic ↔ Mac Speaker):** Use the phone microphone to announce through Mac speakers (and Mac microphone through phone speakers) over the existing secured LAN audio channel; push-to-talk avoids acoustic feedback, while acting as a virtual system microphone for other Mac apps would separately require driver signing/notarization.
 - **Auto lock / unlock Mac:** Proximity-based or biometric-gated Mac lock and unlock without storing recoverable plaintext secrets.
 - **Battery widgets & accessory battery:** Home/companion widgets and battery readouts extending beyond phone and Mac to connected accessories (such as watches and earbuds/AirPods where exposed by the OS).
-- **Screen Mirroring follow-up:** Synchronized phone audio in the Mac viewer.
+- **Android pointer refinements:** Tune movement and scrolling across Control Android and Screen Mirroring.
 - **USB / Wired cable & ADB transport:** Wired connection support for stutter-free Screen Mirroring, Audio Sharing, and advanced device controls.
 - **Full-capacity transfer mode:** An opt-in toggle (on phone, Android's compact share-sheet popup, Mac, and the Mac menu-bar companion) that dedicates maximum bandwidth to file transfers, with an explicit notice that other features may feel sluggish while enabled.
 - **WearOS support:** Quick Mac lock/unlock and companion actions directly from a WearOS watch.

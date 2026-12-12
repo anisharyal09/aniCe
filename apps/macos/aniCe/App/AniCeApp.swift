@@ -106,7 +106,6 @@ struct AniCeApp: App {
       NSLog("%@", MacPhoneAudioDiagnostics.prefix + value)
     }
     _phoneAudio = State(initialValue: phoneAudio)
-    phoneAudio.forwardActive = { [weak audioSharing] in audioSharing?.busy ?? false }
     phoneAudio.onActiveChanged = { [weak audioSharing] active in
       audioSharing?.setReverseActive(active)
     }
@@ -116,6 +115,13 @@ struct AniCeApp: App {
       ScreenMirroringWindowController(measurePresentation: mirroringComparison != nil, keyboardTrackpad: keyboardTrackpad)
     })
     _screenMirroring = State(initialValue: screenMirroring)
+    screenMirroring.audioConflict = { [weak audioSharing, weak phoneAudio] in
+      audioSharing?.busy == true || phoneAudio?.busy == true
+    }
+    screenMirroring.onAudioEnabledChanged = { [weak audioSharing] in audioSharing?.mirroringAudioActive = $0 }
+    phoneAudio.forwardActive = { [weak audioSharing, weak screenMirroring] in
+      audioSharing?.busy == true || screenMirroring?.audioEnabled == true
+    }
     screenMirroring.onActiveChanged = { [weak transfer] active in
       transfer?.setLowLatencyMediaActive(active, for: .screenMirroring)
     }

@@ -3,12 +3,19 @@
 package io.github.anisharyal09.anice.features.screenmirroring
 
 import android.app.Activity
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,10 +24,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.anisharyal09.anice.R
+import io.github.anisharyal09.anice.features.audiosharing.phoneAudioRecordingAllowed
+import io.github.anisharyal09.anice.features.audiosharing.rememberPhoneAudioPermissionRequest
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.AniCeActionButton
 
@@ -29,6 +41,7 @@ internal fun ScreenMirroringView(controller: ScreenMirroringController, openDevi
     val context = LocalContext.current
     val activity = LocalActivity.current
     var consentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var includePhoneAudio by rememberSaveable(controller.peer?.fingerprint) { mutableStateOf(false) }
     DisposableEffect(controller, activity) {
         onDispose { if (activity?.isChangingConfigurations != true) controller.cancelConsent(consentId) }
     }
@@ -42,16 +55,37 @@ internal fun ScreenMirroringView(controller: ScreenMirroringController, openDevi
             controller.cancelConsent(id)
         }
     }
-    fun launchConsent(id: String?) {
-        if (id == null || consentId != null) return
-        consentId = id
+    fun launchProjection() {
+        val id = consentId
+        if (!controller.consentIsCurrent(id)) {
+            consentId = null
+            return
+        }
         try {
             val manager = context.getSystemService(MediaProjectionManager::class.java)
-            projection.launch(manager.createScreenCaptureIntent())
+            val intent = if (Build.VERSION.SDK_INT >= 34 && controller.consentIncludesAudio(id)) {
+                manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+            } else manager.createScreenCaptureIntent()
+            projection.launch(intent)
         } catch (_: RuntimeException) {
             controller.cancelConsent(id, "Android could not open the screen-capture prompt.")
             consentId = null
         }
+    }
+    val (_, requestAudioPermission) = rememberPhoneAudioPermissionRequest { granted ->
+        if (granted) launchProjection()
+        else {
+            controller.cancelConsent(consentId, context.getString(R.string.screen_mirroring_audio_permission_denied))
+            consentId = null
+            includePhoneAudio = false
+        }
+    }
+    fun launchConsent(id: String?) {
+        if (id == null || consentId != null) return
+        consentId = id
+        val needsPermission = controller.consentIncludesAudio(id) && !phoneAudioRecordingAllowed(context)
+        includePhoneAudio = false
+        if (needsPermission) requestAudioPermission() else launchProjection()
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -64,12 +98,35 @@ internal fun ScreenMirroringView(controller: ScreenMirroringController, openDevi
             invite != null -> stringResource(R.string.screen_mirroring_invite_title, invite.peer.displayName)
             else -> controller.status
         }, style = MaterialTheme.typography.bodyMedium)
+        if (controller.canShareAudio && !controller.busy && !controller.projectionBusy && !controller.consentPending) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(includePhoneAudio, role = Role.Checkbox, onValueChange = { includePhoneAudio = it }),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = includePhoneAudio, onCheckedChange = null)
+                Column {
+                    Text(stringResource(R.string.screen_mirroring_include_audio), style = MaterialTheme.typography.bodyMedium)
+                    if (includePhoneAudio) {
+                        Text(stringResource(R.string.screen_mirroring_audio_consent_note),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        if (controller.active) {
+            controller.audioShared?.let { sharing ->
+                Text(stringResource(if (sharing) R.string.screen_mirroring_audio_shared
+                    else R.string.screen_mirroring_audio_unavailable), style = MaterialTheme.typography.bodySmall)
+            }
+        }
         when {
             controller.active -> AniCeActionButton(onClick = { controller.stop() }) {
                 Text(stringResource(R.string.screen_mirroring_stop))
             }
             invite != null -> {
-                AniCeActionButton(onClick = { launchConsent(controller.acceptInvite()) },
+                AniCeActionButton(onClick = { launchConsent(controller.acceptInvite(includePhoneAudio)) },
                     prominent = true, enabled = controller.canAcceptInvite && consentId == null) {
                     Text(stringResource(R.string.screen_mirroring_invite_accept))
                 }
@@ -80,7 +137,7 @@ internal fun ScreenMirroringView(controller: ScreenMirroringController, openDevi
             controller.peer == null -> AniCeActionButton(onClick = openDevices, prominent = true) {
                 Text("Open Devices")
             }
-            else -> AniCeActionButton(onClick = { launchConsent(controller.requestConsent()) },
+            else -> AniCeActionButton(onClick = { launchConsent(controller.requestConsent(includePhoneAudio)) },
                 prominent = true, enabled = controller.canStart && consentId == null) {
                 Text(stringResource(R.string.screen_mirroring_start))
             }

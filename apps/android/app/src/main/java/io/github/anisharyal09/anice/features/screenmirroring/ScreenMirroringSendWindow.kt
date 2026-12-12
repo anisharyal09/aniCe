@@ -35,18 +35,18 @@ data class ScreenMirroringEncodedFrame(
 
 /**
  * Tracks unacknowledged in-flight video frames (max 3 frames / 256 KiB) plus at most 1 unsent
- * pending frame. Obsolete P-frames are dropped before sealing; once a P-frame is dropped or
- * rejected, subsequent P-frames are suppressed until a fresh IDR arrives.
+ * pending frame. Keep the queued picture if a later P-frame is dropped; only a fresh IDR can
+ * bridge the resulting gap. No dependent frames are submitted after a rejected frame.
  */
 internal class ScreenMirroringSendWindow(
     private val maxInFlightFrames: Int = MAX_IN_FLIGHT_FRAMES,
     private val maxInFlightBytes: Int = MAX_IN_FLIGHT_BYTES,
 ) {
-    private data class InFlightEntry(val sequence: Long, val bytes: Int)
+    private data class InFlightEntry(val sequence: Long, val bytes: Int, val takenAtNanos: Long)
 
     private val inFlight = ArrayDeque<InFlightEntry>()
     private var inFlightBytes = 0
-    private var pending: ScreenMirroringEncodedFrame? = null
+    private var pending: DequeuedFrame? = null
     private var currentGeneration = 0L
     private var awaitingKeyframe = true
     private var discontinuityPending = false
@@ -73,14 +73,22 @@ internal class ScreenMirroringSendWindow(
         discontinuityPending = false
     }
 
-    fun requestKeyframe() {
+    /** Returns true when the encoder still has to produce a keyframe to bridge the gap. */
+    fun requestKeyframe(): Boolean {
+        val queued = pending
+        if (queued?.frame?.isKeyframe == true) {
+            // The queued IDR already follows the gap; the receiver accepts it without a reset marker.
+            awaitingKeyframe = false
+            discontinuityPending = false
+            return false
+        }
         awaitingKeyframe = true
         discontinuityPending = true
-        val queued = pending
-        if (queued != null && !queued.isKeyframe) {
+        if (queued != null) {
             pending = null
             droppedFrames++
         }
+        return true
     }
 
     fun reject(generation: Long, sequence: Long): Boolean {
@@ -90,8 +98,7 @@ internal class ScreenMirroringSendWindow(
         inFlight.removeLast()
         inFlightBytes -= rejected.bytes
         droppedFrames++
-        requestKeyframe()
-        return true
+        return requestKeyframe()
     }
 
     /**
@@ -102,70 +109,76 @@ internal class ScreenMirroringSendWindow(
         if (frame.generation != currentGeneration) return false
         if (oversized || frame.payload.size > ScreenMirroringMessage.MAX_PAYLOAD_BYTES || reservedBytes(frame) > maxInFlightBytes) {
             droppedFrames++
-            requestKeyframe()
-            return true
+            return markGap(frame.isKeyframe)
         }
         if (awaitingKeyframe && !frame.isKeyframe) {
             droppedFrames++
             return false
         }
-        val previous = pending
-        if (previous != null) {
-            if (frame.isKeyframe) {
-                // A fresh IDR always supersedes an older queued frame.
-                droppedFrames++
-                pending = frame
-                awaitingKeyframe = false
-                return false
-            }
-            if (previous.isKeyframe) {
-                // Never overwrite a queued IDR with a P-frame; drop the P-frame and wait for IDR to send.
-                droppedFrames++
-                awaitingKeyframe = true
-                discontinuityPending = true
-                return true
-            }
-            // Drop the obsolete P-frame and wait for a fresh IDR rather than sending a broken P-frame chain.
-            pending = null
-            droppedFrames += 2
-            awaitingKeyframe = true
-            discontinuityPending = true
-            return true
+        if (frame.isKeyframe) {
+            // A newer IDR supersedes whatever was waiting; the sent stream still ends at the last dequeued frame.
+            if (pending != null) droppedFrames++
+            var flags = ScreenMirroringMessage.FRAME_FLAG_KEYFRAME
+            if (discontinuityPending) flags = flags or ScreenMirroringMessage.FRAME_FLAG_DISCONTINUITY
+            pending = DequeuedFrame(frame, flags)
+            awaitingKeyframe = false
+            discontinuityPending = false
+        } else if (pending != null) {
+            // The queued frame still connects to what we sent. Only the new frame breaks the chain.
+            droppedFrames++
+            return markGap()
+        } else {
+            pending = DequeuedFrame(frame, 0)
         }
-        pending = frame
-        if (frame.isKeyframe) awaitingKeyframe = false
         return false
     }
 
+    private fun markGap(droppedKeyframe: Boolean = false): Boolean {
+        val needsRequest = !awaitingKeyframe || droppedKeyframe
+        awaitingKeyframe = true
+        discontinuityPending = true
+        return needsRequest
+    }
+
     fun canSendNext(): Boolean {
-        val next = pending ?: return false
+        val next = pending?.frame ?: return false
         return inFlight.size < maxInFlightFrames && inFlightBytes + reservedBytes(next) <= maxInFlightBytes
     }
 
     data class DequeuedFrame(val frame: ScreenMirroringEncodedFrame, val flags: Long)
 
-    fun takeNextToSend(): DequeuedFrame? {
-        if (!canSendNext()) return null
-        val frame = pending ?: return null
+    fun expirePending(nowNanos: Long): Boolean {
+        val frame = pending?.frame ?: return false
+        // Keep a usable recovery point when the source has stopped moving.
+        if (frame.isKeyframe || frame.encodedAtNanos == 0L ||
+            nowNanos - frame.encodedAtNanos <= MAX_PENDING_AGE_NANOS
+        ) return false
         pending = null
-        val bytes = reservedBytes(frame)
-        inFlight.addLast(InFlightEntry(frame.sequence, bytes))
-        inFlightBytes += bytes
-        var flags = 0L
-        if (frame.isKeyframe) flags = flags or ScreenMirroringMessage.FRAME_FLAG_KEYFRAME
-        if (discontinuityPending) {
-            flags = flags or ScreenMirroringMessage.FRAME_FLAG_DISCONTINUITY
-            discontinuityPending = false
-        }
-        return DequeuedFrame(frame, flags)
+        droppedFrames++
+        return requestKeyframe()
     }
 
-    fun acknowledge(generation: Long, ackSequence: Long) {
-        if (generation != currentGeneration) return
+    fun takeNextToSend(nowNanos: Long = 0): DequeuedFrame? {
+        if (!canSendNext()) return null
+        val next = pending ?: return null
+        pending = null
+        val bytes = reservedBytes(next.frame)
+        inFlight.addLast(InFlightEntry(next.frame.sequence, bytes, nowNanos))
+        inFlightBytes += bytes
+        return next
+    }
+
+    fun acknowledge(generation: Long, ackSequence: Long, nowNanos: Long = 0): Long {
+        if (generation != currentGeneration) return 0
+        var oldestAcknowledgedNanos = 0L
         while (inFlight.isNotEmpty() && inFlight.first().sequence <= ackSequence) {
             val removed = inFlight.removeFirst()
             inFlightBytes = (inFlightBytes - removed.bytes).coerceAtLeast(0)
+            if (removed.takenAtNanos != 0L && nowNanos > removed.takenAtNanos) {
+                oldestAcknowledgedNanos = maxOf(oldestAcknowledgedNanos, nowNanos - removed.takenAtNanos)
+            }
         }
+        return oldestAcknowledgedNanos
     }
 
     val inFlightCount get() = inFlight.size
@@ -178,6 +191,7 @@ internal class ScreenMirroringSendWindow(
     companion object {
         const val MAX_IN_FLIGHT_FRAMES = 3
         const val MAX_IN_FLIGHT_BYTES = 262144
+        private const val MAX_PENDING_AGE_NANOS = 150_000_000L
         // Reserve the wire contract's full allowance for a frame's CBOR envelope.
         const val FRAME_ENVELOPE_BUDGET =
             ScreenMirroringMessage.MAX_FRAME_RECORD_BYTES - ScreenMirroringMessage.MAX_PAYLOAD_BYTES

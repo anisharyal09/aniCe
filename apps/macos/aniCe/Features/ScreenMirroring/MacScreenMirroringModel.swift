@@ -3,6 +3,7 @@
 import AppKit
 import Foundation
 import Observation
+import QuartzCore
 
 @Observable @MainActor final class MacScreenMirroringModel: FeatureHandler {
   private final class Session {
@@ -10,6 +11,8 @@ import Observation
     let descriptor: ChannelDescriptor
     var codecGeneration: Int64 = 0
     var lastAckedSequence: Int64 = 0
+    var firstVideoPTS: Int64?
+    var lastAudioPTS: Int64?
     var rotation: Int = 0
     var awaitingKeyframe = true
     var requestedKeyframe = false
@@ -26,7 +29,9 @@ import Observation
 
   private let decoder: ScreenMirroringDecoder
   private let windowFactory: () -> ScreenMirroringWindowController?
+  private let playbackFactory: (@escaping ScreenMirroringPlayback.Display) -> (any ScreenMirroringPlaying)?
   @ObservationIgnored private var windowController: ScreenMirroringWindowController?
+  @ObservationIgnored private var playback: (any ScreenMirroringPlaying)?
   private var channel: (any SecuredChannel)?
   @ObservationIgnored private var session: Session?
   @ObservationIgnored private var pendingInviteID: String?
@@ -47,10 +52,15 @@ import Observation
   private(set) var invitePending = false
   private(set) var videoWidth: Int = 0
   private(set) var videoHeight: Int = 0
+  private(set) var audioAvailable: Bool?
+  private(set) var audioEnabled = false
+  private(set) var audioNotice: String?
 
   var onActiveChanged: (Bool) -> Void = { _ in }
   var onLanRequired: () -> Bool = { false }
   var onOpenControlSetup: (DeviceIdentity) -> Void = { _ in }
+  var audioConflict: () -> Bool = { false }
+  var onAudioEnabledChanged: (Bool) -> Void = { _ in }
 
   var peer: DeviceIdentity? { channel?.descriptor.peer }
   var canRequestMirroring: Bool {
@@ -65,10 +75,13 @@ import Observation
 
   init(
     decoder: ScreenMirroringDecoder = ScreenMirroringDecoder(),
-    windowFactory: @escaping () -> ScreenMirroringWindowController? = { ScreenMirroringWindowController() }
+    windowFactory: @escaping () -> ScreenMirroringWindowController? = { ScreenMirroringWindowController() },
+    playbackFactory: @escaping (@escaping ScreenMirroringPlayback.Display) -> (any ScreenMirroringPlaying)?
+      = { ScreenMirroringPlayback(display: $0) }
   ) {
     self.decoder = decoder
     self.windowFactory = windowFactory
+    self.playbackFactory = playbackFactory
   }
 
   func installLifecycle() {
@@ -127,6 +140,46 @@ import Observation
     stop(message: "Screen mirroring request cancelled.")
   }
 
+  func toggleAudio() {
+    reflectMaintenance()
+    guard let session, audioAvailable == true else { return }
+    if audioEnabled {
+      stopAudioPlayback()
+    } else {
+      guard !audioConflict() else {
+        audioNotice = "Stop the other audio session to hear the mirrored phone."
+        updateAudioControls()
+        return
+      }
+      guard let output = playbackFactory({ [weak self] image, rotation, time in
+        self?.windowController?.display(pixelBuffer: image, rotation: rotation, presentationTime: time)
+      }) else {
+        audioNotice = "This Mac could not open the audio output."
+        updateAudioControls()
+        return
+      }
+      playback = output
+      session.lastAudioPTS = nil
+      audioEnabled = true
+      onAudioEnabledChanged(true)
+    }
+    audioNotice = nil
+    updateAudioControls()
+  }
+
+  private func stopAudioPlayback() {
+    playback?.stop()
+    playback = nil
+    if audioEnabled {
+      audioEnabled = false
+      onAudioEnabledChanged(false)
+    }
+  }
+
+  private func updateAudioControls() {
+    windowController?.updateAudio(available: audioAvailable, enabled: audioEnabled, notice: audioNotice)
+  }
+
   func stop(
     reason: Int64 = stopUser,
     message: String = "Screen mirroring stopped.",
@@ -135,6 +188,9 @@ import Observation
     let streamID = session?.streamID ?? pendingInviteID
     let wasActive = active
     session = nil
+    stopAudioPlayback()
+    audioAvailable = nil
+    audioNotice = nil
     pendingInviteID = nil
     invitePending = false
     active = false
@@ -183,6 +239,7 @@ import Observation
       maxFrameBytes: Int64(ScreenMirroringMessage.maximumFrameRecordBytes),
       enabled: true) {
       enqueueControl(cap)
+      enqueueControl(.audioCapability(enabled: true))
     }
   }
 
@@ -255,11 +312,15 @@ import Observation
       }
       session.codecGeneration = generation
       session.lastAckedSequence = 0
+      session.firstVideoPTS = nil
+      session.lastAudioPTS = nil
       session.awaitingKeyframe = true
       session.requestedKeyframe = false
       session.needsCodecConfig = false
+      session.showingVideo = false
       session.rotation = rotation
       pendingFeedback = nil
+      playback?.reset()
       windowController?.waitForVideo()
       do {
         try await decoder.configure(width: width, height: height, sps: message.bytes(5), pps: message.bytes(6))
@@ -278,6 +339,19 @@ import Observation
 
     case ScreenMirroringMessage.kindFrame:
       return await receiveFrame(message)
+
+    case ScreenMirroringMessage.kindAudioState:
+      guard let session, message.text(0) == session.streamID, audioAvailable != false else { return .discarded }
+      audioAvailable = message.flag(1)
+      if !message.flag(1) {
+        stopAudioPlayback()
+        audioNotice = "Phone audio is unavailable. Video sharing continues."
+      }
+      updateAudioControls()
+      return .handled
+
+    case ScreenMirroringMessage.kindAudioPacket:
+      return receiveAudioPacket(message)
 
     case ScreenMirroringMessage.kindStop:
       let streamID = message.text(0)
@@ -329,6 +403,7 @@ import Observation
       self?.stop(reason: Self.stopWindowClosed, message: "Screen mirroring window closed.")
     }
     viewer?.onOpenControlSetup = { [weak self] peer in self?.onOpenControlSetup(peer) }
+    viewer?.onToggleAudio = { [weak self] in self?.toggleAudio() }
     windowController = viewer
     session = Session(streamID: streamID, descriptor: descriptor,
       maintenanceTotal: channel?.maintenance?.elapsedMillis ?? 0)
@@ -337,6 +412,25 @@ import Observation
     reflectMaintenance()
     viewer?.present(peer: descriptor.peer)
     return 0
+  }
+
+  private func receiveAudioPacket(_ message: ScreenMirroringMessage) -> DataHandling {
+    reflectMaintenance()
+    let ptsUs = message.number(2)
+    guard let session, session.streamID == message.text(0), !session.needsCodecConfig,
+      session.codecGeneration == message.number(1),
+      let firstVideoPTS = session.firstVideoPTS, ptsUs >= firstVideoPTS,
+      audioAvailable == true, let playback, session.lastAudioPTS.map({ ptsUs > $0 }) != false else {
+      return .discarded
+    }
+    session.lastAudioPTS = ptsUs
+    guard playback.appendAudio(message.bytes(3), ptsUs: ptsUs) else {
+      stopAudioPlayback()
+      audioNotice = "Mac audio output stopped. Turn on audio to retry."
+      updateAudioControls()
+      return .discarded
+    }
+    return .handled
   }
 
   private func receiveFrame(_ message: ScreenMirroringMessage) async -> DataHandling {
@@ -356,17 +450,27 @@ import Observation
       return .discarded
     }
     // Secured LAN delivers DATA in order and awaits this result. Only one decode uses the worker at a time.
-    let image = await decoder.decodeFrame(ptsUs: message.number(3), payload: message.bytes(5))
+    let ptsUs = message.number(3)
+    let decodeStarted = windowController?.measuresPresentation == true ? CACurrentMediaTime() : nil
+    let image = await decoder.decodeFrame(ptsUs: ptsUs, payload: message.bytes(5))
     reflectMaintenance()
     guard self.session === session, session.codecGeneration == generation, !session.needsCodecConfig else { return .discarded }
+    if let decodeStarted { windowController?.recordDecodeTime(CACurrentMediaTime() - decodeStarted, succeeded: image != nil) }
     guard let image else {
       acknowledgeDroppedFrame(session, sequence: sequence, retryIDR: keyframe)
       return .discarded
     }
+    if session.awaitingKeyframe || discontinuity || (keyframe && !sequential) {
+      session.firstVideoPTS = ptsUs
+    }
     session.awaitingKeyframe = false
     session.requestedKeyframe = false
     session.lastAckedSequence = sequence
-    windowController?.display(pixelBuffer: image.pixelBuffer, rotation: session.rotation)
+    if let playback {
+      playback.appendVideo(image.pixelBuffer, rotation: session.rotation, ptsUs: ptsUs)
+    } else {
+      windowController?.display(pixelBuffer: image.pixelBuffer, rotation: session.rotation)
+    }
     if !session.showingVideo {
       session.showingVideo = true
       reflectMaintenance()
@@ -410,7 +514,10 @@ import Observation
     let renewing = maintenance?.active == true
     let total = maintenance?.elapsedMillis ?? 0
     if renewing || total > session.maintenanceTotal {
-      if !session.needsCodecConfig { windowController?.waitForVideo() }
+      if !session.needsCodecConfig {
+        playback?.reset()
+        windowController?.waitForVideo()
+      }
       session.maintenanceTotal = total
       session.needsCodecConfig = true
       session.showingVideo = false

@@ -121,11 +121,11 @@ and their local clocks and queue states do not attribute a root cause. See
 
 ## Screen Mirroring
 
-Android uses one locally granted `MediaProjection`, one virtual display, and a hardware H.264 encoder. Mac decodes one ordered stream with VideoToolbox off the presentation thread and presents the latest frame through a Metal-backed window. Feature ownership binds the authenticated LAN profile 4 channel, peer credential and stream ID; configuration, frames and feedback also use a codec generation. A retained-socket renewal discards obsolete video and resumes with fresh configuration and an IDR. A retired connection requires a new request and consent.
+Android uses one locally granted `MediaProjection`, one virtual display, and a hardware H.264 encoder. Mac decodes one ordered stream with VideoToolbox and submits the latest frame to Metal off the input thread. Feature ownership binds the authenticated LAN profile 4 channel, peer credential and stream ID; configuration, frames and feedback also use a codec generation. A retained-socket renewal discards obsolete video and resumes with fresh configuration and an IDR. A retired connection requires a new request and consent.
 
 The Mac viewer can explicitly arm the existing Control Android HID owner for the mirrored peer. Input is local to the focused viewer and stops on focus loss, stream retirement or a video reconfiguration.
 
-Android's capture service holds eligible LAN work and excludes Phone Audio while capture consent, service or cleanup is in progress. Mac-to-phone Audio Sharing can coexist. Transfer pacing tracks the two active media owners independently, applying the stricter limit while both are active. See the [feature guide](docs/features/SCREEN_MIRRORING.md) and [wire contract](protocol/screen-mirroring/README.md).
+Android's capture service holds eligible LAN work and excludes standalone Phone Audio. If selected on the phone, the service uses the same projection for timestamped playback capture. The Mac viewer starts muted and schedules audio and Metal presentations against one playback timeline when enabled. Video-only mirroring can coexist with Mac-to-phone Audio Sharing; transfer pacing tracks those owners independently. See the [feature guide](docs/features/SCREEN_MIRRORING.md) and [wire contract](protocol/screen-mirroring/README.md).
 
 ## Application DATA and source organization
 

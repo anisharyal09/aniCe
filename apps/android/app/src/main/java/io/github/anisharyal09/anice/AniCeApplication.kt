@@ -221,7 +221,8 @@ class AniCeApplication : Application() {
             listening.transferReady = ::listeningTransferReady
             listening.transferHealth = transfer::reportListeningHealth
             listening.reverseActive = {
-                phoneAudioOwner.isInitialized() && phoneAudioOwner.value.busy
+                (phoneAudioOwner.isInitialized() && phoneAudioOwner.value.busy) ||
+                    (screenMirroringOwner.isInitialized() && screenMirroringOwner.value.audioBusy)
             }
             listening.onLanRequired = { lanSessionController.requestAutomaticConnection() }
         }
@@ -285,6 +286,7 @@ class AniCeApplication : Application() {
                 phoneAudioOwner.isInitialized() &&
                     (phoneAudioOwner.value.busy || phoneAudioOwner.value.consentPending)
             }
+            mirroring.audioConflict = { listeningOwner.isInitialized() && listeningOwner.value.busy }
             mirroring.activeChanged = { active ->
                 transfer.setLowLatencyMediaActive(LowLatencyMediaOwner.SCREEN_MIRRORING, active)
                 if (BuildConfig.MIRRORING_COMPARISON && !active) {

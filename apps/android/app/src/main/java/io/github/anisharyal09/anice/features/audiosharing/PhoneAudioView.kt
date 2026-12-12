@@ -141,7 +141,7 @@ internal fun PhoneAudioPermissionSettings(allowed: Boolean, showGranted: Boolean
 }
 
 @Composable
-private fun rememberPhoneAudioPermissionRequest(onResult: (Boolean) -> Unit): Pair<Boolean, () -> Unit> {
+internal fun rememberPhoneAudioPermissionRequest(onResult: (Boolean) -> Unit): Pair<Boolean, () -> Unit> {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val preferences = remember(context) { context.getSharedPreferences("phone_audio", Context.MODE_PRIVATE) }

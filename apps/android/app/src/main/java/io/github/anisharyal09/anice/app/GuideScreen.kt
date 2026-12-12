@@ -120,7 +120,7 @@ private object GuideCatalog {
             title = "Screen Mirroring",
             summary = "View this phone’s screen in a resizable Mac window over the local network.",
             iconRes = R.drawable.ic_laptop,
-            body = "Connect your paired devices over LAN and open Features → Screen Mirroring. Tap Start mirroring, or accept a request from your Mac. Android asks for screen-capture consent each time. Only video is shared; use the phone to interact with its screen. Stop in the feature, from the Android notification, or by closing the Mac viewer. Stop Phone Audio before mirroring.",
+            body = "Connect your paired devices over LAN and open Features → Screen Mirroring. Tap Start mirroring, or accept a request from your Mac. Android asks for screen-capture consent each time.\n\nSelect Include phone audio before starting to share eligible app playback as well. Use the speaker button on Mac to hear it. Stop in the feature, from the Android notification, or by closing the Mac viewer. Stop standalone Phone Audio before mirroring.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.MessagesAndSms,

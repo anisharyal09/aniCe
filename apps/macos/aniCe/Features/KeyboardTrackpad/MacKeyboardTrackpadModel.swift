@@ -664,6 +664,12 @@ enum ClipboardTypingValidationError: Error, Equatable {
     finishCapture()
   }
 
+  func mirroringPointerUnavailable(owner: KeyboardTrackpadCaptureOwner) {
+    guard activeOwner == owner, owner.mirroredPeer != nil else { return }
+    stopControl(owner: owner)
+    notice = "macOS couldn’t capture the pointer. Click the picture to try again."
+  }
+
   func stopControl(presentationID: UUID) {
     if navigationJob?.owner?.presentationID == presentationID { cancelNavigation() }
     if typingJob?.owner?.presentationID == presentationID { cancelTyping(interrupted: true) }
@@ -712,22 +718,31 @@ enum ClipboardTypingValidationError: Error, Equatable {
     guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil else { return }
     verticalMomentumAllowed = false
-    heldButtons = secondary ? 2 : 1
+    let bit: UInt8 = secondary ? 2 : 1
+    heldButtons |= bit
     enqueue(.mouse(heldButtons, 0, 0, 0))
   }
 
-  func pointerButtonUp(owner: KeyboardTrackpadCaptureOwner? = nil) {
+  func pointerButtonUp(secondary: Bool? = nil, owner: KeyboardTrackpadCaptureOwner? = nil) {
     guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil else { return }
-    heldButtons = 0
-    enqueue(.mouse(0, 0, 0, 0))
+    if let secondary {
+      let bit: UInt8 = secondary ? 2 : 1
+      heldButtons &= ~bit
+    } else {
+      heldButtons = 0
+    }
+    enqueue(.mouse(heldButtons, 0, 0, 0))
   }
 
   func pointerMoved(deltaX: Double, deltaY: Double, owner: KeyboardTrackpadCaptureOwner? = nil) {
     guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil,
           deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
-    enqueueMotion(buttons: heldButtons, x: deltaX * pointerSpeed.scale, y: deltaY * pointerSpeed.scale, wheel: 0)
+    // Viewer deltas are already macOS-accelerated and will be accelerated again by Android.
+    let viewerScale = activeOwner?.mirroredPeer != nil ? 0.55 : 1.0
+    let scale = pointerSpeed.scale * viewerScale
+    enqueueMotion(buttons: heldButtons, x: deltaX * scale, y: deltaY * scale, wheel: 0)
   }
 
   func scroll(deltaY: Double, precise: Bool, owner: KeyboardTrackpadCaptureOwner? = nil) {
@@ -761,7 +776,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
     scrollX += deltaX; scrollY += deltaY
     var x = deltaX, y = deltaY
     if axis == .undecided, max(abs(scrollX), abs(scrollY)) >= 6 {
-      scrollAxis = abs(scrollX) > abs(scrollY) ? .horizontal : .vertical
+      let viewerControl = activeOwner?.mirroredPeer != nil
+      scrollAxis = (!viewerControl && abs(scrollX) > abs(scrollY)) ? .horizontal : .vertical
       x = scrollX; y = scrollY
     }
     if scrollAxis == .vertical {
@@ -1075,15 +1091,19 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   private func enqueueMotion(buttons: UInt8, x: Double, y: Double, wheel: Double) {
+    let moveLimit: Double = 512
+    let wheelLimit: Double = 32
     if let last = outputQueue.indices.last,
        case .motion(let existingButtons, let oldX, let oldY, let oldWheel) = outputQueue[last].payload,
        existingButtons == buttons, outputQueue[last].generation == connectionGeneration,
        outputQueue[last].captureEpoch == captureEpoch {
-      outputQueue[last].payload = .motion(buttons, Self.bounded(oldX + x, -512, 512), Self.bounded(oldY + y, -512, 512), Self.bounded(oldWheel + wheel, -32, 32))
+      outputQueue[last].payload = .motion(buttons, Self.bounded(oldX + x, -moveLimit, moveLimit),
+        Self.bounded(oldY + y, -moveLimit, moveLimit), Self.bounded(oldWheel + wheel, -wheelLimit, wheelLimit))
     } else {
       guard outputQueue.count < 128 else { stopForOverflow(); return }
       outputQueue.append(Output(generation: connectionGeneration, captureEpoch: captureEpoch,
-        payload: .motion(buttons, Self.bounded(x, -512, 512), Self.bounded(y, -512, 512), Self.bounded(wheel, -32, 32))))
+        payload: .motion(buttons, Self.bounded(x, -moveLimit, moveLimit),
+          Self.bounded(y, -moveLimit, moveLimit), Self.bounded(wheel, -wheelLimit, wheelLimit))))
     }
     drainOutput()
   }
@@ -1109,7 +1129,13 @@ enum ClipboardTypingValidationError: Error, Equatable {
           continue
         }
         let now = ContinuousClock.now
-        if let lastMotionWrite {
+        let viewerControl = activeOwner?.mirroredPeer != nil
+        let hasViewerTransition = viewerControl && outputQueue.count > 1
+        let exceedsSingleReport = viewerControl && (abs(x) >= 127 || abs(y) >= 127)
+        if hasViewerTransition || exceedsSingleReport {
+          motionTimer?.cancel()
+          motionTimer = nil
+        } else if let lastMotionWrite {
           let earliest = lastMotionWrite + .nanoseconds(1_000_000_000 / 60)
           if now < earliest {
             guard motionTimer == nil else { return }

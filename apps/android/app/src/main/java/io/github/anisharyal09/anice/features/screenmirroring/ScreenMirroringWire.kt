@@ -17,7 +17,7 @@ data class ScreenMirroringMessage(val kind: Long, val fields: List<Cbor>) {
         validate()
         val limit = if (kind == KIND_FRAME) MAX_FRAME_RECORD_BYTES else MAX_CONTROL_BYTES
         return SessionCbor.encode(
-            Cbor.Array(listOf(Cbor.Text(TAG), Cbor.Integer(VERSION), Cbor.Integer(kind), Cbor.Array(fields))),
+            Cbor.Array(listOf(Cbor.Text(tagFor(kind)), Cbor.Integer(VERSION), Cbor.Integer(kind), Cbor.Array(fields))),
             maximumBytes = limit,
         )
     }
@@ -96,12 +96,22 @@ data class ScreenMirroringMessage(val kind: Long, val fields: List<Cbor>) {
                     uuid(0) &&
                     integer(1, 0, MAX_STOP_REASON),
             )
+            KIND_AUDIO_CAPABILITY -> requireWire(fields.size == 1 && fields[0] is Cbor.Bool)
+            KIND_AUDIO_STATE -> requireWire(fields.size == 2 && uuid(0) && fields[1] is Cbor.Bool)
+            KIND_AUDIO_PACKET -> requireWire(
+                fields.size == 4 &&
+                    uuid(0) &&
+                    integer(1, 1, MAX_GENERATION) &&
+                    integer(2, 0, Long.MAX_VALUE) &&
+                    blob(3, AUDIO_PCM_BYTES, AUDIO_PCM_BYTES),
+            )
             else -> throw ScreenMirroringWireException()
         }
     }
 
     companion object {
         const val TAG = "aniCe screen mirroring"
+        const val AUDIO_TAG = "aniCe screen mirroring audio"
         const val VERSION = 1L
 
         const val KIND_CAPABILITY = 0L
@@ -112,6 +122,10 @@ data class ScreenMirroringMessage(val kind: Long, val fields: List<Cbor>) {
         const val KIND_FRAME = 5L
         const val KIND_FEEDBACK = 6L
         const val KIND_STOP = 7L
+        const val KIND_AUDIO_CAPABILITY = 8L
+        const val KIND_AUDIO_STATE = 9L
+        const val KIND_AUDIO_PACKET = 10L
+        const val AUDIO_PCM_BYTES = 3840
 
         const val CODEC_H264 = 1L
 
@@ -140,29 +154,39 @@ data class ScreenMirroringMessage(val kind: Long, val fields: List<Cbor>) {
         private val VALID_ROTATIONS = setOf(0L, 90L, 180L, 270L)
         private val UUID_V4 =
             Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
-        private val tagPrefix = SessionCbor.encode(
-            Cbor.Array(listOf(Cbor.Text(TAG))),
-        ).let { byteArrayOf(0x84.toByte()) + it.copyOfRange(1, it.size) }
+        private val videoPrefix = prefix(TAG)
+        private val audioPrefix = prefix(AUDIO_TAG)
+
+        private fun prefix(tag: String) = byteArrayOf(0x84.toByte()) + SessionCbor.encode(Cbor.Text(tag))
+        private fun tagFor(kind: Long) = if (kind in KIND_AUDIO_CAPABILITY..KIND_AUDIO_PACKET) AUDIO_TAG else TAG
+
+        private fun ByteArray.startsWith(prefix: ByteArray) =
+            size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
 
         internal fun hasEnvelopePrefix(bytes: ByteArray): Boolean =
-            bytes.size >= tagPrefix.size && tagPrefix.indices.all { bytes[it] == tagPrefix[it] }
+            bytes.startsWith(videoPrefix) || bytes.startsWith(audioPrefix)
 
         fun decode(bytes: ByteArray): ScreenMirroringMessage? {
             // Avoid materializing large unrelated LAN DATA payloads (e.g., 512 KiB file transfer chunks).
-            val ours = hasEnvelopePrefix(bytes)
-            val fitsMirroring = bytes.size <= MAX_FRAME_RECORD_BYTES
+            val maximum = when {
+                bytes.startsWith(audioPrefix) -> MAX_CONTROL_BYTES
+                bytes.startsWith(videoPrefix) -> MAX_FRAME_RECORD_BYTES
+                else -> 0
+            }
+            val fitsMirroring = maximum != 0 && bytes.size <= maximum
             val row = (SessionCbor.decode(
                 bytes,
-                maximumBytes = if (ours && fitsMirroring) MAX_FRAME_RECORD_BYTES else 524416,
-                materializeBytes = ours && fitsMirroring,
+                maximumBytes = if (fitsMirroring) maximum else 524416,
+                materializeBytes = fitsMirroring,
             ) as? Cbor.Array)?.value ?: return null
-            if (row.firstOrNull() != Cbor.Text(TAG)) return null
+            val tag = (row.firstOrNull() as? Cbor.Text)?.value
+            if (tag != TAG && tag != AUDIO_TAG) return null
             if (!fitsMirroring || row.size != 4 || row[1] != Cbor.Integer(VERSION)) {
                 throw ScreenMirroringWireException()
             }
             val kind = (row[2] as? Cbor.Integer)?.value ?: throw ScreenMirroringWireException()
             val fields = (row[3] as? Cbor.Array)?.value ?: throw ScreenMirroringWireException()
-            if (kind != KIND_FRAME && bytes.size > MAX_CONTROL_BYTES) {
+            if (tag != tagFor(kind) || (kind != KIND_FRAME && bytes.size > MAX_CONTROL_BYTES)) {
                 throw ScreenMirroringWireException()
             }
             return ScreenMirroringMessage(kind, fields).also { it.validate() }
@@ -269,6 +293,16 @@ data class ScreenMirroringMessage(val kind: Long, val fields: List<Cbor>) {
         fun stop(streamId: String, reason: Long) = ScreenMirroringMessage(
             KIND_STOP,
             listOf(Cbor.Text(streamId), Cbor.Integer(reason)),
+        ).also { it.validate() }
+
+        fun audioCapability(enabled: Boolean) = ScreenMirroringMessage(KIND_AUDIO_CAPABILITY, listOf(Cbor.Bool(enabled)))
+
+        fun audioState(streamId: String, available: Boolean) = ScreenMirroringMessage(
+            KIND_AUDIO_STATE, listOf(Cbor.Text(streamId), Cbor.Bool(available)),
+        ).also { it.validate() }
+
+        fun audioPacket(streamId: String, generation: Long, ptsUs: Long, pcm: ByteArray) = ScreenMirroringMessage(
+            KIND_AUDIO_PACKET, listOf(Cbor.Text(streamId), Cbor.Integer(generation), Cbor.Integer(ptsUs), Cbor.Bytes(pcm)),
         ).also { it.validate() }
     }
 }
