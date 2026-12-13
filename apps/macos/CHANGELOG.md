@@ -8,13 +8,14 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 - Receive Screen Mirroring from a paired Android phone in a resizable VideoToolbox and Metal viewer.
 - Show a waiting message in the Screen Mirroring viewer until the first frame is displayed.
-- Control the mirrored phone with its existing Control Android link, including Back, Home, and Recents from the viewer.
-- Play optional phone audio in the Screen Mirroring viewer on a shared audio and video timeline; playback starts muted.
+- Control the mirrored phone with its existing Control Android link, including Back, Home, Recents, hardware mouse navigation buttons, and a Control options menu (Type clipboard, Pointer speed, Scroll speed, Reverse vertical pointer) from the viewer.
+- Add Back, Home, and Recents buttons to the full-screen trackpad header and support hardware mouse navigation buttons in Control Android.
+- Play optional phone audio in the Screen Mirroring viewer through Phone Audio's `AVAudioEngine` output; playback starts muted.
 
 ### Changed
 
-- Compact the Screen Mirroring toolbar and let a click on the video start or resume phone control.
-- Use relative mouse capture in the viewer: the Android pointer stays in control until Esc or focus loss returns the Mac arrow.
+- Compact the Screen Mirroring toolbar and keep phone control active automatically while the viewer window has focus, hiding the Mac pointer over the video, isolating Mac Command shortcuts from Android, and preserving control across toolbar navigation and video reconfigurations (`⌘⇧Esc` or Pause stops control).
+- Keep active Control Android surface control armed across UI Back, Home, Recents, and shortcut button taps (while remaining idle when clicked from idle) and flush queued motion ahead of clicks.
 - Keep video rendering off the input thread and bound queued pointer motion ahead of clicks.
 - Keep the video’s aspect ratio when resizing the Screen Mirroring window.
 

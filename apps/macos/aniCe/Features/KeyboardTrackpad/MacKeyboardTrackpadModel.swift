@@ -214,6 +214,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
     let id: UInt64
     let usage: UInt16
     let owner: KeyboardTrackpadCaptureOwner?
+    var resumeOwner: KeyboardTrackpadCaptureOwner? = nil
     var stage: Stage = .pressPending
   }
 
@@ -229,6 +230,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
     let steps: [KeyboardStep]
     let clipboard: Bool
     let owner: KeyboardTrackpadCaptureOwner?
+    var resumeOwner: KeyboardTrackpadCaptureOwner? = nil
     var index = 0
     var waiting = false
   }
@@ -272,6 +274,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
   private(set) var isTypingClipboard = false
   private(set) var typingProgress = 0
   private(set) var typingLength = 0
+  private(set) var inputInterrupted = false
   var reverseVerticalPointer = false {
     didSet { preferences.set(reverseVerticalPointer, forKey: "keyboardTrackpad.reverseVerticalPointer") }
   }
@@ -626,6 +629,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
 
   func requestControl(owner: KeyboardTrackpadCaptureOwner) {
     guard !isShuttingDown, typingJob == nil, navigationJob == nil, isEligible(owner) else { return }
+    inputInterrupted = false
     if activeOwner != nil && activeOwner != owner { finishCapture() }
     if phase == .connecting {
       pendingCaptureSurface = owner.surface
@@ -657,6 +661,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
 
   func stopControl(owner: KeyboardTrackpadCaptureOwner) {
     if pendingOwner == owner { pendingOwner = nil; pendingCaptureSurface = nil }
+    if navigationJob?.resumeOwner == owner { navigationJob?.resumeOwner = nil }
+    if typingJob?.resumeOwner == owner { typingJob?.resumeOwner = nil }
     if navigationJob?.owner == owner { cancelNavigation() }
     if typingJob?.owner == owner { cancelTyping(interrupted: true) }
     guard activeOwner == owner else { return }
@@ -664,13 +670,9 @@ enum ClipboardTypingValidationError: Error, Equatable {
     finishCapture()
   }
 
-  func mirroringPointerUnavailable(owner: KeyboardTrackpadCaptureOwner) {
-    guard activeOwner == owner, owner.mirroredPeer != nil else { return }
-    stopControl(owner: owner)
-    notice = "macOS couldn’t capture the pointer. Click the picture to try again."
-  }
-
   func stopControl(presentationID: UUID) {
+    if navigationJob?.resumeOwner?.presentationID == presentationID { navigationJob?.resumeOwner = nil }
+    if typingJob?.resumeOwner?.presentationID == presentationID { typingJob?.resumeOwner = nil }
     if navigationJob?.owner?.presentationID == presentationID { cancelNavigation() }
     if typingJob?.owner?.presentationID == presentationID { cancelTyping(interrupted: true) }
     if let pendingOwner, pendingOwner.presentationID == presentationID { stopControl(owner: pendingOwner) }
@@ -749,7 +751,9 @@ enum ClipboardTypingValidationError: Error, Equatable {
     guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil,
           reportProtocol, deltaY.isFinite, deltaY != 0 else { return }
-    let wheel = (precise ? deltaY / 12.0 : deltaY) * scrollSpeed.scale
+    // Direct screen scrolling in the viewer uses a steeper wheel ratio than the standalone pad.
+    let preciseDivisor = activeOwner?.mirroredPeer != nil ? 6.0 : 12.0
+    let wheel = (precise ? deltaY / preciseDivisor : deltaY) * scrollSpeed.scale
     enqueueMotion(buttons: heldButtons, x: 0, y: 0, wheel: wheel)
   }
 
@@ -777,7 +781,9 @@ enum ClipboardTypingValidationError: Error, Equatable {
     var x = deltaX, y = deltaY
     if axis == .undecided, max(abs(scrollX), abs(scrollY)) >= 6 {
       let viewerControl = activeOwner?.mirroredPeer != nil
-      scrollAxis = (!viewerControl && abs(scrollX) > abs(scrollY)) ? .horizontal : .vertical
+      // In the viewer, require clear horizontal intent so diagonal vertical scrolls don't trigger a click-drag.
+      let horizontal = viewerControl ? abs(scrollX) > abs(scrollY) * 2.0 : abs(scrollX) > abs(scrollY)
+      scrollAxis = horizontal ? .horizontal : .vertical
       x = scrollX; y = scrollY
     }
     if scrollAxis == .vertical {
@@ -807,32 +813,35 @@ enum ClipboardTypingValidationError: Error, Equatable {
     scrollX = 0; scrollY = 0
   }
 
-  func sendTap(usage: UInt8) {
+  func sendTap(usage: UInt8, resumeActiveControl: Bool = false) {
     guard canSendShortcut, usage > 0 else { return }
-    startTypingJob([KeyboardTrackpadKeyStroke(usage: usage, modifiers: 0)], clipboard: false)
+    let resumeOwner = resumeActiveControl && phase == .controlling ? activeOwner : nil
+    startTypingJob([KeyboardTrackpadKeyStroke(usage: usage, modifiers: 0)], clipboard: false, resumeOwner: resumeOwner)
   }
 
-  func sendRecentApps(owner: KeyboardTrackpadCaptureOwner? = nil) {
+  func sendRecentApps(owner: KeyboardTrackpadCaptureOwner? = nil, resumeActiveControl: Bool = false) {
     guard canSendShortcut, owner.map({ canSendShortcut(for: $0) }) != false else { return }
+    let resumeOwner = resumeActiveControl && phase == .controlling ? activeOwner : nil
     startKeyboardSequence([
       KeyboardStep(modifiers: 0, usages: [], delay: .zero),
       KeyboardStep(modifiers: 8, usages: [], delay: .milliseconds(35)),
       KeyboardStep(modifiers: 8, usages: [0x2B], delay: .milliseconds(50)),
       KeyboardStep(modifiers: 8, usages: [], delay: .milliseconds(20)),
       KeyboardStep(modifiers: 0, usages: [], delay: .zero)
-    ], clipboard: false, characterCount: 0, owner: owner)
+    ], clipboard: false, characterCount: 0, owner: owner, resumeOwner: resumeOwner)
   }
 
-  func sendNavigation(usage: UInt16, owner: KeyboardTrackpadCaptureOwner? = nil) {
+  func sendNavigation(usage: UInt16, owner: KeyboardTrackpadCaptureOwner? = nil, resumeActiveControl: Bool = false) {
     guard owner.map({ canSendShortcut(for: $0) }) != false else { return }
     guard canSendShortcut, reportProtocol else {
       notice = reportProtocol ? "Connect the selected phone before using navigation." : "Phone navigation needs HID report protocol."
       return
     }
+    let resumeOwner = resumeActiveControl && phase == .controlling ? activeOwner : nil
     finishCapture()
     nextNavigationID &+= 1
     let jobID = nextNavigationID
-    navigationJob = NavigationJob(id: jobID, usage: usage, owner: owner)
+    navigationJob = NavigationJob(id: jobID, usage: usage, owner: owner, resumeOwner: resumeOwner)
     enqueueIdle(.navigation(usage, true), completion: { [weak self] result in
       self?.navigationPressCompleted(jobID: jobID, result: result)
     })
@@ -892,8 +901,14 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   func applicationWasInterrupted() {
+    inputInterrupted = true
+    navigationJob?.resumeOwner = nil
     cancelTyping(interrupted: true)
     finishCapture()
+  }
+
+  func clearInputInterruption() {
+    inputInterrupted = false
   }
 
   func systemWillSleep() {
@@ -1130,9 +1145,10 @@ enum ClipboardTypingValidationError: Error, Equatable {
         }
         let now = ContinuousClock.now
         let viewerControl = activeOwner?.mirroredPeer != nil
-        let hasViewerTransition = viewerControl && outputQueue.count > 1
-        let exceedsSingleReport = viewerControl && (abs(x) >= 127 || abs(y) >= 127)
-        if hasViewerTransition || exceedsSingleReport {
+        let hasTransition = outputQueue.count > 1
+        let exceedsSingleReport = viewerControl && (abs(x) >= 127 || abs(y) >= 127 || abs(wheel) >= 8)
+        // Drain multi-report bursts and queued button/key transitions without waiting for the 60 Hz timer.
+        if hasTransition || exceedsSingleReport {
           motionTimer?.cancel()
           motionTimer = nil
         } else if let lastMotionWrite {
@@ -1229,20 +1245,21 @@ enum ClipboardTypingValidationError: Error, Equatable {
     }
   }
 
-  private func startTypingJob(_ keys: [KeyboardTrackpadKeyStroke], clipboard: Bool) {
+  private func startTypingJob(_ keys: [KeyboardTrackpadKeyStroke], clipboard: Bool,
+    resumeOwner: KeyboardTrackpadCaptureOwner? = nil) {
     let steps = keys.enumerated().flatMap { index, key in
       [KeyboardStep(modifiers: key.modifiers, usages: [key.usage], delay: .milliseconds(50)),
        KeyboardStep(modifiers: 0, usages: [], delay: .milliseconds(50), completedCharacters: index + 1)]
     }
-    startKeyboardSequence(steps, clipboard: clipboard, characterCount: keys.count)
+    startKeyboardSequence(steps, clipboard: clipboard, characterCount: keys.count, resumeOwner: resumeOwner)
   }
 
   private func startKeyboardSequence(_ steps: [KeyboardStep], clipboard: Bool, characterCount: Int,
-    owner: KeyboardTrackpadCaptureOwner? = nil) {
+    owner: KeyboardTrackpadCaptureOwner? = nil, resumeOwner: KeyboardTrackpadCaptureOwner? = nil) {
     guard !steps.isEmpty, (phase == .connectedIdle || phase == .controlling), typingJob == nil, navigationJob == nil else { return }
     finishCapture()
     nextTypingID &+= 1
-    typingJob = TypingJob(id: nextTypingID, steps: steps, clipboard: clipboard, owner: owner)
+    typingJob = TypingJob(id: nextTypingID, steps: steps, clipboard: clipboard, owner: owner, resumeOwner: resumeOwner)
     isTypingClipboard = clipboard
     typingProgress = 0
     typingLength = characterCount
@@ -1286,9 +1303,13 @@ enum ClipboardTypingValidationError: Error, Equatable {
       generation: connectionGeneration, captureEpoch: captureEpoch,
       payload: .navigation(job.usage, false), idleAllowed: true, release: true,
       completion: { [weak self] _ in
-        guard let self, self.navigationJob?.id == jobID else { return }
+        guard let self, let completed = self.navigationJob, completed.id == jobID else { return }
         self.navigationJob = nil
         self.drainOutput()
+        if let owner = completed.resumeOwner, !self.isShuttingDown, !self.inputInterrupted,
+           self.phase == .connectedIdle, self.isEligible(owner) {
+          self.requestControl(owner: owner)
+        }
       }
     ), at: 0)
     drainOutput()
@@ -1296,6 +1317,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
 
   private func cancelNavigation() {
     guard var job = navigationJob else { return }
+    job.resumeOwner = nil
     navigationTimer?.cancel()
     navigationTimer = nil
     switch job.stage {
@@ -1321,6 +1343,10 @@ enum ClipboardTypingValidationError: Error, Equatable {
       isTypingClipboard = false
       typingProgress = typingLength
       notice = job.clipboard ? "Clipboard text submitted. Check the phone to confirm it appeared." : nil
+      if let owner = job.resumeOwner, !isShuttingDown, !inputInterrupted,
+         phase == .connectedIdle, isEligible(owner) {
+        requestControl(owner: owner)
+      }
       return
     }
     let step = job.steps[job.index], jobID = job.id
@@ -1480,6 +1506,11 @@ enum ClipboardTypingValidationError: Error, Equatable {
     ) { [weak self] _ in MainActor.assumeIsolated { self?.systemWillSleep() } }
     observers.append(center.addObserver(
       forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-    ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshPairedDevices() } })
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        self?.clearInputInterruption()
+        self?.refreshPairedDevices()
+      }
+    })
   }
 }

@@ -11,7 +11,6 @@ final class ScreenMirroringMetalView: NSView {
 
   private var latestPixelBuffer: CVPixelBuffer?
   private var latestRotation: Int = 0
-  private var latestPresentationTime: CFTimeInterval?
   private var renderRequest = 0
   private var rendering = false
   private var frameEpoch = 0
@@ -56,7 +55,7 @@ final class ScreenMirroringMetalView: NSView {
     layout()
   }
 
-  func enqueue(pixelBuffer: CVPixelBuffer, rotation: Int, presentationTime: CFTimeInterval? = nil) {
+  func enqueue(pixelBuffer: CVPixelBuffer, rotation: Int) {
     let previous = latestPixelBuffer
     let geometryChanged = previous.map {
       CVPixelBufferGetWidth($0) != CVPixelBufferGetWidth(pixelBuffer) ||
@@ -65,7 +64,6 @@ final class ScreenMirroringMetalView: NSView {
     let rotationChanged = latestRotation != rotation
     latestPixelBuffer = pixelBuffer
     latestRotation = rotation
-    latestPresentationTime = presentationTime
     if geometryChanged || rotationChanged { layoutInputOverlay() }
     scheduleRender()
   }
@@ -74,13 +72,11 @@ final class ScreenMirroringMetalView: NSView {
     frameEpoch = renderer.invalidate()
     latestPixelBuffer = nil
     latestRotation = 0
-    latestPresentationTime = nil
   }
 
   func scheduleRender() {
     guard let buffer = latestPixelBuffer else { return }
-    renderRequest = renderer.setFrame(ScreenMirroringDecodedImage(pixelBuffer: buffer), rotation: latestRotation,
-      presentationTime: latestPresentationTime)
+    renderRequest = renderer.setFrame(ScreenMirroringDecodedImage(pixelBuffer: buffer), rotation: latestRotation)
     if !rendering { renderLatest() }
   }
 
@@ -174,7 +170,6 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
   private struct Frame: Sendable {
     let image: ScreenMirroringDecodedImage
     let rotation: Int
-    let presentationTime: CFTimeInterval?
     let revision: Int
   }
   private struct State {
@@ -212,10 +207,10 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
     layer.backgroundColor = NSColor.black.cgColor
   }
 
-  func setFrame(_ image: ScreenMirroringDecodedImage, rotation: Int, presentationTime: CFTimeInterval?) -> Int {
+  func setFrame(_ image: ScreenMirroringDecodedImage, rotation: Int) -> Int {
     state.withLock {
       $0.revision &+= 1
-      $0.latest = Frame(image: image, rotation: rotation, presentationTime: presentationTime, revision: $0.revision)
+      $0.latest = Frame(image: image, rotation: rotation, revision: $0.revision)
       return $0.revision
     }
   }
@@ -293,11 +288,7 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
         if time > 0 { DispatchQueue.main.async { presented(time) } }
       }
     }
-    if let time = frame.presentationTime, time > CACurrentMediaTime() {
-      commandBuffer.present(drawable, atTime: time)
-    } else {
-      commandBuffer.present(drawable)
-    }
+    commandBuffer.present(drawable)
     // The worker owns the command buffer; the lock orders submission against clear().
     return state.withLockUnchecked {
       guard $0.epoch == epoch else { return false }

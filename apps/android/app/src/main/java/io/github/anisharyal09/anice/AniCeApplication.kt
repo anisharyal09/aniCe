@@ -123,8 +123,9 @@ class AniCeApplication : Application() {
         val wasForeground = resumedActivities > 0
         resumedActivities = maxOf(0, resumedActivities + change)
         val foreground = resumedActivities > 0
-        if (foreground != wasForeground && phoneAudioOwner.isInitialized()) {
-            phoneAudioOwner.value.foregroundChanged(foreground)
+        if (foreground != wasForeground) {
+            if (phoneAudioOwner.isInitialized()) phoneAudioOwner.value.foregroundChanged(foreground)
+            if (screenMirroringOwner.isInitialized()) screenMirroringOwner.value.foregroundChanged(foreground)
         }
     }
 
@@ -282,6 +283,7 @@ class AniCeApplication : Application() {
     val phoneAudio get() = phoneAudioOwner.value
     private val screenMirroringOwner: Lazy<io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringController> = lazy {
         io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringController().also { mirroring ->
+            mirroring.foregroundChanged(resumedActivities > 0)
             mirroring.projectionConflict = {
                 phoneAudioOwner.isInitialized() &&
                     (phoneAudioOwner.value.busy || phoneAudioOwner.value.consentPending)

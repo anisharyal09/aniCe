@@ -11,7 +11,6 @@ import QuartzCore
     let descriptor: ChannelDescriptor
     var codecGeneration: Int64 = 0
     var lastAckedSequence: Int64 = 0
-    var firstVideoPTS: Int64?
     var lastAudioPTS: Int64?
     var rotation: Int = 0
     var awaitingKeyframe = true
@@ -29,9 +28,9 @@ import QuartzCore
 
   private let decoder: ScreenMirroringDecoder
   private let windowFactory: () -> ScreenMirroringWindowController?
-  private let playbackFactory: (@escaping ScreenMirroringPlayback.Display) -> (any ScreenMirroringPlaying)?
+  private let audioPlayerFactory: () -> any ScreenMirroringAudioPlaying
   @ObservationIgnored private var windowController: ScreenMirroringWindowController?
-  @ObservationIgnored private var playback: (any ScreenMirroringPlaying)?
+  @ObservationIgnored private var audioPlayer: (any ScreenMirroringAudioPlaying)?
   private var channel: (any SecuredChannel)?
   @ObservationIgnored private var session: Session?
   @ObservationIgnored private var pendingInviteID: String?
@@ -76,12 +75,11 @@ import QuartzCore
   init(
     decoder: ScreenMirroringDecoder = ScreenMirroringDecoder(),
     windowFactory: @escaping () -> ScreenMirroringWindowController? = { ScreenMirroringWindowController() },
-    playbackFactory: @escaping (@escaping ScreenMirroringPlayback.Display) -> (any ScreenMirroringPlaying)?
-      = { ScreenMirroringPlayback(display: $0) }
+    audioPlayerFactory: @escaping () -> any ScreenMirroringAudioPlaying = { ScreenMirroringAudioPlayer() }
   ) {
     self.decoder = decoder
     self.windowFactory = windowFactory
-    self.playbackFactory = playbackFactory
+    self.audioPlayerFactory = audioPlayerFactory
   }
 
   func installLifecycle() {
@@ -151,25 +149,28 @@ import QuartzCore
         updateAudioControls()
         return
       }
-      guard let output = playbackFactory({ [weak self] image, rotation, time in
-        self?.windowController?.display(pixelBuffer: image, rotation: rotation, presentationTime: time)
-      }) else {
-        audioNotice = "This Mac could not open the audio output."
-        updateAudioControls()
-        return
-      }
-      playback = output
+      let player = audioPlayerFactory()
+      audioPlayer = player
       session.lastAudioPTS = nil
       audioEnabled = true
+      audioNotice = nil
       onAudioEnabledChanged(true)
+      updateAudioControls()
+      player.start { [weak self, weak player] in
+        guard let self, let player, self.audioPlayer === player else { return }
+        self.stopAudioPlayback()
+        self.audioNotice = "This Mac could not open the audio output."
+        self.updateAudioControls()
+      }
+      return
     }
     audioNotice = nil
     updateAudioControls()
   }
 
   private func stopAudioPlayback() {
-    playback?.stop()
-    playback = nil
+    audioPlayer?.stop()
+    audioPlayer = nil
     if audioEnabled {
       audioEnabled = false
       onAudioEnabledChanged(false)
@@ -312,7 +313,6 @@ import QuartzCore
       }
       session.codecGeneration = generation
       session.lastAckedSequence = 0
-      session.firstVideoPTS = nil
       session.lastAudioPTS = nil
       session.awaitingKeyframe = true
       session.requestedKeyframe = false
@@ -320,7 +320,12 @@ import QuartzCore
       session.showingVideo = false
       session.rotation = rotation
       pendingFeedback = nil
-      playback?.reset()
+      if let player = audioPlayer, await !player.discardPending(), self.audioPlayer === player {
+        stopAudioPlayback()
+        audioNotice = "Mac audio output stopped. Turn on audio to retry."
+        updateAudioControls()
+      }
+      guard self.session === session, session.codecGeneration == generation else { return .discarded }
       windowController?.waitForVideo()
       do {
         try await decoder.configure(width: width, height: height, sps: message.bytes(5), pps: message.bytes(6))
@@ -351,7 +356,7 @@ import QuartzCore
       return .handled
 
     case ScreenMirroringMessage.kindAudioPacket:
-      return receiveAudioPacket(message)
+      return await receiveAudioPacket(message)
 
     case ScreenMirroringMessage.kindStop:
       let streamID = message.text(0)
@@ -414,17 +419,20 @@ import QuartzCore
     return 0
   }
 
-  private func receiveAudioPacket(_ message: ScreenMirroringMessage) -> DataHandling {
+  private func receiveAudioPacket(_ message: ScreenMirroringMessage) async -> DataHandling {
     reflectMaintenance()
     let ptsUs = message.number(2)
     guard let session, session.streamID == message.text(0), !session.needsCodecConfig,
       session.codecGeneration == message.number(1),
-      let firstVideoPTS = session.firstVideoPTS, ptsUs >= firstVideoPTS,
-      audioAvailable == true, let playback, session.lastAudioPTS.map({ ptsUs > $0 }) != false else {
+      audioAvailable == true, audioEnabled, let player = audioPlayer, player.isPrepared,
+      session.lastAudioPTS.map({ ptsUs > $0 }) != false else {
       return .discarded
     }
+    let afterGap = session.lastAudioPTS.map { ptsUs - $0 > 20_000 } ?? false
     session.lastAudioPTS = ptsUs
-    guard playback.appendAudio(message.bytes(3), ptsUs: ptsUs) else {
+    let accepted = await player.offer(message.bytes(3), afterGap: afterGap)
+    guard self.session === session, self.audioPlayer === player else { return .discarded }
+    guard accepted else {
       stopAudioPlayback()
       audioNotice = "Mac audio output stopped. Turn on audio to retry."
       updateAudioControls()
@@ -460,17 +468,10 @@ import QuartzCore
       acknowledgeDroppedFrame(session, sequence: sequence, retryIDR: keyframe)
       return .discarded
     }
-    if session.awaitingKeyframe || discontinuity || (keyframe && !sequential) {
-      session.firstVideoPTS = ptsUs
-    }
     session.awaitingKeyframe = false
     session.requestedKeyframe = false
     session.lastAckedSequence = sequence
-    if let playback {
-      playback.appendVideo(image.pixelBuffer, rotation: session.rotation, ptsUs: ptsUs)
-    } else {
-      windowController?.display(pixelBuffer: image.pixelBuffer, rotation: session.rotation)
-    }
+    windowController?.display(pixelBuffer: image.pixelBuffer, rotation: session.rotation)
     if !session.showingVideo {
       session.showingVideo = true
       reflectMaintenance()
@@ -515,7 +516,17 @@ import QuartzCore
     let total = maintenance?.elapsedMillis ?? 0
     if renewing || total > session.maintenanceTotal {
       if !session.needsCodecConfig {
-        playback?.reset()
+        session.lastAudioPTS = nil
+        if let player = audioPlayer {
+          Task { @MainActor [weak self, weak player] in
+            guard let self, let player, self.audioPlayer === player else { return }
+            if await !player.discardPending(), self.audioPlayer === player {
+              self.stopAudioPlayback()
+              self.audioNotice = "Mac audio output stopped. Turn on audio to retry."
+              self.updateAudioControls()
+            }
+          }
+        }
         windowController?.waitForVideo()
       }
       session.maintenanceTotal = total

@@ -106,8 +106,8 @@ class ScreenMirroringService : Service() {
                             controller.onEncodedFrame(ticket, frame)
                         }
 
-                        override fun onAudioPacket(ptsUs: Long, pcm: ByteArray) {
-                            controller.onAudioPacket(ticket, ptsUs, pcm)
+                        override fun onAudioPacket(sequence: Long, pcm: ByteArray) {
+                            controller.onAudioPacket(ticket, sequence, pcm)
                         }
 
                         override fun onAudioUnavailable() {

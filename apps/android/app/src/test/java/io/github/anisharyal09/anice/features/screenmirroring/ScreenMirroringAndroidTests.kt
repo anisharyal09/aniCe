@@ -266,7 +266,7 @@ class ScreenMirroringAndroidTests {
         assertFalse(controller.active)
 
         val consentId = requireNotNull(controller.acceptInvite())
-        val grant = ScreenMirroringGrant(resultCode = -1, intent = Object())
+        val grant = ScreenMirroringGrant(resultCode = -1, intent = Any())
         controller.completeConsent(consentId, grant)
         assertFalse(grant.unused)
         assertTrue(controller.active)
@@ -402,16 +402,14 @@ class ScreenMirroringAndroidTests {
         fun audio() = channel.sent.filter { it.kind == ScreenMirroringMessage.KIND_AUDIO_PACKET }
 
         controller.onCodecConfig(request, 1, profile, params)
-        controller.onAudioPacket(request, 100_000, pcm)
-        assertTrue(audio().isEmpty())
-        keyframe(1, 1, 100_000)
         channel.refuseNextKind = ScreenMirroringMessage.KIND_AUDIO_PACKET
-        controller.onAudioPacket(request, 100_000, pcm)
+        controller.onAudioPacket(request, 1, pcm)
         assertEquals(ScreenMirroringMessage.audioState(request.id, available = true), channel.sent.last())
-        for (pts in 120_000L..200_000L step 20_000L) controller.onAudioPacket(request, pts, pcm)
+        for (seq in 2L..6L) controller.onAudioPacket(request, seq, pcm)
         controller.capacityAvailable(descriptor)
-        assertEquals(listOf(160_000L, 180_000L, 200_000L), audio().map { it.number(2) })
-        controller.onAudioPacket(request, 200_000, pcm)
+        // PhoneAudioSendWindow keeps the newest 3 packets in foreground (sequences 4, 5, 6 -> 80ms, 100ms, 120ms).
+        assertEquals(listOf(80_000L, 100_000L, 120_000L), audio().map { it.number(2) })
+        controller.onAudioPacket(request, 6, pcm)
         assertEquals(3, audio().size)
 
         channel.maintenance.update(SessionMaintenanceSnapshot(revision = 1, sinceMillis = clock, elapsedMillis = 0))
@@ -419,19 +417,28 @@ class ScreenMirroringAndroidTests {
         clock += 500
         channel.maintenance.update(SessionMaintenanceSnapshot(revision = 2, sinceMillis = null, elapsedMillis = 500))
         controller.capacityAvailable(descriptor)
-        controller.onAudioPacket(request, 700_000, pcm)
+        // Audio captured before the new codec config arrives must not be sent on the obsolete generation.
+        controller.onAudioPacket(request, 7, pcm)
         assertEquals(3, audio().size)
         controller.onCodecConfig(request, 2, profile, params)
-        keyframe(2, 2, 740_000)
-        controller.onAudioPacket(request, 720_000, pcm)
-        assertEquals("PCM older than the new picture must not be relabeled.", 3, audio().size)
-        controller.onAudioPacket(request, 740_000, pcm)
+        controller.onAudioPacket(request, 8, pcm)
+        assertEquals(4, audio().size)
         assertEquals(2L, audio().last().number(1))
+        assertEquals(160_000L, audio().last().number(2))
+
+        // Background mode expands the shared PhoneAudioSendWindow capacity from 3 to 6 packets.
+        controller.foregroundChanged(false)
+        channel.refuseNextKind = ScreenMirroringMessage.KIND_AUDIO_PACKET
+        controller.onAudioPacket(request, 9, pcm)
+        for (seq in 10L..15L) controller.onAudioPacket(request, seq, pcm)
+        controller.capacityAvailable(descriptor)
+        assertEquals(10, audio().size)
+        assertEquals(listOf(200_000L, 220_000L, 240_000L, 260_000L, 280_000L, 300_000L), audio().takeLast(6).map { it.number(2) })
 
         controller.onAudioUnavailable(request)
         assertEquals(ScreenMirroringMessage.audioState(request.id, available = false), channel.sent.last())
-        controller.onAudioPacket(request, 760_000, pcm)
-        assertEquals(4, audio().size)
+        controller.onAudioPacket(request, 16, pcm)
+        assertEquals(10, audio().size)
         assertTrue(controller.active)
         controller.stop()
     }

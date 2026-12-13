@@ -12,7 +12,7 @@ Shared product changes, repository structure, documentation and development conv
 
 - Add native Android-to-Mac Screen Mirroring over authenticated local network with Android capture consent and a dedicated Mac viewer.
 - Add optional Bluetooth mouse, keyboard, and Android navigation controls to the Mac viewer.
-- Add optional phone playback audio to Screen Mirroring, timed to the picture.
+- Add optional phone playback audio to Screen Mirroring using the Phone Audio capture and output pipeline.
 
 ## [v1.1.0]
 

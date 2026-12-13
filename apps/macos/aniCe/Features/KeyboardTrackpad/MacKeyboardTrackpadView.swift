@@ -657,20 +657,20 @@ struct MacKeyboardTrackpadView: View {
 
   private var navigationActions: some View {
     HStack(spacing: 4) {
-      Button { model.sendNavigation(usage: 0x0224) } label: {
-        Image(systemName: "chevron.left")
+      Button { model.sendNavigation(usage: 0x0224, resumeActiveControl: true) } label: {
+        Image(systemName: "arrow.left")
       }
         .accessibilityLabel("Back")
         .help("Back")
         .disabled(!model.canSendShortcut || !model.reportProtocol)
-      Button { model.sendNavigation(usage: 0x0223) } label: {
+      Button { model.sendNavigation(usage: 0x0223, resumeActiveControl: true) } label: {
         Image(systemName: "house")
       }
         .accessibilityLabel("Home")
         .help("Home")
         .disabled(!model.canSendShortcut || !model.reportProtocol)
-      Button { model.sendRecentApps() } label: {
-        Image(systemName: "square.on.square")
+      Button { model.sendRecentApps(resumeActiveControl: true) } label: {
+        Image(systemName: "rectangle.on.rectangle")
       }
         .accessibilityLabel("Recents")
         .help("Recents")
@@ -748,7 +748,7 @@ struct MacKeyboardTrackpadView: View {
 
   private func shortcutKey(_ label: String, usage: UInt8, accessibleName: String? = nil) -> some View {
     let spokenName = accessibleName ?? (label == "⌫" ? "Backspace" : label)
-    return Button(label) { model.sendTap(usage: usage) }
+    return Button(label) { model.sendTap(usage: usage, resumeActiveControl: true) }
       .disabled(!model.canSendShortcut)
       .accessibilityLabel(spokenName)
       .help(spokenName)
@@ -898,6 +898,26 @@ private struct FullScreenTrackpadContent: View {
             .foregroundStyle(AniCePalette.secondaryText(scheme))
         }
         Spacer(minLength: 8)
+        HStack(spacing: 4) {
+          Button { model.sendNavigation(usage: 0x0224, resumeActiveControl: true) } label: {
+            Image(systemName: "arrow.left")
+          }
+          .accessibilityLabel("Android Back")
+          .help("Android Back")
+          .disabled(!model.canSendShortcut || !model.reportProtocol)
+          Button { model.sendNavigation(usage: 0x0223, resumeActiveControl: true) } label: {
+            Image(systemName: "house")
+          }
+          .accessibilityLabel("Android Home")
+          .help("Android Home")
+          .disabled(!model.canSendShortcut || !model.reportProtocol)
+          Button { model.sendRecentApps(resumeActiveControl: true) } label: {
+            Image(systemName: "rectangle.on.rectangle")
+          }
+          .accessibilityLabel("Android Recents")
+          .help("Android Recents")
+          .disabled(!model.canSendShortcut)
+        }
         Button("Stop controlling") { model.stopControl(presentationID: presentationID) }
           .disabled(!model.isControlling)
         Button("Done", action: onDone)
@@ -1185,7 +1205,13 @@ private struct MousePadSurface: NSViewRepresentable {
 
 @MainActor final class MousePadNSView: NSView {
   var mirroredPeer: DeviceIdentity?
-  var captureVideoPointer: @MainActor (NSPoint?) -> (@Sendable () -> Void)? = MousePadNSView.captureSystemPointer
+  /// Viewer only: keep phone control armed whenever the viewer window is key, unless the user paused it.
+  var automaticControl = false
+  private(set) var controlPausedByUser = false {
+    didSet { if oldValue != controlPausedByUser { onControlPauseChange?(controlPausedByUser) } }
+  }
+  var onControlPauseChange: ((Bool) -> Void)?
+  var isWindowOccluded = false
   var model: MacKeyboardTrackpadModel?
   var presentationID = UUID()
   var inputID = UUID()
@@ -1200,21 +1226,32 @@ private struct MousePadSurface: NSViewRepresentable {
   private var blockedTouchSequence = false
   private var combinedCapsLock = false
   private var focusedOwner: KeyboardTrackpadCaptureOwner?
-  private var releaseVideoPointer: (@Sendable () -> Void)?
-  private var discardWarpMotion = false
-  private var observingVideoControl = false
+  nonisolated(unsafe) private var becomeKeyObserver: NSObjectProtocol?
+  nonisolated(unsafe) private var endSheetObserver: NSObjectProtocol?
+  nonisolated(unsafe) private var popoverCloseObserver: NSObjectProtocol?
+  nonisolated(unsafe) private var menuBeginObserver: NSObjectProtocol?
+  nonisolated(unsafe) private var menuEndObserver: NSObjectProtocol?
+  nonisolated(unsafe) private var appActiveObserver: NSObjectProtocol?
+  private var observingModel = false
+  private var observationGeneration: UInt64 = 0
+  private var automaticConnectAttempted = false
+  private var menuTracking = false
+  // Hides the Mac arrow over the picture while the phone pointer is in control.
+  private static let hiddenCursor = NSCursor(
+    image: NSImage(size: NSSize(width: 1, height: 1), flipped: false) { _ in true }, hotSpot: .zero)
 
   override var acceptsFirstResponder: Bool { true }
   override var isOpaque: Bool { false }
+  // The click that activates the viewer window stays local; control arms when the window becomes key.
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-    mirroredPeer != nil || super.acceptsFirstMouse(for: event)
+    mirroredPeer == nil && super.acceptsFirstMouse(for: event)
   }
 
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
     if let mouseTrackingArea { removeTrackingArea(mouseTrackingArea) }
     var options: NSTrackingArea.Options = [.activeInKeyWindow, .inVisibleRect, .mouseMoved]
-    if mirroredPeer != nil { options.formUnion([.mouseEnteredAndExited, .enabledDuringMouseDrag]) }
+    if mirroredPeer != nil { options.insert(.mouseEnteredAndExited) }
     let area = NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil)
     addTrackingArea(area)
     mouseTrackingArea = area
@@ -1222,34 +1259,158 @@ private struct MousePadSurface: NSViewRepresentable {
 
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
-    if let keyWindowObserver { NotificationCenter.default.removeObserver(keyWindowObserver) }
-    keyWindowObserver = nil
+    removeObservers()
     if let window {
       observeFocusLoss(in: window)
       window.acceptsMouseMovedEvents = true
-      observeVideoControl()
+      observeModel()
     }
   }
 
+  private func removeObservers() {
+    for observer in [keyWindowObserver, becomeKeyObserver, endSheetObserver, popoverCloseObserver,
+                     menuBeginObserver, menuEndObserver, appActiveObserver] {
+      if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+    keyWindowObserver = nil
+    becomeKeyObserver = nil
+    endSheetObserver = nil
+    popoverCloseObserver = nil
+    menuBeginObserver = nil
+    menuEndObserver = nil
+    appActiveObserver = nil
+    observationGeneration &+= 1
+    observingModel = false
+  }
+
   private func observeFocusLoss(in window: NSWindow) {
-    if let keyWindowObserver { NotificationCenter.default.removeObserver(keyWindowObserver) }
+    removeObservers()
     let observedOwner = captureOwner
     keyWindowObserver = NotificationCenter.default.addObserver(
       forName: NSWindow.didResignKeyNotification, object: window, queue: .main
     ) { [weak self] _ in
       MainActor.assumeIsolated {
         guard let self else { return }
-        self.releaseMirroringPointer()
+        self.resetTransientInputState()
         self.model?.surfaceLost(owner: observedOwner)
       }
     }
+    if mirroredPeer != nil {
+      becomeKeyObserver = NotificationCenter.default.addObserver(
+        forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self else { return }
+          self.model?.clearInputInterruption()
+          self.automaticConnectAttempted = false
+          self.refreshAutomaticControl()
+        }
+      }
+      endSheetObserver = NotificationCenter.default.addObserver(
+        forName: NSWindow.didEndSheetNotification, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self else { return }
+          self.model?.clearInputInterruption()
+          self.refreshAutomaticControl()
+        }
+      }
+      popoverCloseObserver = NotificationCenter.default.addObserver(
+        forName: NSPopover.didCloseNotification, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self else { return }
+          self.model?.clearInputInterruption()
+          self.refreshAutomaticControl()
+        }
+      }
+      menuBeginObserver = NotificationCenter.default.addObserver(
+        forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.menuTracking = true }
+      }
+      menuEndObserver = NotificationCenter.default.addObserver(
+        forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self else { return }
+          self.menuTracking = false
+          self.model?.clearInputInterruption()
+          self.refreshAutomaticControl()
+        }
+      }
+      appActiveObserver = NotificationCenter.default.addObserver(
+        forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self else { return }
+          self.model?.clearInputInterruption()
+          self.refreshAutomaticControl()
+        }
+      }
+    }
+  }
+
+  /// Re-arms viewer control after navigation, focus return, Bluetooth readiness or video reconfiguration.
+  private func observeModel() {
+    guard mirroredPeer != nil, window != nil, let model, !observingModel else { return }
+    observingModel = true
+    let owner = captureOwner
+    let generation = observationGeneration
+    withObservationTracking {
+      _ = model.isControlling(owner: owner)
+      _ = model.isPending(owner: owner)
+      _ = model.phase
+      _ = model.canSendShortcut
+      _ = model.needsDeviceLink
+      _ = model.targetPeer
+      _ = model.inputInterrupted
+    } onChange: { [weak self] in
+      Task { @MainActor in
+        guard let self, self.observationGeneration == generation else { return }
+        self.observingModel = false
+        self.observeModel()
+        self.window?.invalidateCursorRects(for: self)
+        self.refreshAutomaticControl()
+      }
+    }
+  }
+
+  func refreshAutomaticControl() {
+    guard automaticControl, !controlPausedByUser, !menuTracking, !isWindowOccluded,
+      let mirroredPeer, let model, let window,
+      window.attachedSheet == nil, window.isKeyWindow, !isHiddenOrHasHiddenAncestor,
+      !model.inputInterrupted,
+      model.targetsMirroredPeer(mirroredPeer), !model.needsDeviceLink,
+      !model.isControlling(owner: captureOwner), !model.isPending(owner: captureOwner) else { return }
+    switch model.phase {
+    case .connectedIdle:
+      guard model.canSendShortcut else { return }
+    case .disconnected:
+      // Connect once per window activation; a failed link waits for Retry or Resume.
+      guard !automaticConnectAttempted else { return }
+      automaticConnectAttempted = true
+    case .connecting, .controlling, .suspended, .disconnecting, .failed, .setupNeeded:
+      return
+    }
+    arm(modifiers: NSEvent.modifierFlags)
+  }
+
+  func pauseControl() {
+    controlPausedByUser = true
+    stopInput()
+  }
+
+  func resumeControl() {
+    automaticConnectAttempted = false
+    armMirroringControl()
   }
 
   func configure(model: MacKeyboardTrackpadModel, presentationID: UUID, inputID: UUID) {
     let previousOwner = captureOwner
     let identityChanged = self.model !== model || previousOwner.presentationID != presentationID || previousOwner.inputID != inputID
     if identityChanged {
-      releaseMirroringPointer()
+      resetTransientInputState()
       self.model?.surfaceLost(owner: previousOwner)
     }
     self.model = model
@@ -1257,7 +1418,7 @@ private struct MousePadSurface: NSViewRepresentable {
     self.inputID = inputID
     if identityChanged, let window {
       observeFocusLoss(in: window)
-      observeVideoControl()
+      observeModel()
     }
     if window?.firstResponder === self {
       focusedOwner = captureOwner
@@ -1267,7 +1428,14 @@ private struct MousePadSurface: NSViewRepresentable {
   }
 
   override func resetCursorRects() {
-    addCursorRect(bounds, cursor: mirroredPeer == nil ? .crosshair : .arrow)
+    guard mirroredPeer != nil else { addCursorRect(bounds, cursor: .crosshair); return }
+    let controlling = model?.isControlling(owner: captureOwner) == true
+    addCursorRect(bounds, cursor: controlling ? Self.hiddenCursor : .arrow)
+  }
+
+  override func viewDidUnhide() {
+    super.viewDidUnhide()
+    refreshAutomaticControl()
   }
 
   override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -1281,101 +1449,69 @@ private struct MousePadSurface: NSViewRepresentable {
   }
 
   func stopInput() {
-    releaseMirroringPointer()
+    resetTransientInputState()
     model?.stopControl(owner: captureOwner)
+    if mirroredPeer != nil { window?.invalidateCursorRects(for: self) }
   }
 
-  private func releaseMirroringPointer() {
-    guard mirroredPeer != nil else { return }
-    let release = releaseVideoPointer
-    releaseVideoPointer = nil
-    release?()
+  private func resetTransientInputState() {
     consumingArmingGesture = false
     blockedTouchSequence = false
-    discardWarpMotion = false
-  }
-
-  private func observeVideoControl() {
-    guard mirroredPeer != nil, window != nil, let model, !observingVideoControl else { return }
-    observingVideoControl = true
-    withObservationTracking {
-      _ = model.isControlling(owner: captureOwner)
-    } onChange: { [weak self] in
-      Task { @MainActor in
-        guard let self else { return }
-        self.observingVideoControl = false
-        self.observeVideoControl()
-        self.updateVideoPointerCapture()
-      }
-    }
-  }
-
-  private func updateVideoPointerCapture() {
-    guard mirroredPeer != nil, let model else { return }
-    guard let window, window.isKeyWindow, window.firstResponder === self, !isHiddenOrHasHiddenAncestor,
-      model.isControlling(owner: captureOwner) else {
-      if releaseVideoPointer != nil { releaseMirroringPointer() }
-      return
-    }
-    guard releaseVideoPointer == nil, !consumingArmingGesture else { return }
-
-    // A toolbar click or a slow Bluetooth connection can leave the pointer outside the video.
-    let visible = visibleRect
-    let overVideo = visible.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) &&
-      NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
-    let center = convert(NSPoint(x: visible.midX, y: visible.midY), to: nil)
-    let anchor = overVideo ? nil : window.convertPoint(toScreen: center)
-    guard let release = captureVideoPointer(anchor) else {
-      model.mirroringPointerUnavailable(owner: captureOwner)
-      return
-    }
-    releaseVideoPointer = release
-    discardWarpMotion = anchor != nil
-  }
-
-  private static func captureSystemPointer(at anchor: NSPoint?) -> (@Sendable () -> Void)? {
-    guard NSApp.isActive, CGAssociateMouseAndMouseCursorPosition(0) == .success else { return nil }
-    if let anchor {
-      let source = CGEventSource(stateID: .combinedSessionState)
-      let previousSuppression = source?.localEventsSuppressionInterval
-      source?.localEventsSuppressionInterval = 0
-      guard let primary = NSScreen.screens.first,
-        CGWarpMouseCursorPosition(CGPoint(x: anchor.x, y: primary.frame.maxY - anchor.y)) == .success else {
-        if let previousSuppression { source?.localEventsSuppressionInterval = previousSuppression }
-        _ = CGAssociateMouseAndMouseCursorPosition(1)
-        return nil
-      }
-      if let previousSuppression { source?.localEventsSuppressionInterval = previousSuppression }
-    }
-    NSCursor.hide()
-    return {
-      _ = CGAssociateMouseAndMouseCursorPosition(1)
-      DispatchQueue.main.async { NSCursor.unhide() }
-    }
   }
 
   func armMirroringControl(modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
+    controlPausedByUser = false
+    automaticConnectAttempted = false
+    arm(modifiers: modifiers)
+  }
+
+  private func arm(modifiers: NSEvent.ModifierFlags) {
     guard let mirroredPeer, let model, model.targetsMirroredPeer(mirroredPeer), !model.needsDeviceLink,
       let window, window.isKeyWindow, !isHiddenOrHasHiddenAncestor,
       window.makeFirstResponder(self) else { return }
     blockedTouchSequence = false
     combinedCapsLock = modifiers.contains(.capsLock)
     model.requestControl(owner: captureOwner)
-    updateVideoPointerCapture()
+    window.invalidateCursorRects(for: self)
   }
 
   override func mouseDown(with event: NSEvent) { mousePressed(event, secondary: false) }
   override func rightMouseDown(with event: NSEvent) { mousePressed(event, secondary: true) }
+  override func otherMouseDown(with event: NSEvent) {
+    guard !consumingArmingGesture, !blockedTouchSequence, let model,
+      model.isControlling(owner: captureOwner), isInsidePad(event) else {
+      super.otherMouseDown(with: event)
+      return
+    }
+    switch event.buttonNumber {
+    case 3:
+      if model.reportProtocol {
+        model.sendNavigation(usage: 0x0224, owner: captureOwner, resumeActiveControl: true)
+      }
+    case 2:
+      if model.reportProtocol {
+        model.sendNavigation(usage: 0x0223, owner: captureOwner, resumeActiveControl: true)
+      }
+    case 4:
+      model.sendRecentApps(owner: captureOwner, resumeActiveControl: true)
+    default:
+      super.otherMouseDown(with: event)
+    }
+  }
 
   private func mousePressed(_ event: NSEvent, secondary: Bool) {
     if mirroredPeer != nil {
       guard let window, event.window === window, !isHiddenOrHasHiddenAncestor,
         visibleRect.contains(convert(event.locationInWindow, from: nil)) else { return }
-      if !window.isKeyWindow { window.makeKey() }
+      let wasKey = window.isKeyWindow
+      if !wasKey { window.makeKey() }
       guard window.isKeyWindow, window.makeFirstResponder(self) else { return }
       model?.cancelScrollGesture(owner: captureOwner)
+      if wasKey && automaticControl && !controlPausedByUser && model?.isControlling(owner: captureOwner) != true {
+        refreshAutomaticControl()
+      }
       // An activation click is local in its entirety, even if Bluetooth becomes ready during it.
-      if releaseVideoPointer != nil, model?.isControlling(owner: captureOwner) == true, !consumingArmingGesture {
+      if wasKey, model?.isControlling(owner: captureOwner) == true, !consumingArmingGesture {
         model?.pointerButtonDown(secondary: secondary, owner: captureOwner)
       } else {
         consumingArmingGesture = true
@@ -1392,8 +1528,9 @@ private struct MousePadSurface: NSViewRepresentable {
   }
 
   override func keyDown(with event: NSEvent) {
-    if event.keyCode == 53 && (mirroredPeer != nil || event.modifierFlags.contains([.command, .shift])) {
-      stopInput()
+    if event.keyCode == 53 && event.modifierFlags.contains([.command, .shift]) {
+      // In the viewer, plain Esc reaches the phone; ⌘⇧Esc pauses control until resumed.
+      if mirroredPeer != nil { pauseControl() } else { stopInput() }
       return
     }
     if forwardCombinedKey(event) { return }
@@ -1412,16 +1549,16 @@ private struct MousePadSurface: NSViewRepresentable {
   private func forwardCombinedKey(_ event: NSEvent) -> Bool {
     guard let model, model.combinedInput || mirroredPeer != nil, model.isControlling(owner: captureOwner),
       let window, window.isKeyWindow, window.firstResponder === self else { return false }
-    if event.type == .keyDown && event.keyCode == 53 &&
-      (mirroredPeer != nil || event.modifierFlags.contains([.command, .shift])) {
-      stopInput()
+    if event.type == .keyDown && event.keyCode == 53 && event.modifierFlags.contains([.command, .shift]) {
+      if mirroredPeer != nil { pauseControl() } else { stopInput() }
       return true
     }
-    if mirroredPeer != nil && releaseVideoPointer == nil { return false }
-    if mirroredPeer != nil && event.type == .keyDown && event.modifierFlags.contains(.command) { return false }
-    let physicalModifiers = KeyboardInputNSView.hidModifiers(event.modifierFlags)
-    // Preserve Mac menu shortcuts without holding either Meta key on the phone.
-    let modifiers = mirroredPeer == nil ? physicalModifiers : physicalModifiers & ~UInt8(0x88)
+    if mirroredPeer != nil && (event.type == .keyDown || event.type == .keyUp) && event.modifierFlags.contains(.command) {
+      return false
+    }
+    // Preserve Mac menu shortcuts in the viewer without leaking Command (which maps to Ctrl) to the phone.
+    let modifierFlags = mirroredPeer == nil ? event.modifierFlags : event.modifierFlags.subtracting(.command)
+    let modifiers = KeyboardInputNSView.hidModifiers(modifierFlags)
     if event.type == .flagsChanged {
       if event.keyCode == 0x39 {
         let enabled = event.modifierFlags.contains(.capsLock)
@@ -1448,15 +1585,21 @@ private struct MousePadSurface: NSViewRepresentable {
       if mirroredPeer != nil, isInsidePad(event) { armMirroringControl(modifiers: event.modifierFlags) }
       return
     }
-    if (mirroredPeer == nil || releaseVideoPointer != nil), model?.isControlling(owner: captureOwner) == true {
+    if model?.isControlling(owner: captureOwner) == true {
+      // A drag ending outside the video still releases its button; control stays armed.
       model?.pointerButtonUp(secondary: secondary, owner: captureOwner)
     }
   }
 
   override func mouseMoved(with event: NSEvent) { sendMotion(event) }
+  override func mouseEntered(with event: NSEvent) {
+    if mirroredPeer != nil {
+      refreshAutomaticControl()
+      window?.invalidateCursorRects(for: self)
+    }
+  }
   override func mouseExited(with event: NSEvent) {
-    // While captured, the Mac pointer is disassociated and parked; never drop control on boundary exits.
-    if releaseVideoPointer != nil { return }
+    // The Mac arrow reappears outside the video; motion pauses there but control stays armed.
     model?.cancelScrollGesture(owner: captureOwner)
   }
   override func mouseDragged(with event: NSEvent) { sendMotion(event) }
@@ -1468,12 +1611,12 @@ private struct MousePadSurface: NSViewRepresentable {
       super.scrollWheel(with: event)
       return
     }
-    guard (mirroredPeer == nil || releaseVideoPointer != nil), model.isControlling(owner: captureOwner) else {
+    guard model.isControlling(owner: captureOwner) else {
       // Let the containing feature or floating-panel scroll view handle inactive-pad gestures.
       super.scrollWheel(with: event)
       return
     }
-    guard releaseVideoPointer != nil || isInsidePad(event) else {
+    guard isInsidePad(event) else {
       // A gesture ending outside the pad must still release its held drag.
       if let window, window.isKeyWindow, event.window === window {
         model.cancelScrollGesture(owner: captureOwner)
@@ -1515,18 +1658,22 @@ private struct MousePadSurface: NSViewRepresentable {
     if accepted {
       let lostOwner = focusedOwner ?? captureOwner
       focusedOwner = nil
-      releaseMirroringPointer()
+      resetTransientInputState()
       onFocusChange?(false)
       model?.surfaceLost(owner: lostOwner)
     }
     return accepted
   }
 
-  override func cancelOperation(_ sender: Any?) { stopInput() }
+  override func cancelOperation(_ sender: Any?) {
+    if mirroredPeer != nil { pauseControl() } else { stopInput() }
+  }
 
   deinit {
-    releaseVideoPointer?()
-    if let keyWindowObserver { NotificationCenter.default.removeObserver(keyWindowObserver) }
+    for observer in [keyWindowObserver, becomeKeyObserver, endSheetObserver, popoverCloseObserver,
+                     menuBeginObserver, menuEndObserver, appActiveObserver] {
+      if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
   }
 
   private func isInsidePad(_ event: NSEvent) -> Bool {
@@ -1535,18 +1682,12 @@ private struct MousePadSurface: NSViewRepresentable {
   }
 
   private func sendMotion(_ event: NSEvent) {
-    let captured = releaseVideoPointer != nil
-    guard !consumingArmingGesture, !blockedTouchSequence, let model, !model.isScrolling,
-      model.isControlling(owner: captureOwner), captured || isInsidePad(event),
-      mirroredPeer == nil || captured else { return }
-    if discardWarpMotion {
-      discardWarpMotion = false
-      // Only discard the synthetic warp event (zero delta or huge jump), not a normal first move.
-      if (event.deltaX == 0 && event.deltaY == 0) || abs(event.deltaX) > 200 || abs(event.deltaY) > 200 {
-        return
-      }
+    if mirroredPeer != nil && automaticControl && !controlPausedByUser &&
+      model?.isControlling(owner: captureOwner) != true {
+      refreshAutomaticControl()
     }
-    // With the Mac cursor parked, locationInWindow is constant but hardware deltas still arrive.
+    guard !consumingArmingGesture, !blockedTouchSequence, let model, !model.isScrolling,
+      model.isControlling(owner: captureOwner), isInsidePad(event) else { return }
     model.pointerMoved(deltaX: event.deltaX, deltaY: model.reverseVerticalPointer ? -event.deltaY : event.deltaY,
       owner: captureOwner)
   }

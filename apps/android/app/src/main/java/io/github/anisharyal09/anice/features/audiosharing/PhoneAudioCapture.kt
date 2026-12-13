@@ -9,7 +9,6 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
-import android.media.AudioTimestamp
 import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.Looper
@@ -104,38 +103,9 @@ internal class PhoneAudioCapture(
     }
 
     /** Owned capture worker. Stop/close unblocks reads and is reported as a normal end, not a crash. */
-    fun run(emit: (Long, ByteArray) -> Unit) = readPackets { _, sequence, pcm -> emit(sequence, pcm) }
+    fun run(emit: (Long, ByteArray) -> Unit) = readPackets { sequence, pcm -> emit(sequence, pcm) }
 
-    /** Time the first PCM sample against the same monotonic clock as the screen encoder surface. */
-    fun runTimestamped(emit: (Long, ByteArray) -> Unit) {
-        val timestamp = AudioTimestamp()
-        var previousPtsUs = -1L
-        var untimedPackets = 0
-        readPackets { native, sequence, pcm ->
-            val packetStart = (sequence - 1) * 960
-            val hasTimestamp = try {
-                native.getTimestamp(timestamp, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS
-            } catch (_: IllegalStateException) {
-                false
-            }
-            val pts = if (hasTimestamp) {
-                playbackPacketTimeUs(packetStart, timestamp.framePosition, timestamp.nanoTime, System.nanoTime())
-            } else null
-            if (pts == null) {
-                if (++untimedPackets >= 50) finish(PhoneAudioStopCause.FAILURE)
-                return@readPackets
-            }
-            untimedPackets = 0
-            // Keep the normal sample spacing; let actual clock drift or an input gap re-anchor it.
-            val next = if (previousPtsUs < 0) pts else previousPtsUs + PACKET_US
-            if (pts < next - 4_000) return@readPackets
-            val start = if (pts > next + 4_000) pts else next
-            previousPtsUs = start
-            emit(start, pcm)
-        }
-    }
-
-    private fun readPackets(emit: (AudioRecord, Long, ByteArray) -> Unit) {
+    private fun readPackets(emit: (Long, ByteArray) -> Unit) {
         val native = synchronized(this) {
             check(!stopped.get()) { "Capture is already stopped" }
             val active = checkNotNull(record) { "Capture is not prepared" }
@@ -165,7 +135,7 @@ internal class PhoneAudioCapture(
                         packetizer.accept(scratch, count) { sequence, pcm ->
                             if (!stopped.get()) {
                                 try {
-                                    emit(native, sequence, pcm)
+                                    emit(sequence, pcm)
                                 } catch (_: Exception) {
                                     diagnostics?.emissionFailed()
                                 }
@@ -247,16 +217,5 @@ internal class PhoneAudioCapture(
     private companion object {
         const val MAX_EMPTY_READS = 10
         const val MAX_CONSECUTIVE_ERRORS = 3
-        const val PACKET_US = 20_000
     }
-}
-
-internal fun playbackPacketTimeUs(firstFrame: Long, timestampFrame: Long, timestampNanos: Long, nowNanos: Long): Long? {
-    if (firstFrame < 0 || timestampFrame < 0 || timestampNanos <= 0 ||
-        nowNanos - timestampNanos !in -5_000_000..1_000_000_000
-    ) return null
-    val framesFromTimestamp = firstFrame - timestampFrame
-    if (framesFromTimestamp !in -48_000..48_000) return null
-    val packetTimeUs = timestampNanos / 1_000 + framesFromTimestamp * 1_000_000 / 48_000
-    return packetTimeUs.takeIf { it >= 0 && nowNanos / 1_000 - it in -5_000..1_000_000 }
 }

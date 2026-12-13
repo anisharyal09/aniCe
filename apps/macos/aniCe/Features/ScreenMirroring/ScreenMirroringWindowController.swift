@@ -31,7 +31,7 @@ import SwiftUI
     window.title = "Screen Mirroring"
     window.backgroundColor = .black
     window.isReleasedWhenClosed = false
-    window.contentMinSize = NSSize(width: keyboardTrackpad == nil ? 240 : 260, height: 168)
+    window.contentMinSize = NSSize(width: keyboardTrackpad == nil ? 240 : 292, height: 168)
     let content = NSView(frame: metalView.frame)
     metalView.autoresizingMask = [.width, .height]
     content.addSubview(metalView)
@@ -62,17 +62,28 @@ import SwiftUI
     window?.title = "\(peer.displayName) — Screen Mirroring"
     if let keyboardTrackpad, let window, let content = window.contentView {
       inputPad.mirroredPeer = peer
+      inputPad.automaticControl = true
+      inputPad.onControlPauseChange = { [weak self] paused in self?.updateControlPaused(paused) }
       inputPad.allowedTouchTypes = [.indirect]
       inputPad.configure(model: keyboardTrackpad, presentationID: inputPad.presentationID, inputID: inputPad.inputID)
       inputPad.setAccessibilityLabel("Android screen control")
       metalView.inputOverlay = inputPad
       content.addSubview(inputPad)
+      if !keyboardTrackpad.targetsMirroredPeer(peer),
+        !keyboardTrackpad.isReady, keyboardTrackpad.phase != .connecting, keyboardTrackpad.phase != .disconnecting {
+        keyboardTrackpad.selectMirroredPeer(peer)
+      }
+      keyboardTrackpad.enterPanel(id: inputPad.presentationID, automaticallyConnect: true,
+        refreshPairedDevices: !keyboardTrackpad.pairedDevicesChecked)
       let hostingView = NSHostingView(rootView: ScreenMirroringControls(
         model: keyboardTrackpad, owner: inputPad.captureOwner, peer: peer,
-        arm: { [weak inputPad] in inputPad?.armMirroringControl() },
-        stop: { [weak inputPad] in inputPad?.stopInput() },
+        resume: { [weak inputPad] in inputPad?.resumeControl() },
+        pause: { [weak inputPad] in inputPad?.pauseControl() },
         openSetup: { [weak self] in self?.onOpenControlSetup(peer) },
-        toggleAudio: { [weak self] in self?.onToggleAudio() },
+        toggleAudio: { [weak self] in
+          self?.onToggleAudio()
+          self?.inputPad.refreshAutomaticControl()
+        },
         canUseVideo: { [weak inputPad] in
           inputPad?.window?.isKeyWindow == true && inputPad?.isHidden == false
         }))
@@ -91,19 +102,15 @@ import SwiftUI
   }
 
   func waitForVideo() {
-    keyboardTrackpad?.leavePanel(id: inputPad.presentationID)
     inputPad.isHidden = true
     controls?.rootView.videoReady = false
     metalView.clear()
     metalView.onFirstPresentation = { [weak self] in
       guard let self else { return }
       self.waitingLabel.isHidden = true
-      if let keyboardTrackpad = self.keyboardTrackpad, self.inputPad.mirroredPeer != nil {
-        keyboardTrackpad.enterPanel(id: self.inputPad.presentationID, automaticallyConnect: false,
-          refreshPairedDevices: !keyboardTrackpad.pairedDevicesChecked)
-      }
       self.inputPad.isHidden = false
       self.controls?.rootView.videoReady = true
+      self.inputPad.refreshAutomaticControl()
     }
   }
 
@@ -142,8 +149,8 @@ import SwiftUI
     window.setFrame(frame, display: true)
   }
 
-  func display(pixelBuffer: CVPixelBuffer, rotation: Int, presentationTime: CFTimeInterval? = nil) {
-    metalView.enqueue(pixelBuffer: pixelBuffer, rotation: rotation, presentationTime: presentationTime)
+  func display(pixelBuffer: CVPixelBuffer, rotation: Int) {
+    metalView.enqueue(pixelBuffer: pixelBuffer, rotation: rotation)
   }
 
   func recordDecodeTime(_ duration: CFTimeInterval, succeeded: Bool) {
@@ -159,9 +166,20 @@ import SwiftUI
     controls.rootView = view
   }
 
+  private func updateControlPaused(_ paused: Bool) {
+    guard let controls else { return }
+    var view = controls.rootView
+    view.controlPaused = paused
+    controls.rootView = view
+  }
+
   func windowDidChangeOcclusionState(_ notification: Notification) {
-    if window?.occlusionState.contains(.visible) != true {
+    let occluded = window?.occlusionState.contains(.visible) != true
+    inputPad.isWindowOccluded = occluded
+    if occluded {
       inputPad.stopInput()
+    } else {
+      inputPad.refreshAutomaticControl()
     }
     metalView.scheduleRender()
   }
@@ -170,17 +188,23 @@ import SwiftUI
     inputPad.stopInput()
   }
 
+  func windowDidEnterFullScreen(_ notification: Notification) {
+    inputPad.refreshAutomaticControl()
+  }
+
   func windowWillExitFullScreen(_ notification: Notification) {
     inputPad.stopInput()
   }
 
   func windowDidExitFullScreen(_ notification: Notification) {
     fitWindowToVideo()
+    inputPad.refreshAutomaticControl()
   }
 
   func windowDidChangeScreen(_ notification: Notification) {
     inputPad.stopInput()
     fitWindowToVideo()
+    inputPad.refreshAutomaticControl()
   }
 
   func dismiss() {
@@ -209,15 +233,16 @@ import SwiftUI
 }
 
 private struct ScreenMirroringControls: View {
-  let model: MacKeyboardTrackpadModel
+  @Bindable var model: MacKeyboardTrackpadModel
   let owner: KeyboardTrackpadCaptureOwner
   let peer: DeviceIdentity
-  let arm: () -> Void
-  let stop: () -> Void
+  let resume: () -> Void
+  let pause: () -> Void
   let openSetup: () -> Void
   let toggleAudio: () -> Void
   let canUseVideo: () -> Bool
   var videoReady = false
+  var controlPaused = false
   var audioAvailable: Bool?
   var audioEnabled = false
   var audioNotice: String?
@@ -234,12 +259,14 @@ private struct ScreenMirroringControls: View {
       Spacer(minLength: 0)
       HStack(spacing: 4) {
         navigationButton("Back", symbol: "arrow.left", reportOnly: true) {
-          model.sendNavigation(usage: 0x0224, owner: owner)
+          model.sendNavigation(usage: 0x0224, owner: owner, resumeActiveControl: true)
         }
         navigationButton("Home", symbol: "house", reportOnly: true) {
-          model.sendNavigation(usage: 0x0223, owner: owner)
+          model.sendNavigation(usage: 0x0223, owner: owner, resumeActiveControl: true)
         }
-        navigationButton("Recents", symbol: "rectangle.on.rectangle") { model.sendRecentApps(owner: owner) }
+        navigationButton("Recents", symbol: "rectangle.on.rectangle") {
+          model.sendRecentApps(owner: owner, resumeActiveControl: true)
+        }
         if let audioAvailable {
           Button(action: toggleAudio) {
             controlIcon(audioEnabled ? "speaker.wave.2" : "speaker.slash")
@@ -248,6 +275,7 @@ private struct ScreenMirroringControls: View {
           .help(audioNotice ?? (audioEnabled ? "Mute phone audio on this Mac" : "Play phone audio on this Mac"))
           .disabled(!audioAvailable || (!videoReady && !audioEnabled))
         }
+        controlOptionsMenu
       }
       .buttonStyle(AniCeHoverButtonStyle())
     }
@@ -255,25 +283,81 @@ private struct ScreenMirroringControls: View {
     .frame(maxHeight: .infinity)
   }
 
+  private var controlOptionsMenu: some View {
+    Menu {
+      if !needsSetup {
+        Button("Type clipboard") { model.typeClipboard() }
+          .disabled(!model.canTypeClipboard)
+        Divider()
+      }
+      Menu("Pointer speed") {
+        ForEach(KeyboardTrackpadSpeed.allCases) { speed in
+          Button {
+            model.pointerSpeed = speed
+          } label: {
+            if model.pointerSpeed == speed {
+              Label("\(speed.title) · \(speed.scale.formatted())×", systemImage: "checkmark")
+            } else {
+              Text("\(speed.title) · \(speed.scale.formatted())×")
+            }
+          }
+        }
+        Divider()
+        Toggle("Reverse vertical pointer", isOn: $model.reverseVerticalPointer)
+      }
+      Menu("Scroll speed") {
+        ForEach(KeyboardTrackpadSpeed.allCases) { speed in
+          Button {
+            model.scrollSpeed = speed
+          } label: {
+            if model.scrollSpeed == speed {
+              Label("\(speed.title) · \(speed.scale.formatted())×", systemImage: "checkmark")
+            } else {
+              Text("\(speed.title) · \(speed.scale.formatted())×")
+            }
+          }
+        }
+      }
+      .disabled(!model.reportProtocol)
+      Divider()
+      Button("Open Control Android…", action: openSetup)
+    } label: {
+      controlIcon("ellipsis.circle")
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .accessibilityLabel("Control options")
+    .help("Pointer, scroll, and clipboard options")
+  }
+
   @ViewBuilder private var controlButton: some View {
     if capturing {
-      Button(audioAvailable == nil ? "Stop control · Esc" : "Stop · Esc", action: stop)
-        .accessibilityLabel("Stop control")
-        .help("Press Esc to return the pointer to your Mac")
+      Button(audioAvailable == nil ? "Pause · ⌘⇧Esc" : "Pause", action: pause)
+        .accessibilityLabel("Pause control")
+        .help("Control stays active while this window is focused. Press ⌘⇧Esc to pause.")
     } else if connecting {
-      Button("Cancel control", action: stop)
+      Button("Cancel control", action: pause)
         .help("Cancel connecting Bluetooth input")
     } else if needsSetup {
       Button("Set up control", action: openSetup)
         .help("Link this phone in Control Android")
     } else if model.phase == .suspended {
-      Button("Input paused", action: arm)
+      Button("Input paused", action: resume)
         .disabled(true)
         .help("The phone paused Bluetooth input")
-    } else {
-      Button(model.phase == .failed ? "Retry control" : "Control phone", action: arm)
+    } else if model.phase == .failed {
+      Button("Retry control", action: resume)
         .disabled(!videoReady || model.phase == .disconnecting)
-        .help(model.failureMessage ?? model.notice ?? "Click the video or choose Control phone to start")
+        .help(model.failureMessage ?? model.notice ?? "Click to retry connecting Bluetooth input")
+    } else if controlPaused {
+      Button("Resume control", action: resume)
+        .disabled(!videoReady || model.phase == .disconnecting)
+        .help("Resume controlling this phone while the window is focused")
+    } else {
+      Button("Control phone", action: resume)
+        .disabled(!videoReady || model.phase == .disconnecting)
+        .help(model.failureMessage ?? model.notice ?? "Control stays active while this window is focused")
     }
   }
 

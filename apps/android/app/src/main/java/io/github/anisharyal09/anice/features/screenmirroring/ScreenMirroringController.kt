@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.anisharyal09.anice.BuildConfig
+import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioPacket
+import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioSendWindow
 import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
 import io.github.anisharyal09.anice.infrastructure.connections.ChannelMaintenance
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
@@ -70,8 +72,8 @@ internal class ScreenMirroringRequest(
     var maintenanceActive = false
     var maintenanceTotal = maintenanceAtStart
     var codecGeneration = 0L
-    var firstVideoPtsUs: Long? = null
-    var lastAudioPtsUs: Long? = null
+    var awaitingCodecConfig = true
+    var lastAudioSequence = 0L
     var audioAnnounced = false
     @Volatile var audioEnded = false
     var fallbackRequested = false
@@ -126,7 +128,7 @@ class ScreenMirroringController internal constructor(
 
     private val sendWindow = ScreenMirroringSendWindow()
     private val outgoingControl = ArrayDeque<ScreenMirroringMessage>()
-    private val pendingAudio = ArrayDeque<ScreenMirroringMessage>()
+    private val audioWindow = PhoneAudioSendWindow()
     private var preferAudio = true
     private var terminal: ScreenMirroringMessage? = null
     private var waitingForCapacity = false
@@ -374,7 +376,7 @@ class ScreenMirroringController internal constructor(
             sendingMedia = false
             finalDropCount = sendWindow.droppedFrames
             sendWindow.clear()
-            pendingAudio.clear()
+            audioWindow.clear()
             outgoingControl.clear()
             terminal = null
         }
@@ -665,11 +667,10 @@ class ScreenMirroringController internal constructor(
                 !canForward(request, channel?.maintenance)
             ) return
             request.codecGeneration = generation
+            request.awaitingCodecConfig = false
             request.dropWindowCount = 0
-            request.firstVideoPtsUs = null
-            request.lastAudioPtsUs = null
             sendWindow.reset(generation)
-            pendingAudio.clear()
+            audioWindow.clear()
             preferAudio = false
             outgoingControl.removeAll { it.kind == ScreenMirroringMessage.KIND_CODEC_CONFIG }
             enqueueControlLocked(ScreenMirroringMessage.codecConfig(
@@ -685,14 +686,21 @@ class ScreenMirroringController internal constructor(
         pump()
     }
 
-    internal fun onAudioPacket(request: ScreenMirroringRequest, ptsUs: Long, pcm: ByteArray) {
+    internal fun foregroundChanged(foreground: Boolean) {
+        synchronized(lock) {
+            audioWindow.foregroundChanged(foreground)
+        }
+    }
+
+    internal fun onAudioPacket(request: ScreenMirroringRequest, sequence: Long, pcm: ByteArray) {
         synchronized(lock) {
             if (current !== request || !request.includeAudio || request.audioEnded || !request.ready ||
+                request.codecGeneration <= 0L || request.awaitingCodecConfig ||
+                pcm.size != ScreenMirroringMessage.AUDIO_PCM_BYTES ||
                 !canForward(request, channel?.maintenance)
             ) return
-            val firstVideoPtsUs = request.firstVideoPtsUs ?: return
-            if (ptsUs < firstVideoPtsUs || request.lastAudioPtsUs?.let { ptsUs <= it } == true) return
-            request.lastAudioPtsUs = ptsUs
+            if (sequence <= request.lastAudioSequence) return
+            request.lastAudioSequence = sequence
             if (!request.audioAnnounced) {
                 request.audioAnnounced = true
                 enqueueControlLocked(ScreenMirroringMessage.audioState(request.id, true), essential = true)
@@ -700,8 +708,7 @@ class ScreenMirroringController internal constructor(
                     if (current === request && synchronized(lock) { !request.audioEnded }) audioShared = true
                 }
             }
-            if (pendingAudio.size == 12) pendingAudio.removeFirst()
-            pendingAudio.addLast(ScreenMirroringMessage.audioPacket(request.id, request.codecGeneration, ptsUs, pcm))
+            audioWindow.offer(PhoneAudioPacket(sequence, pcm))
         }
         pump()
     }
@@ -710,7 +717,7 @@ class ScreenMirroringController internal constructor(
         synchronized(lock) {
             if (current !== request || !request.includeAudio || request.audioEnded) return
             request.audioEnded = true
-            pendingAudio.clear()
+            audioWindow.clear()
             outgoingControl.removeAll { it.kind == ScreenMirroringMessage.KIND_AUDIO_STATE }
             if (request.ready) {
                 enqueueControlLocked(ScreenMirroringMessage.audioState(request.id, false), essential = true)
@@ -859,11 +866,10 @@ class ScreenMirroringController internal constructor(
             if (maintenanceActive == request.maintenanceActive && !completed) return
             request.maintenanceActive = maintenanceActive
             request.maintenanceTotal = total
+            request.awaitingCodecConfig = true
             request.dropWindowCount = 0
-            request.firstVideoPtsUs = null
-            request.lastAudioPtsUs = null
             sendWindow.clear()
-            pendingAudio.clear()
+            audioWindow.clear()
             outgoingControl.removeAll { it.kind == ScreenMirroringMessage.KIND_CODEC_CONFIG }
             if (!maintenanceActive) {
                 capacityRevision++
@@ -910,7 +916,7 @@ class ScreenMirroringController internal constructor(
 
     private fun hasPendingSend(channel: SecuredChannel) = terminal != null || outgoingControl.isNotEmpty() ||
         (current?.let { it.ready && canForward(it, channel.maintenance) } == true &&
-            (sendWindow.canSendNext() || pendingAudio.isNotEmpty()))
+            (sendWindow.canSendNext() || audioWindow.size > 0))
 
     private fun pump() {
         val work = synchronized(lock) {
@@ -941,10 +947,15 @@ class ScreenMirroringController internal constructor(
                     if (!request.ready || !canForward(request, activeChannel.maintenance)) return
                     val takeTime = System.nanoTime()
                     if (sendWindow.expirePending(takeTime)) requestFreshFrame = request.control
-                    if (pendingAudio.isNotEmpty() && (preferAudio || !sendWindow.canSendNext())) {
-                        preferAudio = false
-                        sendingMedia = true
-                        return@synchronized pendingAudio.removeFirst()
+                    if (audioWindow.size > 0 && (preferAudio || !sendWindow.canSendNext())) {
+                        val audio = audioWindow.take()
+                        if (audio != null) {
+                            preferAudio = false
+                            sendingMedia = true
+                            return@synchronized ScreenMirroringMessage.audioPacket(
+                                request.id, request.codecGeneration, audio.sequence * AUDIO_PACKET_US, audio.pcm,
+                            )
+                        }
                     }
                     val (frame, flags) = sendWindow.takeNextToSend(takeTime) ?: return@synchronized null
                     encodedAtNanos = frame.encodedAtNanos
@@ -968,13 +979,6 @@ class ScreenMirroringController internal constructor(
                                     if (encodedAtNanos != 0L) {
                                         it.submitMaxUs = maxOf(it.submitMaxUs ?: 0, (System.nanoTime() - encodedAtNanos) / 1_000)
                                     }
-                                }
-                                val flags = message.number(4)
-                                val keyframe = flags and ScreenMirroringMessage.FRAME_FLAG_KEYFRAME != 0L
-                                if (request.includeAudio && keyframe && request.firstVideoPtsUs == null) {
-                                    val ptsUs = message.number(3)
-                                    request.firstVideoPtsUs = ptsUs
-                                    pendingAudio.removeAll { it.number(2) < ptsUs }
                                 }
                             }
                         }
@@ -1035,6 +1039,7 @@ class ScreenMirroringController internal constructor(
 
     companion object {
         const val START_TIMEOUT_MS = 5000L
+        private const val AUDIO_PACKET_US = 20_000L
 
         const val STOP_USER = 0L
         const val STOP_DISCONNECTED = 1L

@@ -29,7 +29,7 @@ internal enum class ScreenMirroringStopCause { LOCAL, REVOKED, FAILURE }
 internal interface ScreenMirroringCaptureCallbacks {
     fun onCodecConfig(generation: Long, profile: ScreenMirroringProfile, params: H264ParameterSets)
     fun onEncodedFrame(frame: ScreenMirroringEncodedFrame)
-    fun onAudioPacket(ptsUs: Long, pcm: ByteArray)
+    fun onAudioPacket(sequence: Long, pcm: ByteArray)
     fun onAudioUnavailable()
     fun onStopped(cause: ScreenMirroringStopCause, detail: String?)
 }
@@ -216,7 +216,7 @@ internal class ScreenMirroringCapture(
                 CoroutineScope(worker.dispatcher).launch {
                     try {
                         native.prepare()
-                        native.runTimestamped(callbacks::onAudioPacket)
+                        native.run { sequence, pcm -> callbacks.onAudioPacket(sequence, pcm) }
                     } catch (_: Exception) {
                         native.close()
                     }
@@ -444,10 +444,6 @@ internal class ScreenMirroringCapture(
                             avcc.inlineParameterSets?.let { updateCodecConfig(profile, it) }
                             if (currentParams == null || generation == 0L) return
                             val ptsUs = info.presentationTimeUs.coerceAtLeast(0L)
-                            if (includeAudio && encodedAtNanos / 1000 - ptsUs !in -5_000L..1_000_000L) {
-                                // A vendor encoder may use a different epoch; never play unsynchronized audio.
-                                disableAudio()
-                            }
                             callbacks.onEncodedFrame(
                                 ScreenMirroringEncodedFrame(
                                     generation = generation,
@@ -470,7 +466,7 @@ internal class ScreenMirroringCapture(
 
         override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
             if (closed.get() || synchronized(lock) { encoder !== codecRef }) return
-            teardown(ScreenMirroringStopCause.FAILURE, e.diagnosticInfo ?: "Hardware H.264 encoder error.")
+            teardown(ScreenMirroringStopCause.FAILURE, e.diagnosticInfo.ifBlank { "Hardware H.264 encoder error." })
         }
     }
 

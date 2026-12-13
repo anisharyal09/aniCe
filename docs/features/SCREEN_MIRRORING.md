@@ -15,13 +15,11 @@ Choose **Stop mirroring** on either device, use the Android notification or syst
 
 On Android, select **Include phone audio** before starting or accepting mirroring. This requests entire-screen sharing and uses Android's microphone permission to capture eligible app playback. It does not capture the microphone, calls, or apps that block playback capture. Use the speaker button in the Mac viewer to hear the phone. Playback starts muted on Mac; the phone keeps playing its audio.
 
-The viewer briefly buffers the picture to keep it aligned with audio. Mute Mac playback for the quickest video response.
-
 ## Control the phone from the Mac
 
-Use **Set up control** in the viewer to link the mirrored phone in [Control Android](KEYBOARD_TRACKPAD.md). Share the entire screen for control; single-app capture may omit the Android pointer. Click the video or choose **Control phone** to start. The first click only starts control. Aim clicks and drags with the Android pointer in the video. You can adjust its speed in Control Android.
+Use **Set up control** in the viewer to link the mirrored phone in [Control Android](KEYBOARD_TRACKPAD.md). Share the entire screen for control; single-app capture may omit the Android pointer. Once linked, phone control connects automatically and stays active whenever the viewer window has focus. The Mac pointer hides over the video so only the Android pointer is shown; move outside the video to reach the Mac toolbar or other windows.
 
-Scroll or type while the viewer has focus. Press **Esc** to get the Mac arrow back; the video keeps playing. Use **Back**, **Home**, or **Recents** in the toolbar. After focus loss or video reconfiguration, click the video again to resume. Scrolling, Back, and Home require Bluetooth HID report mode.
+Scroll, swipe left or right with two fingers, click, or type while the viewer has focus—**Back**, **Home**, **Recents**, and the speaker button keep control active. Hardware mouse middle, Back, and Forward buttons also trigger **Home**, **Back**, and **Recents** while controlling. Open the **Control options** (`⋯`) menu in the viewer toolbar for **Type clipboard**, **Pointer speed**, **Reverse vertical pointer**, **Scroll speed**, and **Open Control Android…**. Press **⌘⇧Esc** or choose **Pause** in the toolbar to pause control without closing the viewer. Scrolling, Back, and Home require Bluetooth HID report mode.
 
 ## Limits
 
@@ -33,4 +31,4 @@ Scroll or type while the viewer has focus. Press **Esc** to get the Mac arrow ba
 
 Android captures to a single `MediaProjection` virtual display and uses a hardware `MediaCodec` encoder. It targets SDR H.264 at up to 1,600 pixels on the long edge, 60 fps, and 6 Mb/s, with a 1,280-pixel, 30 fps, 3.5 Mb/s fallback. These are encoder targets; actual frame rate depends on the device, screen content and network.
 
-The Mac decodes off the main thread with VideoToolbox and presents through Metal. Optional playback capture timestamps audio on the same Android clock as the video. The [wire contract](../../protocol/screen-mirroring/README.md) specifies the media formats, stream and generation binding, and keyframe recovery. See [transfer pacing](../PERFORMANCE.md#adaptive-lan-window) for coexistence with file transfers.
+The Mac decodes off the main thread with VideoToolbox and presents through Metal. Optional playback capture reuses the Phone Audio capture and `AVAudioEngine` playback pipeline over the same LAN channel. The [wire contract](../../protocol/screen-mirroring/README.md) specifies the media formats, stream and generation binding, and keyframe recovery. See [transfer pacing](../PERFORMANCE.md#adaptive-lan-window) for coexistence with file transfers.
