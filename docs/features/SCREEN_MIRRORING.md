@@ -29,6 +29,6 @@ Scroll, swipe left or right with two fingers, click, or type while the viewer ha
 
 ## Technical details
 
-Android captures to a single `MediaProjection` virtual display and uses a hardware `MediaCodec` encoder. It targets SDR H.264 at up to 1,600 pixels on the long edge, 60 fps, and 6 Mb/s, with a 1,280-pixel, 30 fps, 3.5 Mb/s fallback. These are encoder targets; actual frame rate depends on the device, screen content and network.
+Android captures to a single `MediaProjection` virtual display and uses a hardware `MediaCodec` encoder. It targets SDR H.264 (with zero B-frames and a 2-second keyframe interval) at up to 1,600 pixels on the long edge, 60 fps, and 6 Mb/s, with a 1,280-pixel, 30 fps, 3 Mb/s fallback. These are encoder targets; actual frame rate depends on the device, screen content and network.
 
-The Mac decodes off the main thread with VideoToolbox and presents through Metal. Optional playback capture reuses the Phone Audio capture and `AVAudioEngine` playback pipeline over the same LAN channel. The [wire contract](../../protocol/screen-mirroring/README.md) specifies the media formats, stream and generation binding, and keyframe recovery. See [transfer pacing](../PERFORMANCE.md#adaptive-lan-window) for coexistence with file transfers.
+The Mac decodes off the main and receive threads with VideoToolbox and presents through Metal. Optional playback capture reuses the Phone Audio capture and `AVAudioEngine` playback pipeline over the same LAN channel with strict audio priority ahead of video. The [wire contract](../../protocol/screen-mirroring/README.md) specifies the media formats, stream and generation binding, and keyframe recovery. See [transfer pacing](../PERFORMANCE.md#adaptive-lan-window) for coexistence with file transfers.

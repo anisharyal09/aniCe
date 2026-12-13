@@ -17,6 +17,7 @@ import SwiftUI
   var onToggleAudio: () -> Void = {}
   private var videoSize = NSSize.zero
   private var suppressingCloseCallback = false
+  private var controlOptionsPeer: DeviceIdentity?
   var isAvailable: Bool { metalView.isAvailable }
   var measuresPresentation: Bool { measurePresentation }
 
@@ -80,6 +81,7 @@ import SwiftUI
         resume: { [weak inputPad] in inputPad?.resumeControl() },
         pause: { [weak inputPad] in inputPad?.pauseControl() },
         openSetup: { [weak self] in self?.onOpenControlSetup(peer) },
+        showControlOptions: { [weak self] in self?.presentControlOptionsMenu(for: peer) },
         toggleAudio: { [weak self] in
           self?.onToggleAudio()
           self?.inputPad.refreshAutomaticControl()
@@ -230,6 +232,123 @@ import SwiftUI
     onWindowClosed()
     suppressingCloseCallback = false
   }
+
+  func presentControlOptionsMenu(for peer: DeviceIdentity) {
+    guard let controls else { return }
+    controlOptionsPeer = peer
+    let menu = buildControlOptionsMenu(for: peer)
+    let anchor: NSPoint
+    if let event = NSApp.currentEvent, event.window === window {
+      let point = controls.convert(event.locationInWindow, from: nil)
+      let clampedX = min(max(8, point.x - 16), max(8, controls.bounds.maxX - 32))
+      anchor = NSPoint(x: clampedX, y: 2)
+    } else {
+      anchor = NSPoint(x: max(8, controls.bounds.maxX - 32), y: 2)
+    }
+    menu.popUp(positioning: nil, at: anchor, in: controls)
+  }
+
+  func buildControlOptionsMenu(for peer: DeviceIdentity) -> NSMenu {
+    let menu = NSMenu(title: "Control options")
+    menu.autoenablesItems = false
+    controlOptionsPeer = peer
+
+    let needsSetup = keyboardTrackpad.map { !$0.targetsMirroredPeer(peer) || $0.needsDeviceLink } ?? true
+    if !needsSetup, let keyboardTrackpad {
+      let clipboardItem = NSMenuItem(
+        title: "Type clipboard",
+        action: #selector(menuTypeClipboard(_:)),
+        keyEquivalent: "")
+      clipboardItem.target = self
+      clipboardItem.isEnabled = keyboardTrackpad.canTypeClipboard
+      menu.addItem(clipboardItem)
+      menu.addItem(.separator())
+    }
+
+    let pointerMenu = NSMenu(title: "Pointer speed")
+    pointerMenu.autoenablesItems = false
+    for speed in KeyboardTrackpadSpeed.allCases {
+      let item = NSMenuItem(
+        title: "\(speed.title) · \(speed.scale.formatted())×",
+        action: #selector(menuSelectPointerSpeed(_:)),
+        keyEquivalent: "")
+      item.target = self
+      item.representedObject = speed.rawValue
+      item.state = keyboardTrackpad?.pointerSpeed == speed ? .on : .off
+      item.isEnabled = keyboardTrackpad != nil
+      pointerMenu.addItem(item)
+    }
+    pointerMenu.addItem(.separator())
+    let reverseItem = NSMenuItem(
+      title: "Reverse vertical pointer",
+      action: #selector(menuToggleReverseVerticalPointer(_:)),
+      keyEquivalent: "")
+    reverseItem.target = self
+    reverseItem.state = keyboardTrackpad?.reverseVerticalPointer == true ? .on : .off
+    reverseItem.isEnabled = keyboardTrackpad != nil
+    pointerMenu.addItem(reverseItem)
+
+    let pointerRoot = NSMenuItem(title: "Pointer speed", action: nil, keyEquivalent: "")
+    pointerRoot.submenu = pointerMenu
+    pointerRoot.isEnabled = keyboardTrackpad != nil
+    menu.addItem(pointerRoot)
+
+    let scrollMenu = NSMenu(title: "Scroll speed")
+    scrollMenu.autoenablesItems = false
+    let scrollEnabled = keyboardTrackpad?.reportProtocol == true
+    for speed in KeyboardTrackpadSpeed.allCases {
+      let item = NSMenuItem(
+        title: "\(speed.title) · \(speed.scale.formatted())×",
+        action: #selector(menuSelectScrollSpeed(_:)),
+        keyEquivalent: "")
+      item.target = self
+      item.representedObject = speed.rawValue
+      item.state = keyboardTrackpad?.scrollSpeed == speed ? .on : .off
+      item.isEnabled = scrollEnabled
+      scrollMenu.addItem(item)
+    }
+
+    let scrollRoot = NSMenuItem(title: "Scroll speed", action: nil, keyEquivalent: "")
+    scrollRoot.submenu = scrollMenu
+    scrollRoot.isEnabled = scrollEnabled
+    menu.addItem(scrollRoot)
+
+    menu.addItem(.separator())
+    let openItem = NSMenuItem(
+      title: "Open Control Android…",
+      action: #selector(menuOpenControlSetup(_:)),
+      keyEquivalent: "")
+    openItem.target = self
+    openItem.representedObject = peer
+    menu.addItem(openItem)
+
+    return menu
+  }
+
+  @objc private func menuTypeClipboard(_ sender: NSMenuItem) {
+    keyboardTrackpad?.typeClipboard()
+  }
+
+  @objc private func menuSelectPointerSpeed(_ sender: NSMenuItem) {
+    guard let raw = sender.representedObject as? String,
+      let speed = KeyboardTrackpadSpeed(rawValue: raw) else { return }
+    keyboardTrackpad?.pointerSpeed = speed
+  }
+
+  @objc private func menuToggleReverseVerticalPointer(_ sender: NSMenuItem) {
+    keyboardTrackpad?.reverseVerticalPointer.toggle()
+  }
+
+  @objc private func menuSelectScrollSpeed(_ sender: NSMenuItem) {
+    guard let raw = sender.representedObject as? String,
+      let speed = KeyboardTrackpadSpeed(rawValue: raw) else { return }
+    keyboardTrackpad?.scrollSpeed = speed
+  }
+
+  @objc private func menuOpenControlSetup(_ sender: NSMenuItem) {
+    guard let peer = (sender.representedObject as? DeviceIdentity) ?? controlOptionsPeer else { return }
+    onOpenControlSetup(peer)
+  }
 }
 
 private struct ScreenMirroringControls: View {
@@ -239,6 +358,7 @@ private struct ScreenMirroringControls: View {
   let resume: () -> Void
   let pause: () -> Void
   let openSetup: () -> Void
+  let showControlOptions: () -> Void
   let toggleAudio: () -> Void
   let canUseVideo: () -> Bool
   var videoReady = false
@@ -284,49 +404,9 @@ private struct ScreenMirroringControls: View {
   }
 
   private var controlOptionsMenu: some View {
-    Menu {
-      if !needsSetup {
-        Button("Type clipboard") { model.typeClipboard() }
-          .disabled(!model.canTypeClipboard)
-        Divider()
-      }
-      Menu("Pointer speed") {
-        ForEach(KeyboardTrackpadSpeed.allCases) { speed in
-          Button {
-            model.pointerSpeed = speed
-          } label: {
-            if model.pointerSpeed == speed {
-              Label("\(speed.title) · \(speed.scale.formatted())×", systemImage: "checkmark")
-            } else {
-              Text("\(speed.title) · \(speed.scale.formatted())×")
-            }
-          }
-        }
-        Divider()
-        Toggle("Reverse vertical pointer", isOn: $model.reverseVerticalPointer)
-      }
-      Menu("Scroll speed") {
-        ForEach(KeyboardTrackpadSpeed.allCases) { speed in
-          Button {
-            model.scrollSpeed = speed
-          } label: {
-            if model.scrollSpeed == speed {
-              Label("\(speed.title) · \(speed.scale.formatted())×", systemImage: "checkmark")
-            } else {
-              Text("\(speed.title) · \(speed.scale.formatted())×")
-            }
-          }
-        }
-      }
-      .disabled(!model.reportProtocol)
-      Divider()
-      Button("Open Control Android…", action: openSetup)
-    } label: {
+    Button(action: showControlOptions) {
       controlIcon("ellipsis.circle")
     }
-    .menuStyle(.borderlessButton)
-    .menuIndicator(.hidden)
-    .fixedSize()
     .accessibilityLabel("Control options")
     .help("Pointer, scroll, and clipboard options")
   }

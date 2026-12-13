@@ -16,7 +16,8 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 - Compact the Screen Mirroring toolbar and keep phone control active automatically while the viewer window has focus, hiding the Mac pointer over the video, isolating Mac Command shortcuts from Android, and preserving control across toolbar navigation and video reconfigurations (`⌘⇧Esc` or Pause stops control).
 - Keep active Control Android surface control armed across UI Back, Home, Recents, and shortcut button taps (while remaining idle when clicked from idle) and flush queued motion ahead of clicks.
-- Keep video rendering off the input thread and bound queued pointer motion ahead of clicks.
+- Keep video rendering and steady-state VideoToolbox decoding off the input and LAN receive threads with closed-loop post-decode feedback ACKs and responsive 60 Hz viewer cursor/drag/scroll/horizontal-swipe pacing.
+- Use a native `NSMenu` for the viewer's Control options menu (`⋯`), pace viewer trackpad scrolling smoothly with immediate direction-reversal response, and improve two-finger horizontal swipe responsiveness.
 - Keep the video’s aspect ratio when resizing the Screen Mirroring window.
 
 ## [v1.1.0]

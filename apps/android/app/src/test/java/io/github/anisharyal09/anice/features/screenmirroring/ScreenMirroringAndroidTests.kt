@@ -85,6 +85,8 @@ class ScreenMirroringAndroidTests {
         val portrait = ScreenMirroringProfile.compute(1080, 2400, maxLongEdge = 1600, widthAlignment = 16, heightAlignment = 16)
         assertEquals(720, portrait.width)
         assertEquals(1600, portrait.height)
+        assertEquals(1600, ScreenMirroringProfile.DEFAULT_MAX_LONG_EDGE)
+        assertEquals(6_000_000, ScreenMirroringProfile.DEFAULT_BITRATE_BPS)
         assertEquals(60, portrait.fps)
 
         val landscape = ScreenMirroringProfile.compute(2400, 1080, maxLongEdge = 1280, fps = 30, bitrateBps = 3_500_000)
@@ -117,7 +119,7 @@ class ScreenMirroringAndroidTests {
 
     @Test
     fun sendWindowEnforcesInFlightCapsAndRecoversViaIdrAfterDrop() {
-        val window = ScreenMirroringSendWindow(maxInFlightFrames = 3, maxInFlightBytes = 1500)
+        val window = ScreenMirroringSendWindow(maxInFlightFrames = 3, maxInFlightBytes = 1500, maxPendingFrames = 1)
         window.reset(generation = 1)
 
         // P-frame before initial IDR is dropped.
@@ -152,6 +154,43 @@ class ScreenMirroringAndroidTests {
         assertEquals(0L, queued.flags)
         assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 8, 116_666, true, ByteArray(400))))
         val recovered = requireNotNull(window.takeNextToSend())
+        assertEquals(
+            ScreenMirroringMessage.FRAME_FLAG_KEYFRAME or ScreenMirroringMessage.FRAME_FLAG_DISCONTINUITY,
+            recovered.flags,
+        )
+    }
+
+    @Test
+    fun sendWindowDefaultCapsInFlightAndPendingForLowLatencyAndAllowsLargeIdrWhenIdle() {
+        val window = ScreenMirroringSendWindow()
+        window.reset(generation = 1)
+        assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 1, 0, true, ByteArray(200))))
+        assertNotNull(window.takeNextToSend())
+        for (seq in 2L..3L) {
+            assertFalse(window.offer(ScreenMirroringEncodedFrame(1, seq, seq * 16_667, false, ByteArray(200))))
+            assertNotNull(window.takeNextToSend())
+        }
+        assertEquals(3, window.inFlightCount)
+
+        // Default 1-frame pending slot holds P-frame 4 without requesting IDR.
+        assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 4, 4 * 16_667, false, ByteArray(200))))
+        assertNull(window.takeNextToSend())
+        assertFalse(window.isAwaitingKeyframe)
+        assertEquals(0L, window.droppedFrames)
+
+        // A 2nd pending P-frame overflows and requests IDR; a newer IDR supersedes queued pending frames.
+        assertTrue(window.offer(ScreenMirroringEncodedFrame(1, 5, 5 * 16_667, false, ByteArray(200))))
+        assertTrue(window.isAwaitingKeyframe)
+        assertEquals(1L, window.droppedFrames)
+        assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 6, 6 * 16_667, true, ByteArray(200_000))))
+        assertFalse(window.isAwaitingKeyframe)
+        assertEquals(2L, window.droppedFrames)
+
+        // Even with a smaller audio-active byte cap, an idle window admits an IDR up to 256 KiB.
+        window.acknowledge(1, 3)
+        assertTrue(window.canSendNext(maxFrames = 2, maxBytes = 131_072))
+        val recovered = requireNotNull(window.takeNextToSend(maxFrames = 2, maxBytes = 131_072))
+        assertEquals(6L, recovered.frame.sequence)
         assertEquals(
             ScreenMirroringMessage.FRAME_FLAG_KEYFRAME or ScreenMirroringMessage.FRAME_FLAG_DISCONTINUITY,
             recovered.flags,
@@ -207,17 +246,48 @@ class ScreenMirroringAndroidTests {
         controller.onCodecConfig(request, 1, ScreenMirroringProfile(736, 1600, 60, 6_000_000), params)
         val idr = ScreenMirroringEncodedFrame(1, 1, 0, true, byteArrayOf(1))
         controller.onEncodedFrame(request, idr)
-        for (sequence in 2L..25L) {
+        for (sequence in 2L..15L) {
             controller.onEncodedFrame(request, idr.copy(sequence = sequence, isKeyframe = false))
         }
+        clock += 500
+        controller.onEncodedFrame(request, idr.copy(sequence = 16, isKeyframe = false))
         assertEquals(0, capture.fallbackSwitches)
 
-        clock += 500
-        controller.onEncodedFrame(request, idr.copy(sequence = 26, isKeyframe = false))
-        controller.onEncodedFrame(request, idr.copy(sequence = 27, isKeyframe = false))
+        clock += 600
+        for (sequence in 17L..26L) {
+            controller.onEncodedFrame(request, idr.copy(sequence = sequence, isKeyframe = false))
+        }
         assertEquals(1, capture.fallbackSwitches)
         assertEquals(1, capture.keyframeRequests)
         assertTrue(controller.active)
+        controller.stop()
+    }
+
+    @Test
+    fun workerHandlerProcessesFeedbackAndDeclinesControlMessages() = runBlocking {
+        val controller = ScreenMirroringController(now = { 0L }, dispatcher = Dispatchers.Unconfined, automaticTicks = false)
+        val descriptor = ChannelDescriptor("profile-4", "lan", macPeer, SessionProfile.LAN_TRANSFER_512.maximumPlaintext)
+        val channel = FakeChannel(descriptor)
+        controller.available(channel)
+        controller.handle(descriptor, ScreenMirroringMessage.capability(1920, 60, 262144, true).encode())
+        lateinit var request: ScreenMirroringRequest
+        controller.startService = { ticket, _ -> request = ticket }
+        controller.completeConsent(requireNotNull(controller.requestConsent()), ScreenMirroringGrant(-1, Any()))
+        val capture = FakeCaptureControl()
+        assertTrue(controller.serviceAttached(request, Any(), capture))
+        controller.handle(descriptor, ScreenMirroringMessage.startResult(request.id, 0).encode())
+        val params = H264ParameterSets(byteArrayOf(0x67), byteArrayOf(0x68))
+        controller.onCodecConfig(request, 1, ScreenMirroringProfile(1080, 1920, 60, 8_000_000), params)
+        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 1, 0, true, byteArrayOf(1)))
+
+        val nonFeedback = ScreenMirroringMessage.stop(request.id, 0).encode()
+        assertEquals(DataHandling.UNRECOGNIZED, controller.handleOnWorker(descriptor, nonFeedback))
+
+        val ackAndIdr = ScreenMirroringMessage.feedback(
+            request.id, 1, 1, ScreenMirroringMessage.FEEDBACK_FLAG_REQUEST_IDR,
+        ).encode()
+        assertEquals(DataHandling.HANDLED, controller.handleOnWorker(descriptor, ackAndIdr))
+        assertEquals(1, capture.keyframeRequests)
         controller.stop()
     }
 
@@ -405,12 +475,26 @@ class ScreenMirroringAndroidTests {
         channel.refuseNextKind = ScreenMirroringMessage.KIND_AUDIO_PACKET
         controller.onAudioPacket(request, 1, pcm)
         assertEquals(ScreenMirroringMessage.audioState(request.id, available = true), channel.sent.last())
-        for (seq in 2L..6L) controller.onAudioPacket(request, seq, pcm)
+        for (seq in 2L..5L) controller.onAudioPacket(request, seq, pcm)
         controller.capacityAvailable(descriptor)
-        // PhoneAudioSendWindow keeps the newest 3 packets in foreground (sequences 4, 5, 6 -> 80ms, 100ms, 120ms).
-        assertEquals(listOf(80_000L, 100_000L, 120_000L), audio().map { it.number(2) })
-        controller.onAudioPacket(request, 6, pcm)
+        // Packet 1 dropped on backpressure; the 3-packet foreground window retained 3..5.
+        assertEquals(listOf(60_000L, 80_000L, 100_000L), audio().map { it.number(2) })
+        controller.onAudioPacket(request, 5, pcm)
         assertEquals(3, audio().size)
+
+        // Queued audio drains strictly before queued video frames, and in-flight video stays capped at 2 frames while audio is active.
+        keyframe(1, 1, 10_000)
+        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 2, 20_000, false, byteArrayOf(2)))
+        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 3, 30_000, false, byteArrayOf(3)))
+        assertEquals(2, channel.sent.count { it.kind == ScreenMirroringMessage.KIND_FRAME })
+        channel.refuseNextKind = ScreenMirroringMessage.KIND_AUDIO_PACKET
+        controller.onAudioPacket(request, 6, pcm)
+        channel.refuseNextKind = null
+        controller.onAudioPacket(request, 7, pcm)
+        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 4, 40_000, true, byteArrayOf(4)))
+        controller.capacityAvailable(descriptor)
+        assertEquals(ScreenMirroringMessage.KIND_AUDIO_PACKET, channel.sent.last().kind)
+        assertEquals(140_000L, channel.sent.last().number(2))
 
         channel.maintenance.update(SessionMaintenanceSnapshot(revision = 1, sinceMillis = clock, elapsedMillis = 0))
         controller.tick()
@@ -418,27 +502,29 @@ class ScreenMirroringAndroidTests {
         channel.maintenance.update(SessionMaintenanceSnapshot(revision = 2, sinceMillis = null, elapsedMillis = 500))
         controller.capacityAvailable(descriptor)
         // Audio captured before the new codec config arrives must not be sent on the obsolete generation.
-        controller.onAudioPacket(request, 7, pcm)
-        assertEquals(3, audio().size)
-        controller.onCodecConfig(request, 2, profile, params)
         controller.onAudioPacket(request, 8, pcm)
         assertEquals(4, audio().size)
+        controller.onCodecConfig(request, 2, profile, params)
+        controller.onAudioPacket(request, 9, pcm)
+        assertEquals(5, audio().size)
         assertEquals(2L, audio().last().number(1))
-        assertEquals(160_000L, audio().last().number(2))
+        assertEquals(180_000L, audio().last().number(2))
 
-        // Background mode expands the shared PhoneAudioSendWindow capacity from 3 to 6 packets.
+        // Background mode expands the mirroring audio send window capacity from 3 to 6 packets.
         controller.foregroundChanged(false)
         channel.refuseNextKind = ScreenMirroringMessage.KIND_AUDIO_PACKET
-        controller.onAudioPacket(request, 9, pcm)
-        for (seq in 10L..15L) controller.onAudioPacket(request, seq, pcm)
+        for (seq in 10L..16L) controller.onAudioPacket(request, seq, pcm)
         controller.capacityAvailable(descriptor)
-        assertEquals(10, audio().size)
-        assertEquals(listOf(200_000L, 220_000L, 240_000L, 260_000L, 280_000L, 300_000L), audio().takeLast(6).map { it.number(2) })
+        assertEquals(11, audio().size)
+        assertEquals(
+            listOf(220_000L, 240_000L, 260_000L, 280_000L, 300_000L, 320_000L),
+            audio().takeLast(6).map { it.number(2) },
+        )
 
         controller.onAudioUnavailable(request)
         assertEquals(ScreenMirroringMessage.audioState(request.id, available = false), channel.sent.last())
-        controller.onAudioPacket(request, 16, pcm)
-        assertEquals(10, audio().size)
+        controller.onAudioPacket(request, 17, pcm)
+        assertEquals(11, audio().size)
         assertTrue(controller.active)
         controller.stop()
     }

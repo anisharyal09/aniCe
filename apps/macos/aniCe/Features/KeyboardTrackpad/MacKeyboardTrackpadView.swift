@@ -1686,8 +1686,10 @@ private struct MousePadSurface: NSViewRepresentable {
       model?.isControlling(owner: captureOwner) != true {
       refreshAutomaticControl()
     }
+    let dragging = event.type == .leftMouseDragged || event.type == .rightMouseDragged
+    let eventAllowed = dragging ? (window?.isKeyWindow == true && event.window === window) : isInsidePad(event)
     guard !consumingArmingGesture, !blockedTouchSequence, let model, !model.isScrolling,
-      model.isControlling(owner: captureOwner), isInsidePad(event) else { return }
+      model.isControlling(owner: captureOwner), eventAllowed else { return }
     model.pointerMoved(deltaX: event.deltaX, deltaY: model.reverseVerticalPointer ? -event.deltaY : event.deltaY,
       owner: captureOwner)
   }

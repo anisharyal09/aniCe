@@ -40,6 +40,16 @@ final class ScreenMirroringDecoder: @unchecked Sendable {
     }
   }
 
+  func enqueueDecode(
+    ptsUs: Int64,
+    payload: Data,
+    completion: @escaping @Sendable (ScreenMirroringDecodedImage?) -> Void
+  ) {
+    queue.async {
+      completion(self.decodeFrameOnQueue(ptsUs: ptsUs, payload: payload))
+    }
+  }
+
   func reset() {
     queue.async { self.teardownOnQueue() }
   }

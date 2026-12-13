@@ -417,4 +417,85 @@ final class MacScreenMirroringTests: XCTestCase {
     features.retired("lan")
     XCTAssertFalse(model.active)
   }
+
+  @MainActor func testLiveFramesDecodeNonBlockingAndAckAfterDecode() async throws {
+    let (sps, pps, payload) = try encodeTestFrame()
+    let features = FeatureDispatch()
+    let audioPlayer = FakeAudioPlayer()
+    let model = MacScreenMirroringModel(windowFactory: { nil }, audioPlayerFactory: { audioPlayer })
+    features.register(model)
+    let peer = try makePhonePeer()
+    let instance = "nonblocking-lan"
+    let descriptor = ChannelDescriptor(instance: instance, transport: "lan", peer: peer,
+      maximumDataBytes: SessionProfile.lanTransfer512.maximumPlaintext)
+    var outgoing = [ScreenMirroringMessage]()
+    features.available(descriptor) { bytes in
+      outgoing.append(try XCTUnwrap(ScreenMirroringMessage.decode(bytes)))
+    }
+    try await Task.sleep(for: .milliseconds(20))
+    let capability = try XCTUnwrap(outgoing.first { $0.kind == ScreenMirroringMessage.kindCapability })
+    XCTAssertEqual(capability.number(0), 1600)
+
+    let id = UUID().uuidString.lowercased()
+    func receive(_ message: ScreenMirroringMessage) async throws -> DataHandling {
+      await features.handle(try message.encode(), transport: "lan", instance: instance)
+    }
+    _ = try await receive(.capability(maxLongEdge: 1600, maxFPS: 60, maxFrameBytes: 262144, enabled: true))
+    _ = try await receive(.start(streamID: id, width: 1080, height: 1600, rotation: 0, maxFPS: 60))
+    _ = try await receive(.codecConfig(streamID: id, generation: 1, width: 320, height: 240, rotation: 0, sps: sps, pps: pps))
+    _ = try await receive(.audioState(streamID: id, available: true))
+    model.toggleAudio()
+    try await Task.sleep(for: .milliseconds(20))
+
+    // First frame sets showingVideo = true, then subsequent live frames return immediately while decoding off-receive.
+    let first = try await receive(.frame(streamID: id, generation: 1, sequence: 1, ptsUs: 16_000,
+      flags: ScreenMirroringMessage.frameFlagKeyframe, payload: payload))
+    XCTAssertEqual(first, .handled)
+    let second = try await receive(.frame(streamID: id, generation: 1, sequence: 2, ptsUs: 32_000,
+      flags: 0, payload: payload))
+    XCTAssertEqual(second, .handled)
+    let third = try await receive(.frame(streamID: id, generation: 1, sequence: 3, ptsUs: 48_000,
+      flags: 0, payload: payload))
+    XCTAssertEqual(third, .handled)
+    let audio = try await receive(.audioPacket(streamID: id, generation: 1, ptsUs: 20_000,
+      pcm: Data(count: ScreenMirroringMessage.audioPCMBytes)))
+    XCTAssertEqual(audio, .handled)
+
+    try await Task.sleep(for: .milliseconds(50))
+    let latestFeedback = try XCTUnwrap(outgoing.last { $0.kind == ScreenMirroringMessage.kindFeedback })
+    XCTAssertEqual(latestFeedback.number(2), 3)
+    XCTAssertEqual(audioPlayer.offered.count, 1)
+  }
+
+  @MainActor func testControlOptionsMenuUpdatesKeyboardTrackpadModel() throws {
+    let peer = try makePhonePeer()
+    let model = MacKeyboardTrackpadModel(preferences: UserDefaults(suiteName: "MacScreenMirroringTests.menu.\(UUID().uuidString)")!)
+    defer { model.shutdown() }
+    let controller = ScreenMirroringWindowController(keyboardTrackpad: model)
+    let menu = controller.buildControlOptionsMenu(for: peer)
+    XCTAssertEqual(menu.title, "Control options")
+
+    let pointerRoot = try XCTUnwrap(menu.items.first { $0.title == "Pointer speed" })
+    let pointerMenu = try XCTUnwrap(pointerRoot.submenu)
+    let fastPointer = try XCTUnwrap(pointerMenu.items.first { ($0.representedObject as? String) == KeyboardTrackpadSpeed.fast.rawValue })
+    _ = try XCTUnwrap(fastPointer.target).perform(fastPointer.action, with: fastPointer)
+    XCTAssertEqual(model.pointerSpeed, .fast)
+
+    let reverseItem = try XCTUnwrap(pointerMenu.items.first { $0.title == "Reverse vertical pointer" })
+    let wasReversed = model.reverseVerticalPointer
+    _ = try XCTUnwrap(reverseItem.target).perform(reverseItem.action, with: reverseItem)
+    XCTAssertEqual(model.reverseVerticalPointer, !wasReversed)
+
+    let scrollRoot = try XCTUnwrap(menu.items.first { $0.title == "Scroll speed" })
+    let scrollMenu = try XCTUnwrap(scrollRoot.submenu)
+    let fastScroll = try XCTUnwrap(scrollMenu.items.first { ($0.representedObject as? String) == KeyboardTrackpadSpeed.fast.rawValue })
+    _ = try XCTUnwrap(fastScroll.target).perform(fastScroll.action, with: fastScroll)
+    XCTAssertEqual(model.scrollSpeed, .fast)
+
+    var openedPeer: DeviceIdentity?
+    controller.onOpenControlSetup = { openedPeer = $0 }
+    let openItem = try XCTUnwrap(menu.items.first { $0.title == "Open Control Android…" })
+    _ = try XCTUnwrap(openItem.target).perform(openItem.action, with: openItem)
+    XCTAssertEqual(openedPeer, peer)
+  }
 }

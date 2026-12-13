@@ -855,7 +855,7 @@ final class KeyboardTrackpadTests: XCTestCase {
     }
     pad.armMirroringControl()
     pad.mouseMoved(with: try move(deltaX: 8, deltaY: -4))
-    XCTAssertEqual(transport.writes, [.mouse(0, 8, -4, 0)])
+    XCTAssertEqual(transport.writes, [.mouse(0, 13, -6, 0)])
     transport.writes.removeAll()
 
     let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 100, y: 200),
@@ -1108,16 +1108,40 @@ final class KeyboardTrackpadTests: XCTestCase {
     model.enterPanel(id: owner.presentationID, automaticallyConnect: false, refreshPairedDevices: false)
     model.requestControl(owner: owner)
 
-    // Diagonal vertical scrolling (|x| <= 2 * |y|) stays a wheel scroll using the viewer's 6.0 precise divisor.
-    model.scrollGesture(deltaX: 8, deltaY: 6, phase: .began, precise: true, momentum: false, owner: owner)
+    // Diagonal vertical scrolling (|x| <= 1.15 * |y|) stays a wheel scroll using the viewer's 5.0 precise divisor.
+    model.scrollGesture(deltaX: 11, deltaY: 10, phase: .began, precise: true, momentum: false, owner: owner)
     model.scrollGesture(deltaX: 0, deltaY: 0, phase: .ended, precise: true, momentum: false, owner: owner)
-    XCTAssertEqual(transport.writes, [.mouse(0, 0, 0, 1)])
+    XCTAssertEqual(transport.writes, [.mouse(0, 0, 0, 2)])
     transport.writes.removeAll()
 
-    // Clear 2-finger horizontal intent (|x| > 2 * |y|) performs a scaled primary-button drag.
+    // Clear 2-finger horizontal intent (|x| > 1.15 * |y|) performs a scaled primary-button drag (2.8x).
     model.scrollGesture(deltaX: 20, deltaY: 4, phase: .began, precise: true, momentum: false, owner: owner)
     model.scrollGesture(deltaX: 0, deltaY: 0, phase: .ended, precise: true, momentum: false, owner: owner)
-    XCTAssertEqual(transport.writes, [.mouse(1, 0, 0, 0), .mouse(1, 11, 0, 0), .mouse(0, 0, 0, 0)])
+    XCTAssertEqual(transport.writes, [.mouse(1, 0, 0, 0), .mouse(1, 56, 0, 0), .mouse(0, 0, 0, 0)])
+  }
+
+  @MainActor func testViewerPreciseScrollPacesAtFourTicksAndClearsOppositeRemainder() async throws {
+    let peer = try phone("Phone")
+    let transport = FakeKeyboardTrackpadTransport()
+    transport.devices = [paired(peer)]
+    let model = readyModel(peer: peer, transport: transport)
+    defer { model.shutdown() }
+    model.scrollSpeed = .standard
+    model.connect()
+    let owner = KeyboardTrackpadCaptureOwner(presentationID: UUID(), inputID: UUID(),
+      surface: .pad, mirroredPeer: peer)
+    model.enterPanel(id: owner.presentationID, automaticallyConnect: false, refreshPairedDevices: false)
+    model.requestControl(owner: owner)
+
+    // A large precise scroll burst in the viewer paces at most +/-4 ticks per report at 60 Hz.
+    model.scrollGesture(deltaX: 0, deltaY: 30, phase: .began, precise: true, momentum: false, owner: owner)
+    XCTAssertEqual(transport.writes, [.mouse(0, 0, 0, 4)])
+    transport.writes.removeAll()
+
+    // Reversing scroll direction immediately drops any leftover positive remainder instead of fighting the reversal.
+    model.scrollGesture(deltaX: 0, deltaY: -20, phase: .changed, precise: true, momentum: false, owner: owner)
+    try await Task.sleep(for: .milliseconds(30))
+    XCTAssertEqual(transport.writes, [.mouse(0, 0, 0, -4)])
   }
 
   @MainActor func testViewerControlOnlyStaysArmedWhileFocusRemains() async throws {
@@ -1173,15 +1197,53 @@ final class KeyboardTrackpadTests: XCTestCase {
     model.pointerButtonDown(owner: owner)
     model.pointerButtonUp(owner: owner)
 
-    // Viewer scaling (0.55x) turns 8 -> 4 and 400 -> 220 (drained as 127 + 93 without waiting for the 60 Hz timer).
+    // Viewer scaling (0.85x) turns 8 -> 6 and 400 -> 340 (drained as 127 + 127 + 86 without waiting for the motion timer).
     transport.finishWrite()
-    XCTAssertEqual(transport.writes, [.mouse(0, 4, 0, 0), .mouse(0, 127, 0, 0)])
+    XCTAssertEqual(transport.writes, [.mouse(0, 6, 0, 0), .mouse(0, 127, 0, 0)])
     transport.finishWrite()
-    XCTAssertEqual(transport.writes, [.mouse(0, 4, 0, 0), .mouse(0, 127, 0, 0), .mouse(0, 93, 0, 0)])
+    XCTAssertEqual(transport.writes, [.mouse(0, 6, 0, 0), .mouse(0, 127, 0, 0), .mouse(0, 127, 0, 0)])
+    transport.finishWrite()
+    XCTAssertEqual(transport.writes, [.mouse(0, 6, 0, 0), .mouse(0, 127, 0, 0), .mouse(0, 127, 0, 0), .mouse(0, 86, 0, 0)])
     transport.finishWrite()
     transport.finishWrite()
     XCTAssertEqual(Array(transport.writes.suffix(2)), [.mouse(1, 0, 0, 0), .mouse(0, 0, 0, 0)])
     XCTAssertTrue(model.isControlling(owner: owner))
+  }
+
+  @MainActor func testViewerOneFingerDragContinuesBeyondPadBounds() throws {
+    let peer = try phone("Phone")
+    let transport = FakeKeyboardTrackpadTransport()
+    transport.devices = [paired(peer)]
+    let model = readyModel(peer: peer, transport: transport, lifecycleCenter: NotificationCenter())
+    defer { model.shutdown() }
+    model.pointerSpeed = .standard
+    model.connect()
+    let frame = NSRect(x: 0, y: 0, width: 260, height: 400)
+    let pad = MousePadNSView(frame: frame)
+    pad.mirroredPeer = peer
+    pad.model = model
+    model.enterPanel(id: pad.presentationID, automaticallyConnect: false, refreshPairedDevices: false)
+    let window = KeyboardTrackpadTestWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.contentView = pad
+    defer { window.contentView = nil }
+    pad.armMirroringControl()
+
+    func dragEvent(at point: NSPoint, dx: Int64, dy: Int64) throws -> NSEvent {
+      let base = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDragged, location: point, modifierFlags: [],
+        timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+      let cg = try XCTUnwrap(base.cgEvent)
+      cg.setIntegerValueField(.mouseEventDeltaX, value: dx)
+      cg.setIntegerValueField(.mouseEventDeltaY, value: dy)
+      return try XCTUnwrap(NSEvent(cgEvent: cg))
+    }
+
+    pad.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: 130, y: 200),
+      modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+    // Drag outside the view bounds (-40, 200) while window remains key; drag uses 1.15x scale -> 20 -> 23.
+    pad.mouseDragged(with: try dragEvent(at: NSPoint(x: -40, y: 200), dx: 20, dy: 0))
+    pad.mouseUp(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: -40, y: 200),
+      modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)))
+    XCTAssertEqual(transport.writes, [.mouse(1, 0, 0, 0), .mouse(1, 23, 0, 0), .mouse(0, 0, 0, 0)])
   }
 
   @MainActor func testNavigationCancellationWaitsForPressThenSendsOneRelease() throws {

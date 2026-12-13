@@ -11,8 +11,8 @@ import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioSendWindow
 import io.github.anisharyal09.anice.infrastructure.connections.ChannelDescriptor
 import io.github.anisharyal09.anice.infrastructure.connections.ChannelMaintenance
 import io.github.anisharyal09.anice.infrastructure.connections.DataHandling
-import io.github.anisharyal09.anice.infrastructure.connections.FeatureHandler
 import io.github.anisharyal09.anice.infrastructure.connections.SecuredChannel
+import io.github.anisharyal09.anice.infrastructure.connections.WorkerFeatureHandler
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.session.SessionBackpressure
 import io.github.anisharyal09.anice.infrastructure.session.SessionException
@@ -116,7 +116,7 @@ class ScreenMirroringController internal constructor(
     } else {
         dispatcher
     },
-) : FeatureHandler {
+) : WorkerFeatureHandler {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val sendScope = CoroutineScope(SupervisorJob() + sendDispatcher)
     private val lock = Any()
@@ -129,7 +129,6 @@ class ScreenMirroringController internal constructor(
     private val sendWindow = ScreenMirroringSendWindow()
     private val outgoingControl = ArrayDeque<ScreenMirroringMessage>()
     private val audioWindow = PhoneAudioSendWindow()
-    private var preferAudio = true
     private var terminal: ScreenMirroringMessage? = null
     private var waitingForCapacity = false
     private var capacityRevision = 0L
@@ -289,7 +288,6 @@ class ScreenMirroringController internal constructor(
             synchronized(lock) {
                 current = request
                 sendWindow.startStream()
-                preferAudio = true
             }
             active = true
             state = 1L
@@ -500,6 +498,50 @@ class ScreenMirroringController internal constructor(
         pump()
     }
 
+    override fun handleOnWorker(descriptor: ChannelDescriptor, bytes: ByteArray): DataHandling {
+        if (channel?.descriptor != descriptor || !descriptor.supportsMirroring ||
+            bytes.size > ScreenMirroringMessage.MAX_CONTROL_BYTES ||
+            !ScreenMirroringMessage.hasEnvelopePrefix(bytes)
+        ) return DataHandling.UNRECOGNIZED
+        val message = try {
+            ScreenMirroringMessage.decode(bytes) ?: return DataHandling.UNRECOGNIZED
+        } catch (_: ScreenMirroringWireException) {
+            return DataHandling.UNRECOGNIZED
+        } catch (_: SessionException) {
+            return DataHandling.UNRECOGNIZED
+        }
+        if (message.kind != ScreenMirroringMessage.KIND_FEEDBACK) return DataHandling.UNRECOGNIZED
+        return handleFeedback(message)
+    }
+
+    private fun handleFeedback(message: ScreenMirroringMessage): DataHandling {
+        val request = current ?: return DataHandling.DISCARDED
+        if (!request.ready || message.text(0) != request.id) return DataHandling.DISCARDED
+        val generation = message.number(1)
+        val ackSequence = message.number(2)
+        val flags = message.number(3)
+        var needIdr = false
+        var needFallback = false
+        synchronized(lock) {
+            if (generation != request.codecGeneration || !canForward(request, channel?.maintenance)) {
+                return DataHandling.DISCARDED
+            }
+            val timing = request.timing
+            val ackAge = sendWindow.acknowledge(generation, ackSequence, if (timing != null) System.nanoTime() else 0)
+            if (timing != null && ackAge > 0) timing.ackMaxUs = maxOf(timing.ackMaxUs ?: 0, ackAge / 1_000)
+            if ((flags and ScreenMirroringMessage.FEEDBACK_FLAG_REQUEST_IDR) != 0L) {
+                needIdr = sendWindow.requestKeyframe()
+            }
+            if ((flags and ScreenMirroringMessage.FEEDBACK_FLAG_CONGESTED) != 0L) {
+                needFallback = requestFallback(request)
+            }
+        }
+        if (needFallback) request.control?.switchToFallbackProfile()
+        if (needIdr) request.control?.requestKeyframe()
+        pump()
+        return DataHandling.HANDLED
+    }
+
     override suspend fun handle(descriptor: ChannelDescriptor, bytes: ByteArray): DataHandling {
         if (channel?.descriptor != descriptor || !descriptor.supportsMirroring ||
             !ScreenMirroringMessage.hasEnvelopePrefix(bytes)
@@ -570,33 +612,7 @@ class ScreenMirroringController internal constructor(
                 receiveStartResult(request, message.number(1))
                 DataHandling.HANDLED
             }
-            ScreenMirroringMessage.KIND_FEEDBACK -> {
-                val request = current ?: return DataHandling.DISCARDED
-                if (!request.ready || message.text(0) != request.id) return DataHandling.DISCARDED
-                val generation = message.number(1)
-                val ackSequence = message.number(2)
-                val flags = message.number(3)
-                var needIdr = false
-                var needFallback = false
-                synchronized(lock) {
-                    if (generation != request.codecGeneration || !canForward(request, channel?.maintenance)) {
-                        return DataHandling.DISCARDED
-                    }
-                    val timing = request.timing
-                    val ackAge = sendWindow.acknowledge(generation, ackSequence, if (timing != null) System.nanoTime() else 0)
-                    if (timing != null && ackAge > 0) timing.ackMaxUs = maxOf(timing.ackMaxUs ?: 0, ackAge / 1_000)
-                    if ((flags and ScreenMirroringMessage.FEEDBACK_FLAG_REQUEST_IDR) != 0L) {
-                        needIdr = sendWindow.requestKeyframe()
-                    }
-                    if ((flags and ScreenMirroringMessage.FEEDBACK_FLAG_CONGESTED) != 0L) {
-                        needFallback = requestFallback(request)
-                    }
-                }
-                if (needFallback) request.control?.switchToFallbackProfile()
-                if (needIdr) request.control?.requestKeyframe()
-                pump()
-                DataHandling.HANDLED
-            }
+            ScreenMirroringMessage.KIND_FEEDBACK -> handleFeedback(message)
             ScreenMirroringMessage.KIND_STOP -> {
                 val streamId = message.text(0)
                 if (consentRequest?.streamId == streamId) {
@@ -662,17 +678,16 @@ class ScreenMirroringController internal constructor(
         profile: ScreenMirroringProfile,
         params: H264ParameterSets,
     ) {
-        synchronized(lock) {
-            if (current !== request || generation <= request.codecGeneration ||
-                !canForward(request, channel?.maintenance)
-            ) return
-            request.codecGeneration = generation
-            request.awaitingCodecConfig = false
-            request.dropWindowCount = 0
-            sendWindow.reset(generation)
-            audioWindow.clear()
-            preferAudio = false
-            outgoingControl.removeAll { it.kind == ScreenMirroringMessage.KIND_CODEC_CONFIG }
+            synchronized(lock) {
+                if (current !== request || generation <= request.codecGeneration ||
+                    !canForward(request, channel?.maintenance)
+                ) return
+                request.codecGeneration = generation
+                request.awaitingCodecConfig = false
+                request.dropWindowCount = 0
+                sendWindow.reset(generation)
+                audioWindow.clear()
+                outgoingControl.removeAll { it.kind == ScreenMirroringMessage.KIND_CODEC_CONFIG }
             enqueueControlLocked(ScreenMirroringMessage.codecConfig(
                 streamId = request.id,
                 generation = generation,
@@ -756,12 +771,12 @@ class ScreenMirroringController internal constructor(
     private fun recordVideoDrops(request: ScreenMirroringRequest, dropped: Long): Boolean {
         if (dropped == 0L || request.fallbackRequested) return false
         val time = now()
-        if (request.dropWindowCount == 0L || time - request.dropWindowStartedAt >= 2_000) {
+        if (request.dropWindowCount == 0L || time - request.dropWindowStartedAt >= 3_000) {
             request.dropWindowStartedAt = time
             request.dropWindowCount = 0
         }
         request.dropWindowCount += dropped
-        return request.dropWindowCount >= 20 && time - request.dropWindowStartedAt >= 500
+        return request.dropWindowCount >= 18 && time - request.dropWindowStartedAt >= 1_000
     }
 
     private fun requestFallback(request: ScreenMirroringRequest): Boolean {
@@ -914,9 +929,21 @@ class ScreenMirroringController internal constructor(
     private fun canForward(request: ScreenMirroringRequest, maintenance: ChannelMaintenance?) =
         !request.maintenanceActive && maintenance?.let { !it.active && it.elapsedMillis <= request.maintenanceTotal } != false
 
+    private fun videoInFlightLimits(request: ScreenMirroringRequest): Pair<Int, Int> =
+        if (request.includeAudio && !request.audioEnded) {
+            2 to ScreenMirroringSendWindow.MAX_IN_FLIGHT_BYTES
+        } else {
+            ScreenMirroringSendWindow.MAX_IN_FLIGHT_FRAMES to ScreenMirroringSendWindow.MAX_IN_FLIGHT_BYTES
+        }
+
     private fun hasPendingSend(channel: SecuredChannel) = terminal != null || outgoingControl.isNotEmpty() ||
-        (current?.let { it.ready && canForward(it, channel.maintenance) } == true &&
-            (sendWindow.canSendNext() || audioWindow.size > 0))
+        (current?.let {
+            if (!it.ready || !canForward(it, channel.maintenance)) false
+            else {
+                val (maxFrames, maxBytes) = videoInFlightLimits(it)
+                sendWindow.canSendNext(maxFrames, maxBytes) || audioWindow.size > 0
+            }
+        } == true)
 
     private fun pump() {
         val work = synchronized(lock) {
@@ -947,19 +974,18 @@ class ScreenMirroringController internal constructor(
                     if (!request.ready || !canForward(request, activeChannel.maintenance)) return
                     val takeTime = System.nanoTime()
                     if (sendWindow.expirePending(takeTime)) requestFreshFrame = request.control
-                    if (audioWindow.size > 0 && (preferAudio || !sendWindow.canSendNext())) {
+                    if (audioWindow.size > 0) {
                         val audio = audioWindow.take()
                         if (audio != null) {
-                            preferAudio = false
                             sendingMedia = true
                             return@synchronized ScreenMirroringMessage.audioPacket(
                                 request.id, request.codecGeneration, audio.sequence * AUDIO_PACKET_US, audio.pcm,
                             )
                         }
                     }
-                    val (frame, flags) = sendWindow.takeNextToSend(takeTime) ?: return@synchronized null
+                    val (maxFrames, maxBytes) = videoInFlightLimits(request)
+                    val (frame, flags) = sendWindow.takeNextToSend(takeTime, maxFrames, maxBytes) ?: return@synchronized null
                     encodedAtNanos = frame.encodedAtNanos
-                    preferAudio = true
                     sendingMedia = true
                     ScreenMirroringMessage.frame(request.id, frame.generation, frame.sequence, frame.ptsUs, flags, frame.payload)
                 }

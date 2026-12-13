@@ -10,7 +10,9 @@ import QuartzCore
     let streamID: String
     let descriptor: ChannelDescriptor
     var codecGeneration: Int64 = 0
+    var lastQueuedSequence: Int64 = 0
     var lastAckedSequence: Int64 = 0
+    var pendingDecodes: Int = 0
     var lastAudioPTS: Int64?
     var rotation: Int = 0
     var awaitingKeyframe = true
@@ -43,6 +45,7 @@ import QuartzCore
   @ObservationIgnored private var sendGeneration = 0
   @ObservationIgnored private var capacityRevision = 0
   @ObservationIgnored private var sleepObserver: NSObjectProtocol?
+  @ObservationIgnored private var latencyActivity: NSObjectProtocol?
 
   private(set) var state: Int64 = 0
   private(set) var status = "Connect your trusted phone over local network to mirror its screen."
@@ -96,6 +99,10 @@ import QuartzCore
     if let observer = sleepObserver {
       NSWorkspace.shared.notificationCenter.removeObserver(observer)
       sleepObserver = nil
+    }
+    if let activity = latencyActivity {
+      ProcessInfo.processInfo.endActivity(activity)
+      latencyActivity = nil
     }
     stop(reason: Self.stopSleepOrQuit, message: "Screen mirroring stopped.", notify: true)
   }
@@ -207,6 +214,10 @@ import QuartzCore
     sendTask = nil
 
     if wasActive {
+      if let activity = latencyActivity {
+        ProcessInfo.processInfo.endActivity(activity)
+        latencyActivity = nil
+      }
       decoder.reset()
       windowController?.dismiss()
       windowController = nil
@@ -312,7 +323,9 @@ import QuartzCore
         return .discarded
       }
       session.codecGeneration = generation
+      session.lastQueuedSequence = 0
       session.lastAckedSequence = 0
+      session.pendingDecodes = 0
       session.lastAudioPTS = nil
       session.awaitingKeyframe = true
       session.requestedKeyframe = false
@@ -410,6 +423,11 @@ import QuartzCore
     viewer?.onOpenControlSetup = { [weak self] peer in self?.onOpenControlSetup(peer) }
     viewer?.onToggleAudio = { [weak self] in self?.toggleAudio() }
     windowController = viewer
+    if latencyActivity == nil {
+      latencyActivity = ProcessInfo.processInfo.beginActivity(
+        options: [.userInitiated, .latencyCritical],
+        reason: "aniCe screen mirroring")
+    }
     session = Session(streamID: streamID, descriptor: descriptor,
       maintenanceTotal: channel?.maintenance?.elapsedMillis ?? 0)
     active = true
@@ -445,44 +463,87 @@ import QuartzCore
     reflectMaintenance()
     guard let session, message.text(0) == session.streamID,
       !session.needsCodecConfig,
-      message.number(1) == session.codecGeneration, message.number(2) > session.lastAckedSequence
+      message.number(1) == session.codecGeneration, message.number(2) > session.lastQueuedSequence
     else { return .discarded }
     let generation = message.number(1)
     let sequence = message.number(2)
     let flags = message.number(4)
     let keyframe = flags & ScreenMirroringMessage.frameFlagKeyframe != 0
     let discontinuity = flags & ScreenMirroringMessage.frameFlagDiscontinuity != 0
-    let sequential = session.lastAckedSequence == sequence - 1
+    let sequential = session.lastQueuedSequence == sequence - 1
     if !keyframe && (session.awaitingKeyframe || discontinuity || !sequential) {
+      session.lastQueuedSequence = sequence
       acknowledgeDroppedFrame(session, sequence: sequence, retryIDR: false)
       return .discarded
     }
-    // Secured LAN delivers DATA in order and awaits this result. Only one decode uses the worker at a time.
+    session.lastQueuedSequence = sequence
+    session.awaitingKeyframe = false
+    session.requestedKeyframe = false
     let ptsUs = message.number(3)
+    let payload = message.bytes(5)
     let decodeStarted = windowController?.measuresPresentation == true ? CACurrentMediaTime() : nil
-    let image = await decoder.decodeFrame(ptsUs: ptsUs, payload: message.bytes(5))
+    if !session.showingVideo || session.pendingDecodes >= 2 {
+      let image = await decoder.decodeFrame(ptsUs: ptsUs, payload: payload)
+      let delivered = completeDecodedFrame(
+        session: session,
+        generation: generation,
+        sequence: sequence,
+        keyframe: keyframe,
+        decodeStarted: decodeStarted,
+        image: image)
+      return delivered ? .handled : .discarded
+    }
+    session.pendingDecodes += 1
+    let streamID = session.streamID
+    decoder.enqueueDecode(ptsUs: ptsUs, payload: payload) { [weak self] image in
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+          guard let self, let currentSession = self.session,
+            currentSession.streamID == streamID, currentSession.codecGeneration == generation else { return }
+          currentSession.pendingDecodes = max(0, currentSession.pendingDecodes - 1)
+          _ = self.completeDecodedFrame(
+            session: currentSession,
+            generation: generation,
+            sequence: sequence,
+            keyframe: keyframe,
+            decodeStarted: decodeStarted,
+            image: image)
+        }
+      }
+    }
+    return .handled
+  }
+
+  @discardableResult
+  private func completeDecodedFrame(
+    session: Session,
+    generation: Int64,
+    sequence: Int64,
+    keyframe: Bool,
+    decodeStarted: CFTimeInterval?,
+    image: ScreenMirroringDecodedImage?
+  ) -> Bool {
     reflectMaintenance()
-    guard self.session === session, session.codecGeneration == generation, !session.needsCodecConfig else { return .discarded }
+    guard self.session === session, session.codecGeneration == generation, !session.needsCodecConfig else { return false }
     if let decodeStarted { windowController?.recordDecodeTime(CACurrentMediaTime() - decodeStarted, succeeded: image != nil) }
     guard let image else {
       acknowledgeDroppedFrame(session, sequence: sequence, retryIDR: keyframe)
-      return .discarded
+      return false
     }
-    session.awaitingKeyframe = false
-    session.requestedKeyframe = false
-    session.lastAckedSequence = sequence
+    session.lastAckedSequence = max(session.lastAckedSequence, sequence)
     windowController?.display(pixelBuffer: image.pixelBuffer, rotation: session.rotation)
     if !session.showingVideo {
       session.showingVideo = true
       reflectMaintenance()
     }
     sendFeedback(session, flags: 0)
-    return .handled
+    return true
   }
 
   private func acknowledgeDroppedFrame(_ session: Session, sequence: Int64, retryIDR: Bool) {
     let requestIDR = !session.requestedKeyframe || retryIDR
-    session.lastAckedSequence = sequence
+    session.lastQueuedSequence = max(session.lastQueuedSequence, sequence)
+    session.lastAckedSequence = max(session.lastAckedSequence, sequence)
     session.awaitingKeyframe = true
     session.requestedKeyframe = true
     sendFeedback(session, flags: requestIDR ? ScreenMirroringMessage.feedbackFlagRequestIDR : 0)
@@ -517,6 +578,9 @@ import QuartzCore
     if renewing || total > session.maintenanceTotal {
       if !session.needsCodecConfig {
         session.lastAudioPTS = nil
+        session.lastQueuedSequence = 0
+        session.lastAckedSequence = 0
+        session.pendingDecodes = 0
         if let player = audioPlayer {
           Task { @MainActor [weak self, weak player] in
             guard let self, let player, self.audioPlayer === player else { return }
