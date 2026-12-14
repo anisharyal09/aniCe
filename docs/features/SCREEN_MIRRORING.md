@@ -26,6 +26,7 @@ Scroll, swipe left or right with two fingers, click, or type while the viewer ha
 - Viewer input requires the separate Bluetooth HID link.
 - Android’s capture rules apply to protected content. aniCe does not save video or audio.
 - Standalone **Phone Audio** cannot run while mirroring. Mac-to-phone **Audio Sharing** can coexist with video-only mirroring.
+- For 1:1 absolute touch, smooth trackpad scrolling, USB mirroring, or turning the phone screen off while mirroring, use the opt-in **[Advanced (`scrcpy`)](ADVANCED_SCRCPY.md)** launcher on macOS (accessible directly from **Features → Screen Mirroring** or **Settings → General → Advanced**).
 
 ## Technical details
 

@@ -127,6 +127,10 @@ The Mac viewer automatically arms the existing Control Android HID owner for a l
 
 Android's capture service holds eligible LAN work and excludes standalone Phone Audio. If selected on the phone, the service reuses Phone Audio's `AudioPlaybackCapture` capture and bounded send window on the same projection, while the Mac viewer starts muted and plays audio through `MacPhoneAudioOutput` without delaying Metal presentation. Video-only mirroring can coexist with Mac-to-phone Audio Sharing; transfer pacing tracks those owners independently. See the [feature guide](docs/features/SCREEN_MIRRORING.md) and [wire contract](protocol/screen-mirroring/README.md).
 
+### Optional Advanced ADB (`scrcpy`) on macOS
+
+An opt-in macOS **Advanced** workspace (`Infrastructure/ADB/` and `Features/Advanced/`) provides USB and Wireless ADB device management and a graphical `scrcpy` launcher without altering aniCe's Bluetooth/LAN stack or Android app. `scrcpy` and `adb` are never bundled in `aniCe-mac.zip`; the user can download the latest official `Genymobile/scrcpy` macOS release (verified via `SHA256SUMS.txt`) into Application Support or reuse an existing local install. Polling and mDNS `_adb-tls-*` discovery stay strictly scoped to open Advanced surfaces, and launched `scrcpy` child processes terminate cleanly on stop, Mac sleep, and app quit. See [Advanced scrcpy](docs/features/ADVANCED_SCRCPY.md).
+
 ## Application DATA and source organization
 
 - **Offline Guide:** Native presentation content in each app (`GuideView` / `GuideScreen`). Its contextual topic, category filters and disclosures do not own feature state, request permissions or start connections. Feature guides under `docs/features/` describe behavior; `protocol/` remains authoritative for communication contracts.
