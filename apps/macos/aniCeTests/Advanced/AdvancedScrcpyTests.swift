@@ -362,7 +362,7 @@ final class AdvancedScrcpyTests: XCTestCase {
 
     let longDetail = String(repeating: "x", count: 400)
     let encodedLong = try RemoteScrcpyMessage.status(state: .error, transport: .none, detail: longDetail).encode()
-    if case .status(.error, .none, let decodedDetail) = try RemoteScrcpyMessage.decode(encodedLong) {
+    if case .status(.error, .none, let decodedDetail, _) = try RemoteScrcpyMessage.decode(encodedLong) {
       XCTAssertEqual(decodedDetail.utf8.count, 256)
     } else {
       XCTFail("Expected truncated status decode")
@@ -458,6 +458,48 @@ final class AdvancedScrcpyTests: XCTestCase {
     } catch let error as AdbToolchainError {
       XCTAssertEqual(error, .untrustedDownloadHost("evil.example.com"))
     }
+  }
+
+  @MainActor func testRemoteScrcpyDualTransportRoundTripAndDeviceSelection() throws {
+    let status = RemoteScrcpyMessage.status(state: .ready, transport: .usb, detail: "", availableTransports: 3)
+    XCTAssertEqual(try RemoteScrcpyMessage.decode(try status.encode()), status)
+
+    let command = RemoteScrcpyMessage.command(action: .start, deviceModel: "SM-A346E", preferredTransport: .wireless)
+    XCTAssertEqual(try RemoteScrcpyMessage.decode(try command.encode()), command)
+
+    let model = MacAdvancedModel()
+    let usb = AdbDevice(serial: "RZCW916NELW", state: .ready, transport: .usb, model: "SM_A346E")
+    let wifi = AdbDevice(serial: "192.168.1.42:5555", state: .ready, transport: .wireless, model: "SM_A346E")
+
+    XCTAssertEqual(
+      model.resolveMatchingDevice(forAndroidModel: "SM-A346E", preferredTransport: .wireless, in: [usb, wifi])?.serial,
+      wifi.serial
+    )
+    XCTAssertEqual(
+      model.resolveMatchingDevice(forAndroidModel: "SM-A346E", preferredTransport: .usb, in: [usb, wifi])?.serial,
+      usb.serial
+    )
+  }
+
+  func testTrackDevicesFrameParserHandlesFramesChunksEmptyAndDaemonBanner() {
+    var parser = AdbTrackDevicesFrameParser()
+
+    // Empty device list frame ("0000")
+    XCTAssertEqual(parser.append(Data("0000".utf8)), 1)
+
+    // Daemon startup banner lines followed by a length-prefixed frame split across chunks.
+    let payload = "RZCW916NELW\tdevice\n"
+    let frame = String(format: "%04x%@", payload.utf8.count, payload)
+    let banner = "* daemon not running; starting now at tcp:5037\n* daemon started successfully\n"
+    let combined = Data((banner + frame).utf8)
+    let split = combined.count - 5
+
+    XCTAssertEqual(parser.append(combined.prefix(split)), 0)
+    XCTAssertEqual(parser.append(combined.dropFirst(split)), 1)
+
+    // Two frames arriving in one chunk.
+    let twoFrames = Data((frame + "0000").utf8)
+    XCTAssertEqual(parser.append(twoFrames), 2)
   }
 }
 

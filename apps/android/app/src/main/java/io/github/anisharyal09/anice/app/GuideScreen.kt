@@ -120,7 +120,14 @@ private object GuideCatalog {
             title = "Screen Mirroring",
             summary = "View this phone’s screen in a resizable Mac window over the local network.",
             iconRes = R.drawable.ic_laptop,
-            body = "Connect your paired devices over LAN and open Features → Screen Mirroring. Tap Start mirroring, or accept a request from your Mac. Android asks for screen-capture consent each time.\n\nSelect Include phone audio before starting to share eligible app playback as well. Use the speaker button on Mac to hear it. Stop in the feature, from the Android notification, or by closing the Mac viewer. Stop standalone Phone Audio before mirroring.",
+            body = "Connect your paired devices over LAN and open Features → Screen Mirroring. Tap Start mirroring, or accept a request from your Mac. Built-in Screen Mirroring runs inside aniCe’s own end-to-end encrypted LAN session, needs no USB debugging, and asks for single-use Android screen-capture consent each time.\n\nSelect Include phone audio before starting to share eligible app playback as well, and use the speaker button on Mac to hear it. Stop in the feature, from the Android notification, or by closing the Mac viewer. Stop standalone Phone Audio before mirroring.\n\nFor smoother video, scrolling, and 1:1 mouse/keyboard navigation, enable Advanced (scrcpy) on your Mac. Once ready, scrcpy on Mac appears first as the Recommended option.",
+        ),
+        GuideTopicEntry(
+            topic = GuideTopic.AdvancedScrcpy,
+            title = "Advanced: scrcpy (USB & Wireless ADB)",
+            summary = "Optional ADB mirroring in a separate Mac window with 1:1 touch, smooth scrolling, and audio.",
+            iconRes = R.drawable.ic_settings,
+            body = "Enable Show Advanced tools in sidebar under Mac Settings → General → Advanced, or open Advanced from Mac Features → Screen Mirroring. aniCe detects an existing scrcpy + adb installation on your Mac or downloads the latest official release with SHA-256 verification.\n\nOn this phone, enable Developer options → USB debugging (or Wireless debugging on Android 11+), then connect over USB or pair over Wi-Fi from Mac Advanced. Once ready, you can also start or stop scrcpy directly from this phone’s Screen Mirroring panel.\n\nTransport security: scrcpy uses ADB rather than aniCe’s built-in LAN encryption. Direct USB uses per-host RSA authorization, Android 11+ Wireless Debugging (Pair over Wi-Fi…) uses ADB TLS encryption, and Use wirelessly (adb tcpip 5555) uses unencrypted local TCP ADB—only use that mode on trusted private Wi-Fi. Built-in Screen Mirroring always stays inside aniCe’s end-to-end encrypted LAN session.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.MessagesAndSms,

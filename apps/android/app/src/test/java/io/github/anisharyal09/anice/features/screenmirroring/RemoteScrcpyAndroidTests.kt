@@ -44,10 +44,11 @@ class RemoteScrcpyAndroidTests {
             RemoteScrcpyMessage.Capability(true),
             RemoteScrcpyMessage.Capability(false),
             RemoteScrcpyMessage.Query("SM-A346E"),
-            RemoteScrcpyMessage.Status(RemoteScrcpyState.READY, RemoteScrcpyTransport.USB, ""),
+            RemoteScrcpyMessage.Status(RemoteScrcpyState.READY, RemoteScrcpyTransport.USB, "", availableTransports = 3),
             RemoteScrcpyMessage.Status(RemoteScrcpyState.RUNNING, RemoteScrcpyTransport.WIRELESS, ""),
             RemoteScrcpyMessage.Status(RemoteScrcpyState.ERROR, RemoteScrcpyTransport.NONE, "ADB failed"),
             RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, "SM-A346E"),
+            RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, "SM-A346E", RemoteScrcpyTransport.WIRELESS),
             RemoteScrcpyMessage.Command(RemoteScrcpyAction.STOP, "SM-A346E"),
         )
         for (message in messages) {
@@ -119,16 +120,20 @@ class RemoteScrcpyAndroidTests {
             DataHandling.HANDLED,
             controller.handle(
                 ble.descriptor,
-                RemoteScrcpyMessage.Status(RemoteScrcpyState.READY, RemoteScrcpyTransport.USB, "").encode(),
+                RemoteScrcpyMessage.Status(RemoteScrcpyState.READY, RemoteScrcpyTransport.USB, "", availableTransports = 3).encode(),
             ),
         )
         assertFalse(controller.busy)
         assertTrue(controller.hasReceivedStatus)
         assertEquals(RemoteScrcpyState.READY, controller.state)
         assertEquals(RemoteScrcpyTransport.USB, controller.transport)
+        assertTrue(controller.hasBothTransports)
 
-        controller.start()
-        assertEquals(RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, "SM-A346E"), ble.sent.last())
+        controller.start(RemoteScrcpyTransport.WIRELESS)
+        assertEquals(
+            RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, "SM-A346E", RemoteScrcpyTransport.WIRELESS),
+            ble.sent.last(),
+        )
         controller.handle(
             ble.descriptor,
             RemoteScrcpyMessage.Status(RemoteScrcpyState.RUNNING, RemoteScrcpyTransport.USB, "").encode(),

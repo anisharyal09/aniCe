@@ -89,7 +89,7 @@ import SwiftUI
       let accessory = NSTitlebarAccessoryViewController()
       accessory.layoutAttribute = .bottom
       accessory.automaticallyAdjustsSize = false
-      hostingView.frame = NSRect(x: 0, y: 0, width: 360, height: 40)
+      hostingView.frame = NSRect(x: 0, y: 0, width: 360, height: 30)
       accessory.fullScreenMinHeight = hostingView.frame.height
       accessory.view = hostingView
       window.addTitlebarAccessoryViewController(accessory)
@@ -367,9 +367,9 @@ private struct ScreenMirroringControls: View {
 
   var body: some View {
     HStack(spacing: audioAvailable == nil ? 8 : 4) {
-      controlButton.buttonStyle(AniCeButtonStyle(compact: true))
+      controlButton.buttonStyle(AniCeHoverButtonStyle())
       Spacer(minLength: 0)
-      HStack(spacing: 4) {
+      HStack(spacing: 2) {
         navigationButton("Back", symbol: "arrow.left", reportOnly: true) {
           model.sendNavigation(usage: 0x0224, owner: owner, resumeActiveControl: true)
         }
@@ -405,32 +405,62 @@ private struct ScreenMirroringControls: View {
 
   @ViewBuilder private var controlButton: some View {
     if capturing {
-      Button(audioAvailable == nil ? "Pause · ⌘⇧Esc" : "Pause", action: pause)
-        .accessibilityLabel("Pause control")
-        .help("Control stays active while this window is focused. Press ⌘⇧Esc to pause.")
+      Button(action: pause) {
+        minimalControlLabel(audioAvailable == nil ? "Pause · ⌘⇧Esc" : "Pause", symbol: "pause.fill")
+      }
+      .accessibilityLabel("Pause control")
+      .help("Control stays active while this window is focused. Press ⌘⇧Esc to pause.")
     } else if connecting {
-      Button("Cancel control", action: pause)
-        .help("Cancel connecting Bluetooth input")
+      Button(action: pause) {
+        minimalControlLabel("Cancel", symbol: "xmark")
+      }
+      .accessibilityLabel("Cancel control")
+      .help("Cancel connecting Bluetooth input")
     } else if needsSetup {
-      Button("Set up control", action: openSetup)
-        .help("Link this phone in Control Android")
+      Button(action: openSetup) {
+        minimalControlLabel("Set up control", symbol: "gearshape")
+      }
+      .help("Link this phone in Control Android")
     } else if model.phase == .suspended {
-      Button("Input paused", action: resume)
-        .disabled(true)
-        .help("The phone paused Bluetooth input")
+      Button(action: resume) {
+        minimalControlLabel("Input paused", symbol: "pause.circle")
+      }
+      .disabled(true)
+      .help("The phone paused Bluetooth input")
     } else if model.phase == .failed {
-      Button("Retry control", action: resume)
-        .disabled(!videoReady || model.phase == .disconnecting)
-        .help(model.failureMessage ?? model.notice ?? "Click to retry connecting Bluetooth input")
+      Button(action: resume) {
+        minimalControlLabel("Retry control", symbol: "arrow.clockwise")
+      }
+      .disabled(!videoReady || model.phase == .disconnecting)
+      .help(model.failureMessage ?? model.notice ?? "Click to retry connecting Bluetooth input")
     } else if controlPaused {
-      Button("Resume control", action: resume)
-        .disabled(!videoReady || model.phase == .disconnecting)
-        .help("Resume controlling this phone while the window is focused")
+      Button(action: resume) {
+        minimalControlLabel("Resume", symbol: "play.fill")
+      }
+      .accessibilityLabel("Resume control")
+      .disabled(!videoReady || model.phase == .disconnecting)
+      .help("Resume controlling this phone while the window is focused")
     } else {
-      Button("Control phone", action: resume)
-        .disabled(!videoReady || model.phase == .disconnecting)
-        .help(model.failureMessage ?? model.notice ?? "Control stays active while this window is focused")
+      Button(action: resume) {
+        minimalControlLabel("Control", symbol: "cursorarrow.click")
+      }
+      .accessibilityLabel("Control phone")
+      .disabled(!videoReady || model.phase == .disconnecting)
+      .help(model.failureMessage ?? model.notice ?? "Control stays active while this window is focused")
     }
+  }
+
+  private func minimalControlLabel(_ title: String, symbol: String) -> some View {
+    HStack(spacing: 4) {
+      Image(systemName: symbol)
+        .font(.system(size: 11 * fontScale, weight: .medium))
+      Text(title)
+        .font(.system(size: 12 * fontScale, weight: .medium))
+    }
+    .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+    .padding(.horizontal, 6)
+    .frame(height: 24)
+    .contentShape(Rectangle())
   }
 
   private func navigationButton(_ title: String, symbol: String, reportOnly: Bool = false,
@@ -448,9 +478,9 @@ private struct ScreenMirroringControls: View {
 
   private func controlIcon(_ symbol: String) -> some View {
     Image(systemName: symbol)
-      .font(.system(size: 14 * fontScale, weight: .medium))
+      .font(.system(size: 13 * fontScale, weight: .medium))
       .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-      .frame(width: 28, height: 28)
+      .frame(width: 26, height: 26)
       .contentShape(Rectangle())
   }
 }

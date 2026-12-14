@@ -103,12 +103,14 @@ scrcpy-query = [
 scrcpy-status = [
   state: 0..4,
   transport: 0..2,
-  detail: tstr .size (0..256)
+  detail: tstr .size (0..256),
+  ? available-transports: 0..3
 ]
 
 scrcpy-command = [
   action: 0..1,
-  device-model: tstr .size (0..128)
+  device-model: tstr .size (0..128),
+  ? preferred-transport: 0..2
 ]
 
 ; Even integer constraints (value % 2 == 0) are enforced semantically alongside these bounds.

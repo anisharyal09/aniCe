@@ -25,7 +25,7 @@ data class ScreenMirroringProfile(
     companion object {
         const val DEFAULT_MAX_LONG_EDGE = 1600
         const val DEFAULT_FPS = 60
-        const val DEFAULT_BITRATE_BPS = 8_000_000
+        const val DEFAULT_BITRATE_BPS = 6_000_000
 
         const val FALLBACK_MAX_LONG_EDGE = 1280
         const val FALLBACK_FPS = 30

@@ -28,6 +28,7 @@ enum class GuideTopic(val category: GuideCategory) {
     NowPlayingAndAudio(GuideCategory.Control),
     AudioSharing(GuideCategory.Control),
     ScreenMirroring(GuideCategory.Control),
+    AdvancedScrcpy(GuideCategory.Control),
     MessagesAndSms(GuideCategory.SyncAndAlerts),
     NotificationsAndCalls(GuideCategory.SyncAndAlerts),
     DndSync(GuideCategory.SyncAndAlerts),

@@ -429,6 +429,7 @@ struct MainWindowView: View {
       selectedPhone: session.authenticatedPeer ?? lan.selectedPeer ?? session.selectedPeer,
       connectionPause: connectionPause,
       navigation: navigation, favouritesOnly: favouritesOnly,
+      advanced: advanced,
       onOpenAdvancedScrcpy: {
         advancedToolsEnabled = true
         navigation.select(.advanced)

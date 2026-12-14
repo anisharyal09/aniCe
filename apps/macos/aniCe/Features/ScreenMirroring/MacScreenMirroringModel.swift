@@ -12,6 +12,7 @@ import QuartzCore
     var codecGeneration: Int64 = 0
     var lastQueuedSequence: Int64 = 0
     var lastAckedSequence: Int64 = 0
+    var lastPresentedSequence: Int64 = 0
     var pendingDecodes: Int = 0
     var lastAudioPTS: Int64?
     var rotation: Int = 0
@@ -149,29 +150,32 @@ import QuartzCore
     guard let session, audioAvailable == true else { return }
     if audioEnabled {
       stopAudioPlayback()
-    } else {
-      guard !audioConflict() else {
-        audioNotice = "Stop the other audio session to hear the mirrored phone."
-        updateAudioControls()
-        return
-      }
-      let player = audioPlayer ?? audioPlayerFactory()
-      audioPlayer = player
-      session.lastAudioPTS = nil
-      audioEnabled = true
       audioNotice = nil
-      onAudioEnabledChanged(true)
       updateAudioControls()
-      player.start { [weak self, weak player] in
-        guard let self, let player, self.audioPlayer === player else { return }
-        self.stopAudioPlayback()
-        self.audioNotice = "This Mac could not open the audio output."
-        self.updateAudioControls()
-      }
+    } else {
+      enableAudioPlayback(for: session)
+    }
+  }
+
+  private func enableAudioPlayback(for session: Session) {
+    guard !audioConflict() else {
+      audioNotice = "Stop the other audio session to hear the mirrored phone."
+      updateAudioControls()
       return
     }
+    let player = audioPlayer ?? audioPlayerFactory()
+    audioPlayer = player
+    session.lastAudioPTS = nil
+    audioEnabled = true
     audioNotice = nil
+    onAudioEnabledChanged(true)
     updateAudioControls()
+    player.start { [weak self, weak player] in
+      guard let self, let player, self.audioPlayer === player else { return }
+      self.stopAudioPlayback()
+      self.audioNotice = "This Mac could not open the audio output."
+      self.updateAudioControls()
+    }
   }
 
   private func stopAudioPlayback(releasePlayer: Bool = false) {
@@ -325,6 +329,7 @@ import QuartzCore
       session.codecGeneration = generation
       session.lastQueuedSequence = 0
       session.lastAckedSequence = 0
+      session.lastPresentedSequence = 0
       session.pendingDecodes = 0
       session.lastAudioPTS = nil
       session.awaitingKeyframe = true
@@ -359,12 +364,19 @@ import QuartzCore
 
     case ScreenMirroringMessage.kindAudioState:
       guard let session, message.text(0) == session.streamID, audioAvailable != false else { return .discarded }
-      audioAvailable = message.flag(1)
-      if !message.flag(1) {
+      let available = message.flag(1)
+      audioAvailable = available
+      if available {
+        if !audioEnabled {
+          enableAudioPlayback(for: session)
+        } else {
+          updateAudioControls()
+        }
+      } else {
         stopAudioPlayback()
         audioNotice = "Phone audio is unavailable. Video sharing continues."
+        updateAudioControls()
       }
-      updateAudioControls()
       return .handled
 
     case ScreenMirroringMessage.kindAudioPacket:
@@ -536,7 +548,7 @@ import QuartzCore
   ) -> Bool {
     reflectMaintenance()
     guard self.session === session, session.codecGeneration == generation, !session.needsCodecConfig else { return false }
-    guard sequence > session.lastAckedSequence else { return false }
+    guard sequence > session.lastPresentedSequence else { return false }
     // If an earlier queued frame failed decode, drop dependent P-frames until a fresh IDR arrives.
     if !keyframe && session.awaitingKeyframe {
       acknowledgeDroppedFrame(session, sequence: sequence, retryIDR: false)
@@ -548,19 +560,24 @@ import QuartzCore
     }
     session.awaitingKeyframe = false
     session.requestedKeyframe = false
-    session.lastAckedSequence = sequence
+    session.lastPresentedSequence = sequence
+    let previousAcked = session.lastAckedSequence
+    session.lastAckedSequence = max(previousAcked, sequence)
     windowController?.display(pixelBuffer: image.pixelBuffer, rotation: session.rotation)
     if !session.showingVideo {
       session.showingVideo = true
       reflectMaintenance()
     }
-    sendFeedback(session, flags: 0)
+    if sequence > previousAcked {
+      sendFeedback(session, flags: 0)
+    }
     return true
   }
 
   private func acknowledgeDroppedFrame(_ session: Session, sequence: Int64, retryIDR: Bool) {
     let requestIDR = !session.requestedKeyframe || retryIDR
     session.lastQueuedSequence = max(session.lastQueuedSequence, sequence)
+    session.lastPresentedSequence = max(session.lastPresentedSequence, sequence)
     session.lastAckedSequence = max(session.lastAckedSequence, sequence)
     session.awaitingKeyframe = true
     session.requestedKeyframe = true
@@ -598,6 +615,7 @@ import QuartzCore
         session.lastAudioPTS = nil
         session.lastQueuedSequence = 0
         session.lastAckedSequence = 0
+        session.lastPresentedSequence = 0
         session.pendingDecodes = 0
         if let player = audioPlayer {
           Task { @MainActor [weak self, weak player] in

@@ -86,7 +86,7 @@ class ScreenMirroringAndroidTests {
         assertEquals(720, portrait.width)
         assertEquals(1600, portrait.height)
         assertEquals(1600, ScreenMirroringProfile.DEFAULT_MAX_LONG_EDGE)
-        assertEquals(8_000_000, ScreenMirroringProfile.DEFAULT_BITRATE_BPS)
+        assertEquals(6_000_000, ScreenMirroringProfile.DEFAULT_BITRATE_BPS)
         assertEquals(60, portrait.fps)
 
         val landscape = ScreenMirroringProfile.compute(2400, 1080, maxLongEdge = 1280, fps = 30, bitrateBps = 3_500_000)
@@ -164,6 +164,7 @@ class ScreenMirroringAndroidTests {
     fun sendWindowDefaultCapsInFlightAndPendingForLowLatencyAndAllowsLargeIdrWhenIdle() {
         val window = ScreenMirroringSendWindow()
         window.reset(generation = 1)
+        // Default 4 in-flight frames + 2-frame pending FIFO hold P-frames 5..6 without requesting IDR.
         assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 1, 0, true, ByteArray(200))))
         assertNotNull(window.takeNextToSend())
         for (seq in 2L..4L) {
@@ -172,7 +173,6 @@ class ScreenMirroringAndroidTests {
         }
         assertEquals(4, window.inFlightCount)
 
-        // Default 2-frame pending FIFO holds P-frames 5..6 without requesting IDR.
         for (seq in 5L..6L) {
             assertFalse(window.offer(ScreenMirroringEncodedFrame(1, seq, seq * 16_667, false, ByteArray(200))))
             assertNull(window.takeNextToSend())
@@ -248,15 +248,15 @@ class ScreenMirroringAndroidTests {
         controller.onCodecConfig(request, 1, ScreenMirroringProfile(736, 1600, 60, 6_000_000), params)
         val idr = ScreenMirroringEncodedFrame(1, 1, 0, true, byteArrayOf(1))
         controller.onEncodedFrame(request, idr)
-        for (sequence in 2L..15L) {
+        for (sequence in 2L..22L) {
             controller.onEncodedFrame(request, idr.copy(sequence = sequence, isKeyframe = false))
         }
         clock += 500
-        controller.onEncodedFrame(request, idr.copy(sequence = 16, isKeyframe = false))
+        controller.onEncodedFrame(request, idr.copy(sequence = 23, isKeyframe = false))
         assertEquals(0, capture.fallbackSwitches)
 
         clock += 600
-        for (sequence in 17L..26L) {
+        for (sequence in 24L..36L) {
             controller.onEncodedFrame(request, idr.copy(sequence = sequence, isKeyframe = false))
         }
         assertEquals(1, capture.fallbackSwitches)
@@ -486,15 +486,15 @@ class ScreenMirroringAndroidTests {
 
         // Queued audio drains strictly before queued video frames, and in-flight video stays capped at 3 frames while audio is active.
         keyframe(1, 1, 10_000)
-        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 2, 20_000, false, byteArrayOf(2)))
-        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 3, 30_000, false, byteArrayOf(3)))
-        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 4, 40_000, false, byteArrayOf(4)))
+        for (seq in 2L..4L) {
+            controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, seq, seq * 10_000, false, byteArrayOf(seq.toByte())))
+        }
         assertEquals(3, channel.sent.count { it.kind == ScreenMirroringMessage.KIND_FRAME })
         channel.refuseNextKind = ScreenMirroringMessage.KIND_AUDIO_PACKET
         controller.onAudioPacket(request, 6, pcm)
         channel.refuseNextKind = null
         controller.onAudioPacket(request, 7, pcm)
-        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 5, 50_000, true, byteArrayOf(5)))
+        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 8, 80_000, true, byteArrayOf(8)))
         controller.capacityAvailable(descriptor)
         assertEquals(ScreenMirroringMessage.KIND_AUDIO_PACKET, channel.sent.last().kind)
         assertEquals(140_000L, channel.sent.last().number(2))

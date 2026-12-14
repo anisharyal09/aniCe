@@ -350,6 +350,11 @@ final class MacScreenMirroringTests: XCTestCase {
     XCTAssertEqual(configured, .handled)
     let available = try await receive(.audioState(streamID: id, available: true))
     XCTAssertEqual(available, .handled)
+    XCTAssertTrue(model.audioEnabled)
+    XCTAssertTrue(audioPlayer.isPrepared)
+
+    // Muting discards incoming audio packets; conflict blocks re-enabling until cleared.
+    model.toggleAudio()
     XCTAssertFalse(model.audioEnabled)
     let muted = try await receive(audio(1, 60_000))
     XCTAssertEqual(muted, .discarded)
@@ -414,7 +419,7 @@ final class MacScreenMirroringTests: XCTestCase {
     XCTAssertEqual(progress.number(2), 4)
     let unavailable = try await receive(.audioState(streamID: id, available: false))
     XCTAssertEqual(unavailable, .handled)
-    XCTAssertEqual(audioPlayer.stops, 1)
+    XCTAssertEqual(audioPlayer.stops, 2)
     XCTAssertFalse(model.audioEnabled)
     XCTAssertTrue(model.active)
     features.retired("lan")
@@ -447,7 +452,6 @@ final class MacScreenMirroringTests: XCTestCase {
     _ = try await receive(.start(streamID: id, width: 1080, height: 1600, rotation: 0, maxFPS: 60))
     _ = try await receive(.codecConfig(streamID: id, generation: 1, width: 320, height: 240, rotation: 0, sps: sps, pps: pps))
     _ = try await receive(.audioState(streamID: id, available: true))
-    model.toggleAudio()
     try await Task.sleep(for: .milliseconds(20))
 
     // First frame sets showingVideo = true, then subsequent live frames return immediately while decoding off-receive.
@@ -468,6 +472,23 @@ final class MacScreenMirroringTests: XCTestCase {
     let latestFeedback = try XCTUnwrap(outgoing.last { $0.kind == ScreenMirroringMessage.kindFeedback })
     XCTAssertEqual(latestFeedback.number(2), 3)
     XCTAssertEqual(audioPlayer.offered.count, 1)
+
+    // Even after early ACK on queue entry, a decode failure still requests an IDR and gates P-frames.
+    let corrupt = try await receive(.frame(streamID: id, generation: 1, sequence: 4, ptsUs: 64_000,
+      flags: 0, payload: Data([0x00, 0x00, 0x00, 0xFF, 0x65])))
+    XCTAssertEqual(corrupt, .handled)
+    try await Task.sleep(for: .milliseconds(50))
+    let recoveryFeedback = try XCTUnwrap(outgoing.last { $0.kind == ScreenMirroringMessage.kindFeedback })
+    XCTAssertEqual(recoveryFeedback.number(2), 4)
+    XCTAssertEqual(recoveryFeedback.number(3), ScreenMirroringMessage.feedbackFlagRequestIDR)
+
+    let dependentPFrame = try await receive(.frame(streamID: id, generation: 1, sequence: 5, ptsUs: 80_000,
+      flags: 0, payload: payload))
+    XCTAssertEqual(dependentPFrame, .discarded)
+
+    let freshIDR = try await receive(.frame(streamID: id, generation: 1, sequence: 6, ptsUs: 96_000,
+      flags: ScreenMirroringMessage.frameFlagKeyframe, payload: payload))
+    XCTAssertEqual(freshIDR, .handled)
   }
 
   @MainActor func testControlOptionsMenuUpdatesKeyboardTrackpadModel() throws {

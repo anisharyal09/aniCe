@@ -21,6 +21,14 @@ enum RemoteScrcpyTransport: Int64, Sendable, Equatable {
     case .wireless: self = .wireless
     }
   }
+
+  var bitmask: Int64 {
+    switch self {
+    case .none: 0
+    case .usb: 1
+    case .wireless: 2
+    }
+  }
 }
 
 enum RemoteScrcpyAction: Int64, Sendable, Equatable {
@@ -35,8 +43,8 @@ enum RemoteScrcpyWireError: Error {
 enum RemoteScrcpyMessage: Equatable, Sendable {
   case capability(enabled: Bool)
   case query(deviceModel: String)
-  case status(state: RemoteScrcpyState, transport: RemoteScrcpyTransport, detail: String)
-  case command(action: RemoteScrcpyAction, deviceModel: String)
+  case status(state: RemoteScrcpyState, transport: RemoteScrcpyTransport, detail: String, availableTransports: Int64? = nil)
+  case command(action: RemoteScrcpyAction, deviceModel: String, preferredTransport: RemoteScrcpyTransport = .none)
 
   static let tag = "aniCe remote scrcpy"
   static let maxBytes = 1024
@@ -51,12 +59,25 @@ enum RemoteScrcpyMessage: Equatable, Sendable {
     case .query(let deviceModel):
       kind = 1
       fields = [.text(Self.truncate(deviceModel, limit: 128))]
-    case .status(let state, let transport, let detail):
+    case .status(let state, let transport, let detail, let availableTransports):
       kind = 2
-      fields = [.integer(state.rawValue), .integer(transport.rawValue), .text(Self.truncate(detail, limit: 256))]
-    case .command(let action, let deviceModel):
+      let normalized = ((availableTransports ?? 0) & 3) | transport.bitmask
+      var encodedFields: [SessionCBOR] = [
+        .integer(state.rawValue),
+        .integer(transport.rawValue),
+        .text(Self.truncate(detail, limit: 256)),
+      ]
+      if normalized != transport.bitmask {
+        encodedFields.append(.integer(normalized))
+      }
+      fields = encodedFields
+    case .command(let action, let deviceModel, let preferredTransport):
       kind = 3
-      fields = [.integer(action.rawValue), .text(Self.truncate(deviceModel, limit: 128))]
+      var encodedFields: [SessionCBOR] = [.integer(action.rawValue), .text(Self.truncate(deviceModel, limit: 128))]
+      if preferredTransport != .none {
+        encodedFields.append(.integer(preferredTransport.rawValue))
+      }
+      fields = encodedFields
     }
     return try SessionCbor.encode(
       .array([.text(Self.tag), .integer(1), .integer(kind), .array(fields)]),
@@ -90,20 +111,39 @@ enum RemoteScrcpyMessage: Equatable, Sendable {
       }
       return .query(deviceModel: model)
     case 2:
-      guard fields.count == 3,
+      guard (3...4).contains(fields.count),
             case .integer(let rawState) = fields[0], let state = RemoteScrcpyState(rawValue: rawState),
             case .integer(let rawTransport) = fields[1], let transport = RemoteScrcpyTransport(rawValue: rawTransport),
             case .text(let detail) = fields[2], detail.utf8.count <= 256 else {
         throw RemoteScrcpyWireError.malformed
       }
-      return .status(state: state, transport: transport, detail: detail)
+      let available: Int64?
+      if fields.count == 4 {
+        guard case .integer(let rawAvailable) = fields[3], (0...3).contains(rawAvailable) else {
+          throw RemoteScrcpyWireError.malformed
+        }
+        available = rawAvailable == transport.bitmask ? nil : rawAvailable
+      } else {
+        available = nil
+      }
+      return .status(state: state, transport: transport, detail: detail, availableTransports: available)
     case 3:
-      guard fields.count == 2,
+      guard (2...3).contains(fields.count),
             case .integer(let rawAction) = fields[0], let action = RemoteScrcpyAction(rawValue: rawAction),
             case .text(let model) = fields[1], model.utf8.count <= 128 else {
         throw RemoteScrcpyWireError.malformed
       }
-      return .command(action: action, deviceModel: model)
+      let preferred: RemoteScrcpyTransport
+      if fields.count == 3 {
+        guard case .integer(let rawPreferred) = fields[2],
+              let parsedPreferred = RemoteScrcpyTransport(rawValue: rawPreferred) else {
+          throw RemoteScrcpyWireError.malformed
+        }
+        preferred = parsedPreferred
+      } else {
+        preferred = .none
+      }
+      return .command(action: action, deviceModel: model, preferredTransport: preferred)
     default:
       throw RemoteScrcpyWireError.malformed
     }

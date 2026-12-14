@@ -457,3 +457,167 @@ extension AdbWirelessDiscoveryBrowser: NetServiceDelegate {
     }
   }
 }
+
+/// Parses ADB `track-devices` 4-hex-digit length-prefixed frames, skipping optional daemon startup banners.
+struct AdbTrackDevicesFrameParser: Sendable {
+  private static let maxBufferBytes = 64 * 1024
+  private var buffer = Data()
+
+  mutating func append(_ chunk: Data) -> Int {
+    guard !chunk.isEmpty else { return 0 }
+    if buffer.count + chunk.count > Self.maxBufferBytes {
+      buffer.removeAll(keepingCapacity: false)
+      return 0
+    }
+    buffer.append(chunk)
+    var frames = 0
+    while !buffer.isEmpty {
+      if buffer.first == 0x2A { // '*' daemon startup banner line
+        guard let newline = buffer.firstIndex(of: 0x0A) else { break }
+        buffer.removeSubrange(buffer.startIndex...newline)
+        continue
+      }
+      guard buffer.count >= 4 else { break }
+      let headerEnd = buffer.index(buffer.startIndex, offsetBy: 4)
+      let header = String(decoding: buffer[buffer.startIndex..<headerEnd], as: UTF8.self)
+      guard header.count == 4, let payloadLength = Int(header, radix: 16), payloadLength >= 0 else {
+        buffer.removeAll(keepingCapacity: false)
+        break
+      }
+      let frameLength = 4 + payloadLength
+      guard buffer.count >= frameLength else { break }
+      let frameEnd = buffer.index(buffer.startIndex, offsetBy: frameLength)
+      buffer.removeSubrange(buffer.startIndex..<frameEnd)
+      frames += 1
+    }
+    return frames
+  }
+}
+
+/// Thread-safe box for `AdbTrackDevicesFrameParser` inside `FileHandle.readabilityHandler`.
+private final class LockedTrackDevicesParser: @unchecked Sendable {
+  private let lock = NSLock()
+  private var parser = AdbTrackDevicesFrameParser()
+
+  func append(_ chunk: Data) -> Int {
+    lock.withLock { parser.append(chunk) }
+  }
+}
+
+/// Watches `adb track-devices` over a long-lived pipe so device list updates are event-driven instead of polled.
+@MainActor final class AdbDeviceTracker {
+  var onDevicesChanged: () -> Void = {}
+
+  private var currentAdbURL: URL?
+  private var generation: UInt64 = 0
+  private var consecutiveRestarts = 0
+  nonisolated(unsafe) private var process: Process?
+  nonisolated(unsafe) private var readHandle: FileHandle?
+  nonisolated(unsafe) private var debounceTask: Task<Void, Never>?
+  nonisolated(unsafe) private var restartTask: Task<Void, Never>?
+
+  deinit {
+    debounceTask?.cancel()
+    restartTask?.cancel()
+    readHandle?.readabilityHandler = nil
+    try? readHandle?.close()
+    if let process, process.isRunning {
+      process.terminate()
+    }
+  }
+
+  func start(adbURL: URL) {
+    if currentAdbURL == adbURL, process?.isRunning == true {
+      return
+    }
+    stop()
+    currentAdbURL = adbURL
+    launchProcess(adbURL: adbURL, generation: generation)
+  }
+
+  func stop() {
+    generation &+= 1
+    currentAdbURL = nil
+    consecutiveRestarts = 0
+    debounceTask?.cancel()
+    debounceTask = nil
+    restartTask?.cancel()
+    restartTask = nil
+    cleanupProcess()
+  }
+
+  private func cleanupProcess() {
+    readHandle?.readabilityHandler = nil
+    try? readHandle?.close()
+    readHandle = nil
+    if let process, process.isRunning {
+      process.terminate()
+    }
+    process = nil
+  }
+
+  private func launchProcess(adbURL: URL, generation: UInt64) {
+    cleanupProcess()
+    let pipe = Pipe()
+    let proc = Process()
+    proc.executableURL = adbURL
+    proc.arguments = ["track-devices"]
+    proc.standardInput = FileHandle.nullDevice
+    proc.standardError = FileHandle.nullDevice
+    proc.standardOutput = pipe
+
+    let handle = pipe.fileHandleForReading
+    let parser = LockedTrackDevicesParser()
+
+    handle.readabilityHandler = { [weak self] fileHandle in
+      let chunk = fileHandle.availableData
+      if chunk.isEmpty {
+        fileHandle.readabilityHandler = nil
+        Task { @MainActor [weak self] in
+          self?.handleEOF(adbURL: adbURL, generation: generation)
+        }
+        return
+      }
+      let frames = parser.append(chunk)
+      if frames > 0 {
+        Task { @MainActor [weak self] in
+          self?.handleFrames(generation: generation)
+        }
+      }
+    }
+
+    do {
+      try proc.run()
+      self.process = proc
+      self.readHandle = handle
+    } catch {
+      handle.readabilityHandler = nil
+      try? handle.close()
+      handleEOF(adbURL: adbURL, generation: generation)
+    }
+  }
+
+  private func handleFrames(generation: UInt64) {
+    guard self.generation == generation else { return }
+    consecutiveRestarts = 0
+    debounceTask?.cancel()
+    debounceTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(150))
+      guard !Task.isCancelled, let self, self.generation == generation else { return }
+      self.onDevicesChanged()
+    }
+  }
+
+  private func handleEOF(adbURL: URL, generation: UInt64) {
+    guard self.generation == generation, currentAdbURL == adbURL else { return }
+    cleanupProcess()
+    let delaySeconds = min(15, 2 << min(consecutiveRestarts, 3))
+    consecutiveRestarts += 1
+    restartTask?.cancel()
+    restartTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(delaySeconds))
+      guard !Task.isCancelled, let self, self.generation == generation, self.currentAdbURL == adbURL else { return }
+      self.launchProcess(adbURL: adbURL, generation: generation)
+    }
+  }
+}

@@ -39,9 +39,14 @@ class RemoteScrcpyController(
 
     var state by mutableStateOf(RemoteScrcpyState.DISABLED); private set
     var transport by mutableStateOf(RemoteScrcpyTransport.NONE); private set
+    var availableTransports by mutableStateOf(0); private set
     var detail by mutableStateOf(""); private set
     var busy by mutableStateOf(false); private set
     var hasReceivedStatus by mutableStateOf(false); private set
+
+    val hasUsbTransport: Boolean get() = (availableTransports and RemoteScrcpyTransport.USB.bitmask) != 0
+    val hasWirelessTransport: Boolean get() = (availableTransports and RemoteScrcpyTransport.WIRELESS.bitmask) != 0
+    val hasBothTransports: Boolean get() = hasUsbTransport && hasWirelessTransport
 
     private val selectedLink: Link?
         get() = sequenceOf("lan", "ble").mapNotNull { links[it] }.firstOrNull { it.capable }
@@ -99,6 +104,7 @@ class RemoteScrcpyController(
             is RemoteScrcpyMessage.Status -> {
                 state = message.state
                 transport = message.transport
+                availableTransports = message.availableTransports
                 detail = message.detail
                 clearInFlightRequest()
                 hasReceivedStatus = true
@@ -117,7 +123,9 @@ class RemoteScrcpyController(
 
     fun queryStatus() = sendRequest(RemoteScrcpyMessage.Query(localModelProvider()))
 
-    fun start() = sendRequest(RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, localModelProvider()))
+    fun start(preferredTransport: RemoteScrcpyTransport = RemoteScrcpyTransport.NONE) = sendRequest(
+        RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, localModelProvider(), preferredTransport)
+    )
 
     fun stop() = sendRequest(RemoteScrcpyMessage.Command(RemoteScrcpyAction.STOP, localModelProvider()))
 
@@ -140,6 +148,7 @@ class RemoteScrcpyController(
         clearInFlightRequest()
         state = RemoteScrcpyState.DISABLED
         transport = RemoteScrcpyTransport.NONE
+        availableTransports = 0
         detail = ""
         hasReceivedStatus = false
     }

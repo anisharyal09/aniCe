@@ -18,10 +18,10 @@ enum class RemoteScrcpyState(val code: Long) {
     }
 }
 
-enum class RemoteScrcpyTransport(val code: Long) {
-    NONE(0),
-    USB(1),
-    WIRELESS(2);
+enum class RemoteScrcpyTransport(val code: Long, val bitmask: Int) {
+    NONE(0, 0),
+    USB(1, 1),
+    WIRELESS(2, 2);
 
     companion object {
         fun fromCode(code: Long): RemoteScrcpyTransport? = entries.firstOrNull { it.code == code }
@@ -46,22 +46,40 @@ sealed interface RemoteScrcpyMessage {
         val state: RemoteScrcpyState,
         val transport: RemoteScrcpyTransport,
         val detail: String,
+        val availableTransports: Int = transport.bitmask,
     ) : RemoteScrcpyMessage
-    data class Command(val action: RemoteScrcpyAction, val deviceModel: String) : RemoteScrcpyMessage
+    data class Command(
+        val action: RemoteScrcpyAction,
+        val deviceModel: String,
+        val preferredTransport: RemoteScrcpyTransport = RemoteScrcpyTransport.NONE,
+    ) : RemoteScrcpyMessage
 
     fun encode(): ByteArray {
         val (kind, fields) = when (this) {
             is Capability -> 0L to listOf(Cbor.Bool(enabled))
             is Query -> 1L to listOf(Cbor.Text(truncateUtf8(deviceModel, 128)))
-            is Status -> 2L to listOf(
-                Cbor.Integer(state.code),
-                Cbor.Integer(transport.code),
-                Cbor.Text(truncateUtf8(detail, 256)),
-            )
-            is Command -> 3L to listOf(
-                Cbor.Integer(action.code),
-                Cbor.Text(truncateUtf8(deviceModel, 128)),
-            )
+            is Status -> {
+                val normalized = (availableTransports and 3) or transport.bitmask
+                val base = mutableListOf(
+                    Cbor.Integer(state.code),
+                    Cbor.Integer(transport.code),
+                    Cbor.Text(truncateUtf8(detail, 256)),
+                )
+                if (normalized != transport.bitmask) {
+                    base.add(Cbor.Integer(normalized.toLong()))
+                }
+                2L to base
+            }
+            is Command -> {
+                val base = mutableListOf(
+                    Cbor.Integer(action.code),
+                    Cbor.Text(truncateUtf8(deviceModel, 128)),
+                )
+                if (preferredTransport != RemoteScrcpyTransport.NONE) {
+                    base.add(Cbor.Integer(preferredTransport.code))
+                }
+                3L to base
+            }
         }
         return SessionCbor.encode(
             Cbor.Array(listOf(Cbor.Text(TAG), Cbor.Integer(1), Cbor.Integer(kind), Cbor.Array(fields))),
@@ -100,22 +118,35 @@ sealed interface RemoteScrcpyMessage {
                     Query(model)
                 }
                 2L -> {
-                    if (fields.size != 3) throw RemoteScrcpyWireException()
+                    if (fields.size !in 3..4) throw RemoteScrcpyWireException()
                     val stateCode = (fields[0] as? Cbor.Integer)?.value ?: throw RemoteScrcpyWireException()
                     val transportCode = (fields[1] as? Cbor.Integer)?.value ?: throw RemoteScrcpyWireException()
                     val detail = (fields[2] as? Cbor.Text)?.value ?: throw RemoteScrcpyWireException()
                     val state = RemoteScrcpyState.fromCode(stateCode) ?: throw RemoteScrcpyWireException()
                     val transport = RemoteScrcpyTransport.fromCode(transportCode) ?: throw RemoteScrcpyWireException()
                     if (detail.toByteArray(Charsets.UTF_8).size > 256) throw RemoteScrcpyWireException()
-                    Status(state, transport, detail)
+                    val available = if (fields.size == 4) {
+                        val code = (fields[3] as? Cbor.Integer)?.value ?: throw RemoteScrcpyWireException()
+                        if (code !in 0L..3L) throw RemoteScrcpyWireException()
+                        code.toInt()
+                    } else {
+                        transport.bitmask
+                    }
+                    Status(state, transport, detail, available)
                 }
                 3L -> {
-                    if (fields.size != 2) throw RemoteScrcpyWireException()
+                    if (fields.size !in 2..3) throw RemoteScrcpyWireException()
                     val actionCode = (fields[0] as? Cbor.Integer)?.value ?: throw RemoteScrcpyWireException()
                     val model = (fields[1] as? Cbor.Text)?.value ?: throw RemoteScrcpyWireException()
                     val action = RemoteScrcpyAction.fromCode(actionCode) ?: throw RemoteScrcpyWireException()
                     if (model.toByteArray(Charsets.UTF_8).size > 128) throw RemoteScrcpyWireException()
-                    Command(action, model)
+                    val preferred = if (fields.size == 3) {
+                        val preferredCode = (fields[2] as? Cbor.Integer)?.value ?: throw RemoteScrcpyWireException()
+                        RemoteScrcpyTransport.fromCode(preferredCode) ?: throw RemoteScrcpyWireException()
+                    } else {
+                        RemoteScrcpyTransport.NONE
+                    }
+                    Command(action, model, preferred)
                 }
                 else -> throw RemoteScrcpyWireException()
             }

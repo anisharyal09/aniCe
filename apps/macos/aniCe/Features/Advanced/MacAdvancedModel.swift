@@ -19,6 +19,7 @@ import Observation
   private let launcher: ScrcpyLauncher
   private let storage: UserDefaults
   private let wirelessBrowser: AdbWirelessDiscoveryBrowser
+  private let deviceTracker: AdbDeviceTracker
 
   private(set) var toolchainState: ToolchainState = .idle
   private(set) var latestRelease: ScrcpyReleaseInfo?
@@ -45,7 +46,7 @@ import Observation
   }
 
   @ObservationIgnored private var isVisible = false
-  @ObservationIgnored private var pollingTask: Task<Void, Never>?
+  @ObservationIgnored private var isMirroringVisible = false
   @ObservationIgnored private var downloadTask: Task<Void, Never>?
   @ObservationIgnored private var downloadGeneration: UInt64 = 0
   @ObservationIgnored private var toolchainCheckTask: Task<Void, Never>?
@@ -70,6 +71,7 @@ import Observation
     self.launcher = launcher
     self.storage = storage
     self.wirelessBrowser = AdbWirelessDiscoveryBrowser()
+    self.deviceTracker = AdbDeviceTracker()
     self.options = ScrcpyOptions.load(from: storage)
 
     self.launcher.onSessionEnded = { [weak self] exit in
@@ -84,7 +86,19 @@ import Observation
     self.wirelessBrowser.onEndpointsChanged = { [weak self] endpoints in
       self?.discoveredEndpoints = endpoints
     }
+    self.deviceTracker.onDevicesChanged = { [weak self] in
+      Task { @MainActor [weak self] in
+        guard let self, self.isTrackingNeeded, self.busySerial == nil, !self.wirelessBusy else { return }
+        let previous = self.devices
+        await self.refreshDevices(silent: true)
+        if self.devices != previous {
+          self.broadcastRemoteStatusIfSubscribed()
+        }
+      }
+    }
   }
+
+  private var isTrackingNeeded: Bool { isVisible || isMirroringVisible }
 
   var installation: AdbToolchainInstallation? {
     if case .ready(let installed) = toolchainState { return installed }
@@ -119,12 +133,13 @@ import Observation
         queue: .main
       ) { [weak self] _ in
         Task { @MainActor [weak self] in
-          guard let self, self.isVisible else { return }
+          guard let self, self.isTrackingNeeded else { return }
           if self.installation != nil {
-            await self.refreshDevices()
+            await self.refreshDevices(silent: true)
+            self.startTrackingIfReady()
           } else {
             await self.ensureToolchainChecked()
-            self.startPollingIfReady()
+            self.startTrackingIfReady()
           }
         }
       }
@@ -134,14 +149,27 @@ import Observation
   func setVisible(_ visible: Bool) {
     guard isVisible != visible else { return }
     isVisible = visible
-    if visible {
-      Task { @MainActor in
-        await ensureToolchainChecked()
-        if installation != nil { await refreshDevices() }
-        startPollingIfReady()
+    updateTrackingForVisibility()
+  }
+
+  func setMirroringPanelVisible(_ visible: Bool) {
+    guard isMirroringVisible != visible else { return }
+    isMirroringVisible = visible
+    updateTrackingForVisibility()
+  }
+
+  private func updateTrackingForVisibility() {
+    if isTrackingNeeded {
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        await self.ensureToolchainChecked()
+        if self.installation != nil {
+          await self.refreshDevices(silent: true)
+        }
+        self.startTrackingIfReady()
       }
     } else {
-      stopPolling()
+      stopTracking()
     }
   }
 
@@ -237,7 +265,7 @@ import Observation
         self.toolchainState = .ready(installed)
         self.updateCheckNote = "Installed scrcpy \(installed.displayVersion)."
         await self.refreshDevices()
-        self.startPollingIfReady()
+        self.startTrackingIfReady()
         self.broadcastRemoteStatusIfSubscribed()
       } catch is CancellationError {
         guard self.downloadGeneration == generation else { return }
@@ -255,7 +283,7 @@ import Observation
   }
 
   func removeManagedToolchain() {
-    stopPolling()
+    stopTracking()
     launcher.stopAll()
     runningSerials = []
     launchedModelsBySerial.removeAll()
@@ -278,7 +306,7 @@ import Observation
     NSWorkspace.shared.activateFileViewerSelecting([installed.scrcpyURL])
   }
 
-  func refreshDevices() async {
+  func refreshDevices(silent: Bool = false) async {
     if let existing = refreshTask {
       await existing.value
       return
@@ -289,8 +317,8 @@ import Observation
     }
     let task = Task { @MainActor [weak self] in
       guard let self else { return }
-      self.refreshingDevices = true
-      defer { self.refreshingDevices = false }
+      if !silent { self.refreshingDevices = true }
+      defer { if !silent { self.refreshingDevices = false } }
       do {
         let found = try await self.deviceController.listDevices(adbURL: installed.adbURL)
         let enriched = found.map { device -> AdbDevice in
@@ -413,11 +441,15 @@ import Observation
         self.sendRemote(self.buildRemoteStatus(forAndroidModel: deviceModel), on: channel)
       }
       return .handled
-    case .command(let action, let deviceModel):
+    case .command(let action, let deviceModel, let preferredTransport):
       remoteModelsByTransport[descriptor.transport] = deviceModel
       Task { @MainActor [weak self] in
         guard let self else { return }
-        let reply = await self.executeRemoteCommand(action, forAndroidModel: deviceModel)
+        let reply = await self.executeRemoteCommand(
+          action,
+          forAndroidModel: deviceModel,
+          preferredTransport: preferredTransport
+        )
         guard let channel = self.remoteLinks[descriptor.transport], channel.descriptor == descriptor else { return }
         self.sendRemote(reply, on: channel)
       }
@@ -425,11 +457,24 @@ import Observation
     }
   }
 
-  func resolveMatchingDevice(forAndroidModel model: String, in candidates: [AdbDevice]) -> AdbDevice? {
+  func resolveMatchingDevice(
+    forAndroidModel model: String,
+    preferredTransport: RemoteScrcpyTransport = .none,
+    in candidates: [AdbDevice]
+  ) -> AdbDevice? {
     let matched = candidates.filter { $0.state == .ready && $0.matchesAndroidModel(model) }
+    if preferredTransport == .usb, let usb = matched.first(where: { $0.transport == .usb }) { return usb }
+    if preferredTransport == .wireless, let wireless = matched.first(where: { $0.transport == .wireless }) { return wireless }
     if let running = matched.first(where: { runningSerials.contains($0.serial) }) { return running }
     if let usb = matched.first(where: { $0.transport == .usb }) { return usb }
     return matched.first
+  }
+
+  private func availableTransportsMask(forAndroidModel model: String) -> Int64 {
+    let matched = devices.filter { $0.state == .ready && $0.matchesAndroidModel(model) }
+    let hasUsb = matched.contains { $0.transport == .usb }
+    let hasWireless = matched.contains { $0.transport == .wireless }
+    return (hasUsb ? 1 : 0) | (hasWireless ? 2 : 0)
   }
 
   private func prepareRemoteProbe() async {
@@ -449,7 +494,14 @@ import Observation
     }
     if let device = resolveMatchingDevice(forAndroidModel: model, in: devices) {
       let running = runningSerials.contains(device.serial)
-      return .status(state: running ? .running : .ready, transport: RemoteScrcpyTransport(device.transport), detail: "")
+      let transport = RemoteScrcpyTransport(device.transport)
+      let available = availableTransportsMask(forAndroidModel: model) | transport.bitmask
+      return .status(
+        state: running ? .running : .ready,
+        transport: transport,
+        detail: "",
+        availableTransports: available
+      )
     }
     if devices.contains(where: { $0.state == .unauthorized }) {
       return .status(state: .unavailable, transport: .none, detail: "Tap Allow USB debugging on your phone.")
@@ -457,7 +509,11 @@ import Observation
     return .status(state: .unavailable, transport: .none, detail: missingDeviceDetail)
   }
 
-  private func executeRemoteCommand(_ action: RemoteScrcpyAction, forAndroidModel model: String) async -> RemoteScrcpyMessage {
+  private func executeRemoteCommand(
+    _ action: RemoteScrcpyAction,
+    forAndroidModel model: String,
+    preferredTransport: RemoteScrcpyTransport = .none
+  ) async -> RemoteScrcpyMessage {
     guard advancedToolsEnabled else {
       return .status(state: .disabled, transport: .none, detail: "")
     }
@@ -484,24 +540,35 @@ import Observation
       return buildRemoteStatus(forAndroidModel: model)
 
     case .start:
-      guard let device = resolveMatchingDevice(forAndroidModel: model, in: devices) else {
+      guard let device = resolveMatchingDevice(
+        forAndroidModel: model,
+        preferredTransport: preferredTransport,
+        in: devices
+      ) else {
         return buildRemoteStatus(
           forAndroidModel: model,
           missingDeviceDetail: "Connect this phone via USB or Wireless ADB on your Mac."
         )
       }
+      let transport = RemoteScrcpyTransport(device.transport)
+      let available = availableTransportsMask(forAndroidModel: model) | transport.bitmask
       if runningSerials.contains(device.serial) {
-        return .status(state: .running, transport: RemoteScrcpyTransport(device.transport), detail: "")
+        return .status(state: .running, transport: transport, detail: "", availableTransports: available)
       }
       launchError = nil
       do {
         try launcher.launch(device: device, installation: installed, options: options)
         runningSerials = launcher.runningSerials
         if let deviceModel = device.model { launchedModelsBySerial[device.serial] = deviceModel }
-        return .status(state: .running, transport: RemoteScrcpyTransport(device.transport), detail: "")
+        return .status(state: .running, transport: transport, detail: "", availableTransports: available)
       } catch {
         launchError = error.localizedDescription
-        return .status(state: .error, transport: RemoteScrcpyTransport(device.transport), detail: error.localizedDescription)
+        return .status(
+          state: .error,
+          transport: transport,
+          detail: error.localizedDescription,
+          availableTransports: available
+        )
       }
     }
   }
@@ -597,7 +664,8 @@ import Observation
 
   func shutdown() {
     isVisible = false
-    stopPolling()
+    isMirroringVisible = false
+    stopTracking()
     downloadTask?.cancel()
     downloadTask = nil
     toolchainCheckTask?.cancel()
@@ -619,22 +687,12 @@ import Observation
     }
   }
 
-  private func startPollingIfReady() {
-    guard isVisible, installation != nil, pollingTask == nil else { return }
-    pollingTask = Task { @MainActor [weak self] in
-      while !Task.isCancelled {
-        try? await Task.sleep(for: .seconds(2))
-        guard !Task.isCancelled, let self, self.isVisible, self.installation != nil else { break }
-        if self.busySerial == nil && !self.wirelessBusy {
-          await self.refreshDevices()
-        }
-      }
-      self?.pollingTask = nil
-    }
+  private func startTrackingIfReady() {
+    guard isTrackingNeeded, let installed = installation else { return }
+    deviceTracker.start(adbURL: installed.adbURL)
   }
 
-  private func stopPolling() {
-    pollingTask?.cancel()
-    pollingTask = nil
+  private func stopTracking() {
+    deviceTracker.stop()
   }
 }
