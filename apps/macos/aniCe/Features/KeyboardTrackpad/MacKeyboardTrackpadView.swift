@@ -1251,7 +1251,7 @@ private struct MousePadSurface: NSViewRepresentable {
     super.updateTrackingAreas()
     if let mouseTrackingArea { removeTrackingArea(mouseTrackingArea) }
     var options: NSTrackingArea.Options = [.activeInKeyWindow, .inVisibleRect, .mouseMoved]
-    if mirroredPeer != nil { options.insert(.mouseEnteredAndExited) }
+    if mirroredPeer != nil { options.formUnion([.mouseEnteredAndExited, .cursorUpdate]) }
     let area = NSTrackingArea(rect: .zero, options: options, owner: self, userInfo: nil)
     addTrackingArea(area)
     mouseTrackingArea = area
@@ -1431,6 +1431,12 @@ private struct MousePadSurface: NSViewRepresentable {
     guard mirroredPeer != nil else { addCursorRect(bounds, cursor: .crosshair); return }
     let controlling = model?.isControlling(owner: captureOwner) == true
     addCursorRect(bounds, cursor: controlling ? Self.hiddenCursor : .arrow)
+  }
+
+  override func cursorUpdate(with event: NSEvent) {
+    guard mirroredPeer != nil else { super.cursorUpdate(with: event); return }
+    let controlling = model?.isControlling(owner: captureOwner) == true
+    (controlling ? Self.hiddenCursor : .arrow).set()
   }
 
   override func viewDidUnhide() {
@@ -1625,7 +1631,8 @@ private struct MousePadSurface: NSViewRepresentable {
     }
     model.scrollGesture(deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
       phase: event.phase, precise: event.hasPreciseScrollingDeltas,
-      momentum: !event.momentumPhase.isEmpty, owner: captureOwner)
+      momentum: !event.momentumPhase.isEmpty, momentumPhase: event.momentumPhase,
+      surfaceSize: mirroredPeer != nil ? bounds.size : nil, owner: captureOwner)
   }
 
   override func touchesBegan(with event: NSEvent) { trackTouches(event) }
@@ -1688,9 +1695,9 @@ private struct MousePadSurface: NSViewRepresentable {
     }
     let dragging = event.type == .leftMouseDragged || event.type == .rightMouseDragged
     let eventAllowed = dragging ? (window?.isKeyWindow == true && event.window === window) : isInsidePad(event)
-    guard !consumingArmingGesture, !blockedTouchSequence, let model, !model.isScrolling,
+    guard !consumingArmingGesture, (!blockedTouchSequence || dragging), let model, !model.isScrolling,
       model.isControlling(owner: captureOwner), eventAllowed else { return }
     model.pointerMoved(deltaX: event.deltaX, deltaY: model.reverseVerticalPointer ? -event.deltaY : event.deltaY,
-      owner: captureOwner)
+      surfaceSize: mirroredPeer != nil ? bounds.size : nil, owner: captureOwner)
   }
 }

@@ -314,6 +314,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
   private var verticalMomentumAllowed = false
   private var scrollX = 0.0
   private var scrollY = 0.0
+  private var scrollHorizontalRecentSpeed = 0.0
+  private var scrollHorizontalLastMotion: ContinuousClock.Instant?
   private var scrollDragging = false
   private var preciseViewerScrollActive = false
 
@@ -721,6 +723,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
     guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil else { return }
     verticalMomentumAllowed = false
+    clearQueuedWheelRemainder()
     let bit: UInt8 = secondary ? 2 : 1
     heldButtons |= bit
     enqueue(.mouse(heldButtons, 0, 0, 0))
@@ -738,12 +741,41 @@ enum ClipboardTypingValidationError: Error, Equatable {
     enqueue(.mouse(heldButtons, 0, 0, 0))
   }
 
-  func pointerMoved(deltaX: Double, deltaY: Double, owner: KeyboardTrackpadCaptureOwner? = nil) {
+  /// Scales viewer pointer deltas to the live mirrored surface so the Android pointer keeps pace with the Mac cursor.
+  nonisolated static func viewerPointerScale(surfaceSize: CGSize?, dragging: Bool) -> Double {
+    let base: Double
+    if let surfaceSize, surfaceSize.width > 0, surfaceSize.height > 0 {
+      let longEdge = max(Double(surfaceSize.width), Double(surfaceSize.height))
+      base = min(2.5, max(1.15, 1600.0 / longEdge))
+    } else {
+      base = 1.5
+    }
+    return dragging ? min(2.75, base * 1.15) : base
+  }
+
+  nonisolated static func viewerHorizontalSwipeScale(surfaceSize: CGSize?) -> Double {
+    max(2.4, viewerPointerScale(surfaceSize: surfaceSize, dragging: true) * 1.85)
+  }
+
+  private var viewerPrecisePointsPerTick: Double {
+    switch scrollSpeed {
+    case .extraSlow: 48.0
+    case .gentle: 32.0
+    case .standard: 22.0
+    case .fast: 14.0
+    }
+  }
+
+  func pointerMoved(deltaX: Double, deltaY: Double, surfaceSize: CGSize? = nil, owner: KeyboardTrackpadCaptureOwner? = nil) {
     guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil,
           deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
-    // Viewer deltas are already macOS-accelerated and will be accelerated again by Android.
-    let viewerScale = activeOwner?.mirroredPeer != nil ? (heldButtons != 0 ? 1.15 : 0.85) : 1.0
+    let viewerControl = activeOwner?.mirroredPeer != nil
+    if verticalMomentumAllowed {
+      verticalMomentumAllowed = false
+      if viewerControl { clearQueuedWheelRemainder() }
+    }
+    let viewerScale = viewerControl ? Self.viewerPointerScale(surfaceSize: surfaceSize, dragging: heldButtons != 0) : 1.0
     let scale = pointerSpeed.scale * viewerScale
     enqueueMotion(buttons: heldButtons, x: deltaX * scale, y: deltaY * scale, wheel: 0)
   }
@@ -753,25 +785,44 @@ enum ClipboardTypingValidationError: Error, Equatable {
           typingJob == nil,
           reportProtocol, deltaY.isFinite, deltaY != 0 else { return }
     let viewerControl = activeOwner?.mirroredPeer != nil
-    // Direct screen scrolling in the viewer uses a steeper wheel ratio than the standalone pad.
-    let preciseDivisor = viewerControl ? 5.0 : 12.0
-    let wheel = (precise ? deltaY / preciseDivisor : deltaY) * scrollSpeed.scale
+    let wheel: Double
+    if viewerControl && precise {
+      wheel = deltaY / viewerPrecisePointsPerTick
+    } else {
+      wheel = (precise ? deltaY / 12.0 : deltaY) * scrollSpeed.scale
+    }
     preciseViewerScrollActive = precise && viewerControl
     clearOppositeQueuedWheelRemainder(for: wheel)
     enqueueMotion(buttons: heldButtons, x: 0, y: 0, wheel: wheel)
   }
 
   func scrollGesture(deltaX: Double, deltaY: Double, phase: NSEvent.Phase, precise: Bool, momentum: Bool,
-    owner: KeyboardTrackpadCaptureOwner? = nil) {
+    momentumPhase: NSEvent.Phase = [], surfaceSize: CGSize? = nil, owner: KeyboardTrackpadCaptureOwner? = nil) {
     guard isControlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           deltaX.isFinite, deltaY.isFinite, heldButtons == 0 || scrollDragging else { return }
+    let viewerControl = activeOwner?.mirroredPeer != nil
     if momentum {
+      if momentumPhase.contains(.ended) || momentumPhase.contains(.cancelled) {
+        cancelScrollGesture(owner: owner)
+        return
+      }
       if verticalMomentumAllowed && heldButtons == 0 {
-        scroll(deltaY: deltaY, precise: precise, owner: owner)
+        if viewerControl {
+          // Stop subtle momentum creep cleanly so lists settle where the user lifted their fingers.
+          guard abs(deltaY) >= 4.0 else {
+            verticalMomentumAllowed = false
+            clearQueuedWheelRemainder()
+            return
+          }
+          scroll(deltaY: deltaY * 0.18, precise: precise, owner: owner)
+        } else {
+          scroll(deltaY: deltaY, precise: precise, owner: owner)
+        }
       } else { cancelScrollGesture(owner: owner) }
       return
     }
     if phase.contains(.cancelled) { cancelScrollGesture(owner: owner); return }
+    if phase.contains(.mayBegin) { cancelScrollGesture(owner: owner); return }
     if phase.isEmpty {
       if scrollAxis == nil { scroll(deltaY: deltaY, precise: precise, owner: owner) }
       return
@@ -781,7 +832,6 @@ enum ClipboardTypingValidationError: Error, Equatable {
       scrollAxis = .undecided
     }
     guard let axis = scrollAxis else { return }
-    let viewerControl = activeOwner?.mirroredPeer != nil
     scrollX += deltaX; scrollY += deltaY
     var x = deltaX, y = deltaY
     let axisThreshold = viewerControl ? 4.0 : 6.0
@@ -795,21 +845,42 @@ enum ClipboardTypingValidationError: Error, Equatable {
       verticalMomentumAllowed = true
       scroll(deltaY: y, precise: precise, owner: owner)
     } else if scrollAxis == .horizontal {
+      if deltaX != 0 {
+        if scrollHorizontalRecentSpeed == 0 || (deltaX > 0) == (scrollHorizontalRecentSpeed > 0) {
+          scrollHorizontalRecentSpeed = scrollHorizontalRecentSpeed == 0
+            ? deltaX : (scrollHorizontalRecentSpeed * 0.4 + deltaX * 0.6)
+        } else {
+          scrollHorizontalRecentSpeed = deltaX
+        }
+        scrollHorizontalLastMotion = ContinuousClock.now
+      } else if phase.contains(.changed) {
+        scrollHorizontalRecentSpeed *= 0.4
+      }
       let dragThreshold = viewerControl ? 6.0 : 12.0
       if !scrollDragging, abs(scrollX) >= dragThreshold {
         pointerButtonDown(owner: owner)
         scrollDragging = true
         x = scrollX
       }
-      if scrollDragging {
+      if scrollDragging && x != 0 {
         if viewerControl {
-          enqueueMotion(buttons: heldButtons, x: x * 2.8, y: 0, wheel: 0)
+          let swipeScale = Self.viewerHorizontalSwipeScale(surfaceSize: surfaceSize)
+          enqueueMotion(buttons: heldButtons, x: x * swipeScale, y: 0, wheel: 0)
         } else {
           pointerMoved(deltaX: x, deltaY: 0, owner: owner)
         }
       }
     }
     if phase.contains(.ended) {
+      if viewerControl && scrollAxis == .horizontal && scrollDragging {
+        let recent = scrollHorizontalLastMotion.map { ContinuousClock.now - $0 <= .milliseconds(80) } ?? false
+        if recent, (scrollHorizontalRecentSpeed > 0) == (scrollX > 0),
+          abs(scrollHorizontalRecentSpeed) >= 5.0, abs(scrollX) >= 16.0 {
+          let swipeScale = Self.viewerHorizontalSwipeScale(surfaceSize: surfaceSize)
+          let fling = Self.bounded(scrollHorizontalRecentSpeed * swipeScale * 1.1, -96, 96)
+          enqueueMotion(buttons: heldButtons, x: fling, y: 0, wheel: 0)
+        }
+      }
       let allowMomentum = scrollAxis == .vertical
       cancelScrollGesture(owner: owner)
       verticalMomentumAllowed = allowMomentum
@@ -827,6 +898,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
     scrollAxis = nil
     verticalMomentumAllowed = false
     scrollX = 0; scrollY = 0
+    scrollHorizontalRecentSpeed = 0
+    scrollHorizontalLastMotion = nil
   }
 
   private func clearQueuedWheelRemainder() {
@@ -1107,7 +1180,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
       !heldUsages.isEmpty || heldModifiers != 0 || typeKeyDown
     let needsMouseRelease = endedSurface == .pad || heldButtons != 0
     heldUsages.removeAll(keepingCapacity: true)
-    scrollDragging = false; preciseViewerScrollActive = false; scrollAxis = nil; scrollX = 0; scrollY = 0; verticalMomentumAllowed = false
+    scrollDragging = false; preciseViewerScrollActive = false; scrollAxis = nil; scrollX = 0; scrollY = 0
+    scrollHorizontalRecentSpeed = 0; scrollHorizontalLastMotion = nil; verticalMomentumAllowed = false
     heldModifiers = 0
     heldButtons = 0
     outputQueue.removeAll { !$0.release }
@@ -1145,7 +1219,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
 
   private func enqueueMotion(buttons: UInt8, x: Double, y: Double, wheel: Double) {
     let moveLimit: Double = 512
-    let wheelLimit: Double = activeOwner?.mirroredPeer != nil ? 12 : 32
+    let wheelLimit: Double = (activeOwner?.mirroredPeer != nil && preciseViewerScrollActive) ? 1.5
+      : (activeOwner?.mirroredPeer != nil ? 3 : 32)
     if let last = outputQueue.indices.last,
        case .motion(let existingButtons, let oldX, let oldY, let oldWheel) = outputQueue[last].payload,
        existingButtons == buttons, outputQueue[last].generation == connectionGeneration,
@@ -1176,7 +1251,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
       }
       if case .motion(let buttons, let x, let y, let wheel) = first.payload {
         let viewerControl = activeOwner?.mirroredPeer != nil
-        let wheelReportLimit = (viewerControl && preciseViewerScrollActive) ? 4 : 8
+        let wheelReportLimit = (viewerControl && preciseViewerScrollActive) ? 1 : 8
         let dx = Self.reportDelta(x, limit: 127), dy = Self.reportDelta(y, limit: 127), wh = Self.reportDelta(wheel, limit: wheelReportLimit)
         if dx == 0 && dy == 0 && wh == 0 {
           guard outputQueue.count > 1 else { return }
@@ -1186,22 +1261,29 @@ enum ClipboardTypingValidationError: Error, Equatable {
         let now = ContinuousClock.now
         let hasTransition = outputQueue.count > 1
         let exceedsSingleReport = viewerControl && (abs(x) >= 127 || abs(y) >= 127)
+        let wheelOnly = viewerControl && preciseViewerScrollActive && dx == 0 && dy == 0 && wh != 0
+        // Pace single-tick precise viewer scrolling smoothly (~25 ticks/s, or ~35 ticks/s on Fast) without slowing 60 Hz pointer motion.
+        let wheelInterval: Duration = scrollSpeed == .fast ? .milliseconds(28) : .milliseconds(40)
+        let motionInterval: Duration = wheelOnly ? wheelInterval : .nanoseconds(1_000_000_000 / 60)
         // Drain multi-report bursts and queued button/key transitions without waiting for the motion timer.
         if hasTransition || exceedsSingleReport {
           motionTimer?.cancel()
           motionTimer = nil
         } else if let lastMotionWrite {
-          let earliest = lastMotionWrite + .nanoseconds(1_000_000_000 / 60)
+          let earliest = lastMotionWrite + motionInterval
           if now < earliest {
-            guard motionTimer == nil else { return }
-            motionTimer = Task { [weak self] in
-              try? await Task.sleep(until: earliest, clock: .continuous)
-              guard let self, !Task.isCancelled else { return }
-              self.motionTimer = nil
-              self.drainOutput()
+            if motionTimer == nil {
+              motionTimer = Task { [weak self] in
+                try? await Task.sleep(until: earliest, clock: .continuous)
+                guard let self, !Task.isCancelled else { return }
+                self.motionTimer = nil
+                self.drainOutput()
+              }
             }
             return
           }
+          motionTimer?.cancel()
+          motionTimer = nil
         }
         let remainderX = x - Double(dx), remainderY = y - Double(dy), remainderWheel = wheel - Double(wh)
         outputQueue.removeFirst()
@@ -1447,7 +1529,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
     activeOwner = nil
     pendingOwner = nil
     heldUsages.removeAll(); heldModifiers = 0; heldButtons = 0; typeKeyDown = false
-    scrollDragging = false; preciseViewerScrollActive = false; scrollAxis = nil; scrollX = 0; scrollY = 0; verticalMomentumAllowed = false
+    scrollDragging = false; preciseViewerScrollActive = false; scrollAxis = nil; scrollX = 0; scrollY = 0
+    scrollHorizontalRecentSpeed = 0; scrollHorizontalLastMotion = nil; verticalMomentumAllowed = false
   }
 
   private func transportChanged(_ event: KeyboardTrackpadTransportEvent) {
