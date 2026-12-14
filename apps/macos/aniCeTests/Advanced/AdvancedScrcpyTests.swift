@@ -129,6 +129,7 @@ final class AdvancedScrcpyTests: XCTestCase {
     let output = """
     * daemon not running; starting now at tcp:5037
     * daemon started successfully
+    adb server version (41) doesn't match this client (40); killing...
     List of devices attached
     RZCW916NELW            device usb:1-1 product:a34xnsxx model:SM_A346E device:a34x transport_id:1
     192.168.1.42:5555      device product:a34xnsxx model:SM_A346E device:a34x transport_id:2
@@ -169,6 +170,7 @@ final class AdvancedScrcpyTests: XCTestCase {
   func testAdbWifiIpAndInputSanitization() {
     let route = """
     127.0.0.0/8 dev lo scope link src 127.0.0.1
+    10.0.0.0/24 dev rmnet_data0 proto kernel scope link src 10.0.0.7
     169.254.0.0/16 dev wlan0 proto kernel scope link src 169.254.12.3
     192.168.1.0/24 dev wlan0 proto kernel scope link src 192.168.1.42
     """
@@ -178,6 +180,8 @@ final class AdvancedScrcpyTests: XCTestCase {
     XCTAssertEqual(AdbDeviceParser.sanitizeHostPort(" 192.168.1.42:5555 \n"), "192.168.1.42:5555")
     XCTAssertNil(AdbDeviceParser.sanitizeHostPort("192.168.1.42"))
     XCTAssertNil(AdbDeviceParser.sanitizeHostPort("192.168.1.42:0"))
+    XCTAssertNil(AdbDeviceParser.sanitizeHostPort("--help:5555"))
+    XCTAssertNil(AdbDeviceParser.sanitizeHostPort("-H:5555"))
     XCTAssertNil(AdbDeviceParser.sanitizeHostPort("192.168.1.42:5555; rm -rf /"))
 
     XCTAssertEqual(AdbDeviceParser.sanitizePairingCode("123 456"), "123456")
@@ -259,7 +263,7 @@ final class AdvancedScrcpyTests: XCTestCase {
     let loaded = ScrcpyOptions.load(from: defaults)
     XCTAssertEqual(loaded, opts)
 
-    let usbDevice = AdbDevice(serial: "RZCW916NELW", state: .ready, transport: .usb, model: "SM_A346E", product: nil, deviceCode: nil)
+    let usbDevice = AdbDevice(serial: "RZCW916NELW", state: .ready, transport: .usb, model: "SM_A346E")
     let usbArgs = loaded.buildArguments(for: usbDevice)
     XCTAssertEqual(usbArgs, [
       "-s", "RZCW916NELW",
@@ -277,7 +281,7 @@ final class AdvancedScrcpyTests: XCTestCase {
       "--keyboard=uhid"
     ])
 
-    let wifiDevice = AdbDevice(serial: "192.168.1.42:5555", state: .ready, transport: .wireless, model: "SM_A346E", product: nil, deviceCode: nil)
+    let wifiDevice = AdbDevice(serial: "192.168.1.42:5555", state: .ready, transport: .wireless, model: "SM_A346E")
     let wifiArgs = loaded.buildArguments(for: wifiDevice)
     XCTAssertFalse(wifiArgs.contains("--stay-awake"), "Wireless devices should omit USB-only --stay-awake")
 
@@ -356,8 +360,17 @@ final class AdvancedScrcpyTests: XCTestCase {
       XCTAssertEqual(decoded, message)
     }
 
+    let longDetail = String(repeating: "x", count: 400)
+    let encodedLong = try RemoteScrcpyMessage.status(state: .error, transport: .none, detail: longDetail).encode()
+    if case .status(.error, .none, let decodedDetail) = try RemoteScrcpyMessage.decode(encodedLong) {
+      XCTAssertEqual(decodedDetail.utf8.count, 256)
+    } else {
+      XCTFail("Expected truncated status decode")
+    }
+
     let unrelated = try SessionCbor.encode(.array([.text("aniCe find device"), .integer(1), .integer(1), .array([])]))
     XCTAssertNil(try RemoteScrcpyMessage.decode(unrelated))
+    XCTAssertNil(try RemoteScrcpyMessage.decode(Data([0xFF, 0xFE])))
 
     let badKind = try SessionCbor.encode(.array([.text(RemoteScrcpyMessage.tag), .integer(1), .integer(99), .array([])]))
     XCTAssertThrowsError(try RemoteScrcpyMessage.decode(badKind))
@@ -368,9 +381,9 @@ final class AdvancedScrcpyTests: XCTestCase {
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
 
-    let usb = AdbDevice(serial: "RZCW916NELW", state: .ready, transport: .usb, model: "SM_A346E", product: nil, deviceCode: nil)
-    let wifi = AdbDevice(serial: "adb-RZCW916NELW-abc._adb-tls-connect._tcp", state: .ready, transport: .wireless, model: "SM_A346E", product: nil, deviceCode: nil)
-    let other = AdbDevice(serial: "PIXEL9", state: .ready, transport: .usb, model: "Pixel_9", product: nil, deviceCode: nil)
+    let usb = AdbDevice(serial: "RZCW916NELW", state: .ready, transport: .usb, model: "SM_A346E")
+    let wifi = AdbDevice(serial: "adb-RZCW916NELW-abc._adb-tls-connect._tcp", state: .ready, transport: .wireless, model: "SM_A346E")
+    let other = AdbDevice(serial: "PIXEL9", state: .ready, transport: .usb, model: "Pixel_9")
 
     XCTAssertTrue(usb.matchesAndroidModel("SM-A346E"))
     XCTAssertTrue(wifi.matchesAndroidModel("SM A346E"))
@@ -382,4 +395,87 @@ final class AdvancedScrcpyTests: XCTestCase {
     XCTAssertEqual(model.resolveMatchingDevice(forAndroidModel: "SM-A346E", in: [other, wifi]), wifi)
     XCTAssertNil(model.resolveMatchingDevice(forAndroidModel: "SM-A346E", in: [other]))
   }
+
+  func testAdbProcessRunnerDoesNotHangOnInheritedChildFD() async throws {
+    let runner = AdbProcessRunner()
+    let start = ContinuousClock.now
+    let result = try await runner.run(
+      executableURL: URL(fileURLWithPath: "/bin/sh"),
+      arguments: ["-c", "echo ok; echo warn >&2; (sleep 2) &"],
+      timeout: .seconds(5)
+    )
+    let elapsed = ContinuousClock.now - start
+    XCTAssertTrue(result.succeeded)
+    XCTAssertFalse(result.timedOut)
+    XCTAssertEqual(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines), "ok")
+    XCTAssertEqual(result.stderr.trimmingCharacters(in: .whitespacesAndNewlines), "warn")
+    XCTAssertLessThan(elapsed, .milliseconds(1500))
+  }
+
+  @MainActor func testEnsureToolchainCheckedForceRefreshesAfterManagedRemoval() async throws {
+    let tempRoot = FileManager.default.temporaryDirectory
+      .appendingPathComponent("anice-model-refresh-test-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+    try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+
+    for binary in ["scrcpy", "adb"] {
+      let url = tempRoot.appendingPathComponent(binary)
+      try "#!/bin/sh\nexit 0\n".write(to: url, atomically: true, encoding: .utf8)
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+    try Data([0x50, 0x4B]).write(to: tempRoot.appendingPathComponent("scrcpy-server"))
+    let meta = AdbToolchainMetadata(tag: "v9.9", assetName: "scrcpy.tar.gz", sha256: "abc", installedAt: Date())
+    try JSONEncoder().encode(meta).write(to: tempRoot.appendingPathComponent("install-meta.json"))
+
+    let suite = "aniCe.ToolchainRefresh.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let manager = AdbToolchainManager(managedDirectory: tempRoot)
+    let model = MacAdvancedModel(toolchainManager: manager, storage: defaults)
+    await model.ensureToolchainChecked()
+    XCTAssertEqual(model.installation?.source, .managed)
+
+    try manager.removeManagedInstallation()
+    await model.ensureToolchainChecked(force: true)
+    XCTAssertNotEqual(model.installation?.source, .managed)
+  }
+
+  func testToolchainDownloadBlocksUntrustedRedirect() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [UntrustedRedirectURLProtocol.self]
+    let session = URLSession(configuration: config)
+    let tempRoot = FileManager.default.temporaryDirectory
+      .appendingPathComponent("anice-redirect-test-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+    let manager = AdbToolchainManager(managedDirectory: tempRoot, urlSession: session)
+    let release = try ScrcpyReleaseSelector.releaseInfo(forTag: "v3.3", archToken: "aarch64")
+
+    do {
+      _ = try await manager.downloadAndInstall(release: release) { _, _ in }
+      XCTFail("Expected untrusted redirect to be rejected")
+    } catch let error as AdbToolchainError {
+      XCTAssertEqual(error, .untrustedDownloadHost("evil.example.com"))
+    }
+  }
+}
+
+private final class UntrustedRedirectURLProtocol: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard let url = request.url else { return }
+    let redirectTarget = URL(string: "https://evil.example.com/payload")!
+    let response = HTTPURLResponse(
+      url: url,
+      statusCode: 302,
+      httpVersion: "HTTP/1.1",
+      headerFields: ["Location": redirectTarget.absoluteString]
+    )!
+    client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: redirectTarget), redirectResponse: response)
+  }
+
+  override func stopLoading() {}
 }

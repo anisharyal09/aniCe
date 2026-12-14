@@ -90,8 +90,9 @@ internal fun ScreenMirroringView(
             includePhoneAudio = false
         }
     }
-    fun launchConsent(id: String?) {
-        if (id == null || consentId != null) return
+    fun launchConsent(request: () -> String?) {
+        if (consentId != null) return
+        val id = request() ?: return
         consentId = id
         val needsPermission = controller.consentIncludesAudio(id) && !phoneAudioRecordingAllowed(context)
         includePhoneAudio = false
@@ -136,7 +137,7 @@ internal fun ScreenMirroringView(
                 Text(stringResource(R.string.screen_mirroring_stop))
             }
             invite != null -> {
-                AniCeActionButton(onClick = { launchConsent(controller.acceptInvite(includePhoneAudio)) },
+                AniCeActionButton(onClick = { launchConsent { controller.acceptInvite(includePhoneAudio) } },
                     prominent = true, enabled = controller.canAcceptInvite && consentId == null) {
                     Text(stringResource(R.string.screen_mirroring_invite_accept))
                 }
@@ -147,7 +148,7 @@ internal fun ScreenMirroringView(
             controller.peer == null -> AniCeActionButton(onClick = openDevices, prominent = true) {
                 Text("Open Devices")
             }
-            else -> AniCeActionButton(onClick = { launchConsent(controller.requestConsent(includePhoneAudio)) },
+            else -> AniCeActionButton(onClick = { launchConsent { controller.requestConsent(includePhoneAudio) } },
                 prominent = true, enabled = controller.canStart && consentId == null) {
                 Text(stringResource(R.string.screen_mirroring_start))
             }
@@ -208,7 +209,7 @@ private fun RemoteScrcpySection(controller: RemoteScrcpyController) {
                         onClick = { controller.queryStatus() },
                         enabled = !controller.busy,
                     ) {
-                        Text(stringResource(R.string.screen_mirroring_scrcpy_refresh))
+                        Text(if (controller.busy) "Checking…" else stringResource(R.string.screen_mirroring_scrcpy_refresh))
                     }
                 }
                 RemoteScrcpyState.RUNNING -> {
@@ -216,7 +217,7 @@ private fun RemoteScrcpySection(controller: RemoteScrcpyController) {
                         onClick = { controller.stop() },
                         enabled = !controller.busy,
                     ) {
-                        Text(stringResource(R.string.screen_mirroring_scrcpy_stop))
+                        Text(if (controller.busy) "Stopping…" else stringResource(R.string.screen_mirroring_scrcpy_stop))
                     }
                 }
                 RemoteScrcpyState.UNAVAILABLE, RemoteScrcpyState.ERROR -> {
@@ -224,7 +225,7 @@ private fun RemoteScrcpySection(controller: RemoteScrcpyController) {
                         onClick = { controller.queryStatus() },
                         enabled = !controller.busy,
                     ) {
-                        Text(stringResource(R.string.screen_mirroring_scrcpy_refresh))
+                        Text(if (controller.busy) "Checking…" else stringResource(R.string.screen_mirroring_scrcpy_refresh))
                     }
                 }
                 RemoteScrcpyState.DISABLED -> Unit

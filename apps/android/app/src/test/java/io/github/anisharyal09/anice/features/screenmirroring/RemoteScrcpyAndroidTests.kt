@@ -54,8 +54,43 @@ class RemoteScrcpyAndroidTests {
             assertEquals(message, RemoteScrcpyMessage.decode(message.encode()))
         }
 
+        val longEmoji = "😀".repeat(80) // 320 UTF-8 bytes, surrogate pairs in UTF-16
+        val encodedLong = RemoteScrcpyMessage.Status(RemoteScrcpyState.ERROR, RemoteScrcpyTransport.NONE, longEmoji).encode()
+        val decodedLong = RemoteScrcpyMessage.decode(encodedLong) as RemoteScrcpyMessage.Status
+        assertTrue(decodedLong.detail.toByteArray(Charsets.UTF_8).size <= 256)
+        assertEquals("😀".repeat(64), decodedLong.detail)
+
         val other = SessionCbor.encode(Cbor.Array(listOf(Cbor.Text("aniCe find device"), Cbor.Integer(1), Cbor.Integer(1), Cbor.Array(emptyList()))))
         assertNull(RemoteScrcpyMessage.decode(other))
+        assertNull(RemoteScrcpyMessage.decode(byteArrayOf(-1, -2)))
+    }
+
+    @Test
+    fun controllerClearsBusyOnTimeoutAndActiveTransportRetire() = runBlocking {
+        val controller = RemoteScrcpyController(
+            localModelProvider = { "SM-A346E" },
+            dispatcher = Dispatchers.Default,
+            requestTimeoutMillis = 40L,
+        )
+        val lan = FakeChannel(ChannelDescriptor("lan-1", "lan", macPeer))
+        val ble = FakeChannel(ChannelDescriptor("ble-1", "ble", macPeer))
+        controller.available(lan)
+        controller.available(ble)
+        controller.handle(lan.descriptor, RemoteScrcpyMessage.Capability(true).encode())
+        controller.handle(ble.descriptor, RemoteScrcpyMessage.Capability(true).encode())
+
+        // Retiring the in-flight LAN link while BLE stays capable must clear busy.
+        controller.queryStatus()
+        assertTrue(controller.busy)
+        controller.retired(lan.descriptor)
+        assertFalse(controller.busy)
+        assertTrue(controller.macCapable)
+
+        // Unanswered request must clear busy after timeout.
+        controller.queryStatus()
+        assertTrue(controller.busy)
+        kotlinx.coroutines.delay(120L)
+        assertFalse(controller.busy)
     }
 
     @Test

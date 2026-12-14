@@ -15,12 +15,15 @@ import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class RemoteScrcpyController(
     private val localModelProvider: () -> String = { Build.MODEL.orEmpty() },
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val requestTimeoutMillis: Long = 12_000L,
 ) : FeatureHandler {
     private class Link(val channel: SecuredChannel) {
         var capable by mutableStateOf(false)
@@ -29,6 +32,10 @@ class RemoteScrcpyController(
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val links = mutableStateMapOf<String, Link>()
     private var screenVisible = false
+    private var requestId = 0L
+    private var activeRequestChannel: ChannelDescriptor? = null
+    private var sendJob: Job? = null
+    private var timeoutJob: Job? = null
 
     var state by mutableStateOf(RemoteScrcpyState.DISABLED); private set
     var transport by mutableStateOf(RemoteScrcpyTransport.NONE); private set
@@ -49,12 +56,18 @@ class RemoteScrcpyController(
         val descriptor = channel.descriptor
         if (descriptor.peer.platform != "macos") return
         if (live(descriptor)) return
+        if (activeRequestChannel?.transport == descriptor.transport) {
+            clearInFlightRequest()
+        }
         links[descriptor.transport] = Link(channel)
     }
 
     override fun retired(descriptor: ChannelDescriptor) {
         if (!live(descriptor)) return
         links.remove(descriptor.transport)
+        if (activeRequestChannel == descriptor) {
+            clearInFlightRequest()
+        }
         if (selectedLink == null) {
             resetState()
         }
@@ -73,6 +86,9 @@ class RemoteScrcpyController(
         return when (message) {
             is RemoteScrcpyMessage.Capability -> {
                 link.capable = message.enabled
+                if (!message.enabled && activeRequestChannel == descriptor) {
+                    clearInFlightRequest()
+                }
                 if (message.enabled && screenVisible) {
                     queryStatus()
                 } else if (!message.enabled && selectedLink == null) {
@@ -84,7 +100,7 @@ class RemoteScrcpyController(
                 state = message.state
                 transport = message.transport
                 detail = message.detail
-                busy = false
+                clearInFlightRequest()
                 hasReceivedStatus = true
                 DataHandling.HANDLED
             }
@@ -99,52 +115,61 @@ class RemoteScrcpyController(
         }
     }
 
-    fun queryStatus() {
-        val link = selectedLink ?: return
-        if (busy) return
-        busy = true
-        send(RemoteScrcpyMessage.Query(localModelProvider()), link)
-    }
+    fun queryStatus() = sendRequest(RemoteScrcpyMessage.Query(localModelProvider()))
 
-    fun start() {
-        val link = selectedLink ?: return
-        if (busy) return
-        busy = true
-        send(RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, localModelProvider()), link)
-    }
+    fun start() = sendRequest(RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, localModelProvider()))
 
-    fun stop() {
-        val link = selectedLink ?: return
-        if (busy) return
-        busy = true
-        send(RemoteScrcpyMessage.Command(RemoteScrcpyAction.STOP, localModelProvider()), link)
-    }
+    fun stop() = sendRequest(RemoteScrcpyMessage.Command(RemoteScrcpyAction.STOP, localModelProvider()))
 
     fun invalidate() {
         links.clear()
         resetState()
     }
 
+    private fun clearInFlightRequest() {
+        requestId += 1
+        activeRequestChannel = null
+        sendJob?.cancel()
+        sendJob = null
+        timeoutJob?.cancel()
+        timeoutJob = null
+        busy = false
+    }
+
     private fun resetState() {
+        clearInFlightRequest()
         state = RemoteScrcpyState.DISABLED
         transport = RemoteScrcpyTransport.NONE
         detail = ""
-        busy = false
         hasReceivedStatus = false
     }
 
-    private fun send(message: RemoteScrcpyMessage, link: Link) {
+    private fun sendRequest(message: RemoteScrcpyMessage) {
+        val link = selectedLink ?: return
+        if (busy) return
         val bytes = try {
             message.encode()
         } catch (_: Exception) {
-            busy = false
             return
         }
-        scope.launch {
+        val currentId = ++requestId
+        activeRequestChannel = link.channel.descriptor
+        busy = true
+        timeoutJob?.cancel()
+        timeoutJob = scope.launch {
+            delay(requestTimeoutMillis)
+            if (requestId == currentId && busy) {
+                clearInFlightRequest()
+            }
+        }
+        sendJob?.cancel()
+        sendJob = scope.launch {
             try {
                 link.channel.sendData(bytes)
             } catch (_: Exception) {
-                busy = false
+                if (requestId == currentId) {
+                    clearInFlightRequest()
+                }
             }
         }
     }

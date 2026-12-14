@@ -5,71 +5,50 @@ import Foundation
 enum ScrcpyResolutionPreset: String, CaseIterable, Codable, Sendable, Identifiable {
   case auto = "auto"
   case p1080 = "1080"
-  case p1600 = "1600"
   case native = "native"
 
   var id: Self { self }
-
   var title: String {
     switch self {
-    case .auto: return "Auto (1600p)"
-    case .p1080: return "1080p"
-    case .p1600: return "1600p"
-    case .native: return "Native"
+    case .auto: "Auto (1600p)"
+    case .p1080: "1080p"
+    case .native: "Native"
+    }
+  }
+  var maxSizePixels: Int? {
+    switch self {
+    case .auto: 1600
+    case .p1080: 1080
+    case .native: nil
     }
   }
 
-  var maxSizePixels: Int? {
-    switch self {
-    case .auto, .p1600: return 1600
-    case .p1080: return 1080
-    case .native: return nil
-    }
+  init(from decoder: Decoder) throws {
+    let raw = try decoder.singleValueContainer().decode(String.self)
+    self = raw == "1600" ? .auto : (Self(rawValue: raw) ?? .auto)
   }
 }
 
 enum ScrcpyFrameRatePreset: Int, CaseIterable, Codable, Sendable, Identifiable {
-  case fps60 = 60
-  case fps90 = 90
-  case fps120 = 120
-  case unlimited = 0
+  case fps60 = 60, fps90 = 90, fps120 = 120, unlimited = 0
 
   var id: Self { self }
-
-  var title: String {
-    switch self {
-    case .fps60: return "60 fps"
-    case .fps90: return "90 fps"
-    case .fps120: return "120 fps"
-    case .unlimited: return "Unlimited"
-    }
-  }
+  var title: String { self == .unlimited ? "Unlimited" : "\(rawValue) fps" }
 }
 
 enum ScrcpyBitratePreset: Int, CaseIterable, Codable, Sendable, Identifiable {
-  case mbps8 = 8
-  case mbps12 = 12
-  case mbps16 = 16
-  case mbps24 = 24
+  case mbps8 = 8, mbps12 = 12, mbps16 = 16, mbps24 = 24
 
   var id: Self { self }
-
   var title: String { "\(rawValue) Mb/s" }
   var scrcpyFlagValue: String { "\(rawValue)M" }
 }
 
 enum ScrcpyVideoCodec: String, CaseIterable, Codable, Sendable, Identifiable {
-  case h264 = "h264"
-  case h265 = "h265"
+  case h264 = "h264", h265 = "h265"
 
   var id: Self { self }
-
-  var title: String {
-    switch self {
-    case .h264: return "H.264"
-    case .h265: return "H.265 (HEVC)"
-    }
-  }
+  var title: String { self == .h264 ? "H.264" : "H.265 (HEVC)" }
 }
 
 struct ScrcpyOptions: Codable, Sendable, Equatable {
@@ -79,13 +58,13 @@ struct ScrcpyOptions: Codable, Sendable, Equatable {
   var maxFps: ScrcpyFrameRatePreset = .fps60
   var bitrate: ScrcpyBitratePreset = .mbps12
   var videoCodec: ScrcpyVideoCodec = .h264
-  var forwardAudio: Bool = true
-  var turnScreenOff: Bool = false
-  var stayAwake: Bool = true
-  var alwaysOnTop: Bool = false
-  var borderless: Bool = false
-  var showTouches: Bool = false
-  var useUhidKeyboard: Bool = false
+  var forwardAudio = true
+  var turnScreenOff = false
+  var stayAwake = true
+  var alwaysOnTop = false
+  var borderless = false
+  var showTouches = false
+  var useUhidKeyboard = false
 
   static func load(from storage: UserDefaults = .standard) -> ScrcpyOptions {
     guard let data = storage.data(forKey: storageKey),
@@ -102,40 +81,17 @@ struct ScrcpyOptions: Codable, Sendable, Equatable {
   }
 
   func buildArguments(for device: AdbDevice) -> [String] {
-    var args: [String] = [
-      "-s", device.serial,
-      "--window-title", "\(device.displayName) — scrcpy"
-    ]
-    if let maxSize = resolution.maxSizePixels {
-      args.append(contentsOf: ["-m", String(maxSize)])
-    }
-    if maxFps != .unlimited {
-      args.append(contentsOf: ["--max-fps", String(maxFps.rawValue)])
-    }
-    args.append(contentsOf: ["-b", bitrate.scrcpyFlagValue])
-    args.append(contentsOf: ["--video-codec", videoCodec.rawValue])
-    if !forwardAudio {
-      args.append("--no-audio")
-    }
-    if turnScreenOff {
-      args.append("--turn-screen-off")
-    }
-    // --stay-awake only applies cleanly while plugged in via USB.
-    if stayAwake && device.transport == .usb {
-      args.append("--stay-awake")
-    }
-    if alwaysOnTop {
-      args.append("--always-on-top")
-    }
-    if borderless {
-      args.append("--window-borderless")
-    }
-    if showTouches {
-      args.append("--show-touches")
-    }
-    if useUhidKeyboard {
-      args.append("--keyboard=uhid")
-    }
+    var args = ["-s", device.serial, "--window-title", "\(device.displayName) — scrcpy"]
+    if let maxSize = resolution.maxSizePixels { args += ["-m", String(maxSize)] }
+    if maxFps != .unlimited { args += ["--max-fps", String(maxFps.rawValue)] }
+    args += ["-b", bitrate.scrcpyFlagValue, "--video-codec", videoCodec.rawValue]
+    if !forwardAudio { args.append("--no-audio") }
+    if turnScreenOff { args.append("--turn-screen-off") }
+    if stayAwake && device.transport == .usb { args.append("--stay-awake") }
+    if alwaysOnTop { args.append("--always-on-top") }
+    if borderless { args.append("--window-borderless") }
+    if showTouches { args.append("--show-touches") }
+    if useUhidKeyboard { args.append("--keyboard=uhid") }
     return args
   }
 }

@@ -12,6 +12,7 @@ struct ScrcpySessionExit: Sendable, Equatable {
   private struct RunningSession {
     let process: Process
     let stderrPipe: Pipe
+    let stopFlag: StopIntentFlag
   }
 
   private var sessions: [String: RunningSession] = [:]
@@ -50,34 +51,19 @@ struct ScrcpySessionExit: Sendable, Equatable {
     process.standardOutput = FileHandle.nullDevice
     process.standardInput = FileHandle.nullDevice
 
-    let collector = ScrcpyStderrCollector(limit: 64 * 1024)
-    stderrPipe.fileHandleForReading.readabilityHandler = { handle in
-      let data = handle.availableData
-      if data.isEmpty {
-        handle.readabilityHandler = nil
-      } else {
-        collector.append(data)
-      }
-    }
+    let stderrCapture = PipeCapture(handle: stderrPipe.fileHandleForReading, limit: 64 * 1024)
 
     let serial = device.serial
-    let expectedStopFlag = StopIntentFlag()
+    let stopFlag = StopIntentFlag()
 
     process.terminationHandler = { [weak self] terminated in
-      stderrPipe.fileHandleForReading.readabilityHandler = nil
-      if let rest = try? stderrPipe.fileHandleForReading.readToEnd(), !rest.isEmpty {
-        collector.append(rest)
-      }
-      let stderrText = String(decoding: collector.snapshot(), as: UTF8.self)
+      stderrCapture.finish()
+      let stderrText = String(decoding: stderrCapture.snapshot(), as: UTF8.self)
       let status = terminated.terminationStatus
-      let userStopped = expectedStopFlag.wasStopped
-      let mappedError: String? = userStopped
-        ? nil
-        : Self.mapErrorMessage(stderr: stderrText, exitCode: status)
+      let mappedError = stopFlag.wasStopped ? nil : Self.mapErrorMessage(stderr: stderrText, exitCode: status)
 
       Task { @MainActor [weak self] in
         guard let self else { return }
-        // Only remove if this exact process still owns the slot.
         if self.sessions[serial]?.process === terminated {
           self.sessions.removeValue(forKey: serial)
         }
@@ -88,30 +74,26 @@ struct ScrcpySessionExit: Sendable, Equatable {
     do {
       try process.run()
     } catch {
-      stderrPipe.fileHandleForReading.readabilityHandler = nil
+      process.terminationHandler = nil
+      stderrCapture.finish()
       throw AdbProcessError.launchFailed(error.localizedDescription)
     }
+    try? stderrPipe.fileHandleForWriting.close()
 
-    stopFlags[serial] = expectedStopFlag
-    sessions[serial] = RunningSession(process: process, stderrPipe: stderrPipe)
+    sessions[serial] = RunningSession(process: process, stderrPipe: stderrPipe, stopFlag: stopFlag)
   }
-
-  private var stopFlags: [String: StopIntentFlag] = [:]
 
   func stop(serial: String) {
     guard let session = sessions.removeValue(forKey: serial) else { return }
-    stopFlags.removeValue(forKey: serial)?.markStopped()
+    session.stopFlag.markStopped()
     terminateProcess(session.process)
   }
 
   func stopAll() {
     let active = sessions
     sessions.removeAll()
-    for flag in stopFlags.values {
-      flag.markStopped()
-    }
-    stopFlags.removeAll()
     for session in active.values {
+      session.stopFlag.markStopped()
       terminateProcess(session.process)
     }
   }
@@ -121,9 +103,7 @@ struct ScrcpySessionExit: Sendable, Equatable {
     let pid = process.processIdentifier
     process.terminate()
     DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.6) {
-      if process.isRunning {
-        kill(pid, SIGKILL)
-      }
+      if process.isRunning { kill(pid, SIGKILL) }
     }
   }
 
@@ -133,25 +113,22 @@ struct ScrcpySessionExit: Sendable, Equatable {
     if lower.contains("unauthorized") {
       return "USB debugging is unauthorized. Tap Allow USB debugging on your phone, then try again."
     }
-    if lower.contains("device offline") || lower.contains("device '\n'") {
+    if lower.contains("device offline") {
       return "This device went offline. Reconnect USB or Wireless ADB and refresh devices."
     }
-    if lower.contains("audio capture") || lower.contains("android 11") || lower.contains("no audio") && lower.contains("error") {
+    if lower.contains("audio capture") || (lower.contains("no audio") && lower.contains("error")) {
       return "Phone audio forwarding requires Android 11 or newer. Turn off Forward phone audio and try again."
     }
-    if lower.contains("h265") || lower.contains("hevc") || lower.contains("mediacodec") || lower.contains("encoder") {
+    if lower.contains("mediacodec") || (lower.contains("encoder") && (lower.contains("error") || lower.contains("failed"))) {
       return "The phone rejected the selected video codec or encoder settings. Switch Video codec to H.264 or lower resolution and try again."
     }
-    if lower.contains("could not find any adb device") || lower.contains("not found") && lower.contains("device") {
+    if lower.contains("could not find any adb device") || (lower.contains("not found") && lower.contains("device")) {
       return "ADB could not find this device. Check the cable or wireless connection and refresh."
     }
-    if lower.contains("address already in use") || lower.contains("port") && lower.contains("failed") {
+    if lower.contains("address already in use") || (lower.contains("port") && lower.contains("failed")) {
       return "Could not forward the ADB socket. Try stopping other scrcpy windows and retry."
     }
-    let lines = stderr
-      .split(whereSeparator: \.isNewline)
-      .map { $0.trimmingCharacters(in: .whitespaces) }
-      .filter { !$0.isEmpty }
+    let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     if let errorLine = lines.last(where: { $0.localizedCaseInsensitiveContains("error:") }) {
       return errorLine
     }
@@ -162,41 +139,13 @@ struct ScrcpySessionExit: Sendable, Equatable {
   }
 }
 
-private final class ScrcpyStderrCollector: @unchecked Sendable {
-  private let lock = NSLock()
-  private let limit: Int
-  private var buffer = Data()
-
-  init(limit: Int) { self.limit = limit }
-
-  func append(_ data: Data) {
-    lock.lock()
-    defer { lock.unlock() }
-    let remaining = limit - buffer.count
-    guard remaining > 0 else { return }
-    buffer.append(data.prefix(remaining))
-  }
-
-  func snapshot() -> Data {
-    lock.lock()
-    defer { lock.unlock() }
-    return buffer
-  }
-}
-
 private final class StopIntentFlag: @unchecked Sendable {
   private let lock = NSLock()
   private var stopped = false
 
-  var wasStopped: Bool {
-    lock.lock()
-    defer { lock.unlock() }
-    return stopped
-  }
+  var wasStopped: Bool { lock.withLock { stopped } }
 
   func markStopped() {
-    lock.lock()
-    stopped = true
-    lock.unlock()
+    lock.withLock { stopped = true }
   }
 }

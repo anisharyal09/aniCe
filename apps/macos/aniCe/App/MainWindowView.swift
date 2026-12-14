@@ -334,8 +334,7 @@ struct MainWindowView: View {
     case .advanced:
       AdvancedView(
         model: advanced,
-        onOpenBuiltInMirroring: { navigation.openFeature(.screenMirroring) },
-        onOpenGuide: { navigation.openGuide(.advancedScrcpy) }
+        onOpenBuiltInMirroring: { navigation.openFeature(.screenMirroring) }
       )
     case .about: aboutContent
     case .settings: settingsContent

@@ -58,17 +58,17 @@ enum RemoteScrcpyMessage: Equatable, Sendable {
       kind = 3
       fields = [.integer(action.rawValue), .text(Self.truncate(deviceModel, limit: 128))]
     }
-    let bytes = try SessionCbor.encode(
+    return try SessionCbor.encode(
       .array([.text(Self.tag), .integer(1), .integer(kind), .array(fields)]),
       maximumBytes: Self.maxBytes
     )
-    guard try Self.decode(bytes) == self else { throw RemoteScrcpyWireError.malformed }
-    return bytes
   }
 
   static func decode(_ bytes: Data) throws -> Self? {
     guard bytes.count <= 4000 else { return nil }
-    guard case .array(let row) = try SessionCbor.decode(bytes), row.first == .text(Self.tag) else {
+    guard let decoded = try? SessionCbor.decode(bytes),
+          case .array(let row) = decoded,
+          row.first == .text(Self.tag) else {
       return nil
     }
     guard bytes.count <= Self.maxBytes,
@@ -112,10 +112,12 @@ enum RemoteScrcpyMessage: Equatable, Sendable {
   private static func truncate(_ value: String, limit: Int) -> String {
     guard value.utf8.count > limit else { return value }
     var out = ""
+    var used = 0
     for ch in value {
-      let next = out + String(ch)
-      if next.utf8.count > limit { break }
-      out = next
+      let size = ch.utf8.count
+      if used + size > limit { break }
+      out.append(ch)
+      used += size
     }
     return out
   }

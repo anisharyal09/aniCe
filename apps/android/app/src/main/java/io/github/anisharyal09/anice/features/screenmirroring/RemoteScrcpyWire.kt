@@ -4,6 +4,7 @@ package io.github.anisharyal09.anice.features.screenmirroring
 
 import io.github.anisharyal09.anice.infrastructure.session.Cbor
 import io.github.anisharyal09.anice.infrastructure.session.SessionCbor
+import io.github.anisharyal09.anice.infrastructure.session.SessionException
 
 enum class RemoteScrcpyState(val code: Long) {
     DISABLED(0),
@@ -62,12 +63,10 @@ sealed interface RemoteScrcpyMessage {
                 Cbor.Text(truncateUtf8(deviceModel, 128)),
             )
         }
-        val bytes = SessionCbor.encode(
+        return SessionCbor.encode(
             Cbor.Array(listOf(Cbor.Text(TAG), Cbor.Integer(1), Cbor.Integer(kind), Cbor.Array(fields))),
             maximumBytes = MAX_BYTES,
         )
-        if (decode(bytes) != this) throw RemoteScrcpyWireException()
-        return bytes
     }
 
     companion object {
@@ -76,7 +75,12 @@ sealed interface RemoteScrcpyMessage {
 
         fun decode(bytes: ByteArray): RemoteScrcpyMessage? {
             if (bytes.size > 4000) return null
-            val row = (SessionCbor.decode(bytes) as? Cbor.Array)?.value ?: return null
+            val decoded = try {
+                SessionCbor.decode(bytes)
+            } catch (_: SessionException) {
+                return null
+            }
+            val row = (decoded as? Cbor.Array)?.value ?: return null
             if ((row.firstOrNull() as? Cbor.Text)?.value != TAG) return null
             if (bytes.size > MAX_BYTES || row.size != 4 || (row[1] as? Cbor.Integer)?.value != 1L) {
                 throw RemoteScrcpyWireException()
@@ -121,11 +125,20 @@ sealed interface RemoteScrcpyMessage {
             if (value.toByteArray(Charsets.UTF_8).size <= maxBytes) return value
             val builder = StringBuilder()
             var used = 0
-            for (ch in value) {
-                val size = ch.toString().toByteArray(Charsets.UTF_8).size
-                if (used + size > maxBytes) break
-                builder.append(ch)
-                used += size
+            var index = 0
+            while (index < value.length) {
+                val cp = Character.codePointAt(value, index)
+                val charCount = Character.charCount(cp)
+                val utf8Size = when {
+                    cp <= 0x7F -> 1
+                    cp <= 0x7FF -> 2
+                    cp <= 0xFFFF -> 3
+                    else -> 4
+                }
+                if (used + utf8Size > maxBytes) break
+                builder.appendCodePoint(cp)
+                used += utf8Size
+                index += charCount
             }
             return builder.toString()
         }

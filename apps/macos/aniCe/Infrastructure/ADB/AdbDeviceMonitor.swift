@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Parses ADB device inventory, executes USB/Wireless ADB commands, and discovers Android Wireless Debugging endpoints.
+import Darwin
 import Foundation
 import Network
 
 enum AdbTransportKind: String, Sendable, Equatable {
   case usb
   case wireless
-
-  var label: String {
-    switch self {
-    case .usb: return "USB"
-    case .wireless: return "Wireless"
-    }
-  }
 }
 
 enum AdbDeviceState: Sendable, Equatable {
@@ -20,15 +14,6 @@ enum AdbDeviceState: Sendable, Equatable {
   case unauthorized
   case offline
   case other(String)
-
-  var label: String {
-    switch self {
-    case .ready: return "Ready"
-    case .unauthorized: return "Allow USB debugging on phone"
-    case .offline: return "Offline"
-    case .other(let raw): return raw.capitalized
-    }
-  }
 }
 
 struct AdbDevice: Identifiable, Sendable, Equatable {
@@ -36,8 +21,6 @@ struct AdbDevice: Identifiable, Sendable, Equatable {
   let state: AdbDeviceState
   let transport: AdbTransportKind
   let model: String?
-  let product: String?
-  let deviceCode: String?
   var friendlyName: String? = nil
 
   var id: String { serial }
@@ -48,16 +31,10 @@ struct AdbDevice: Identifiable, Sendable, Equatable {
   }
 
   var displayName: String {
-    if let friendlyName {
-      let trimmed = friendlyName.trimmingCharacters(in: .whitespacesAndNewlines)
-      if !trimmed.isEmpty, trimmed.lowercased() != "null" {
-        return trimmed
-      }
+    if let friendlyName, let clean = AdbDeviceParser.cleanDisplayName(friendlyName) {
+      return clean
     }
-    if let modelDisplayName {
-      return modelDisplayName
-    }
-    return serial
+    return modelDisplayName ?? serial
   }
 
   var connectionDetail: String {
@@ -68,19 +45,15 @@ struct AdbDevice: Identifiable, Sendable, Equatable {
       }
       return "USB"
     case .wireless:
-      if serial.contains("._adb-tls-") || serial.contains("._adb.") {
-        return "Wi-Fi"
-      }
+      if serial.contains("._adb-tls-") || serial.contains("._adb.") { return "Wi-Fi" }
       if let colon = serial.lastIndex(of: ":") {
-        let host = String(serial[..<colon])
-        return "Wi-Fi · \(host)"
+        return "Wi-Fi · \(serial[..<colon])"
       }
       return "Wi-Fi"
     }
   }
 
-  /// Matches Android's `Build.MODEL` (e.g. `SM-A346E`) against ADB's `model:` token (`SM_A346E`)
-  /// using case-insensitive alphanumeric comparison so a phone can only control its own ADB session.
+  /// Matches Android's `Build.MODEL` (e.g. `SM-A346E`) against ADB's `model:` token (`SM_A346E`).
   func matchesAndroidModel(_ androidModel: String) -> Bool {
     guard let localModel = model else { return false }
     let lhs = Self.normalizedModelKey(localModel)
@@ -116,8 +89,7 @@ enum AdbCommandError: LocalizedError, Equatable {
 
   var errorDescription: String? {
     switch self {
-    case .commandFailed(let detail):
-      return detail
+    case .commandFailed(let detail): return detail
     case .invalidEndpoint(let value):
       return "Enter a valid IP address and port (for example 192.168.1.42:5555), not '\(value)'."
     case .invalidPairingCode:
@@ -129,47 +101,41 @@ enum AdbCommandError: LocalizedError, Equatable {
 }
 
 enum AdbDeviceParser {
+  static func cleanDisplayName(_ raw: String) -> String? {
+    let firstLine = raw.split(whereSeparator: \.isNewline).first.map(String.init) ?? raw
+    let trimmed = firstLine.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, trimmed.lowercased() != "null" else { return nil }
+    return trimmed
+  }
+
   static func parse(_ output: String) -> [AdbDevice] {
     var devices: [AdbDevice] = []
     for rawLine in output.split(whereSeparator: \.isNewline) {
       let line = rawLine.trimmingCharacters(in: .whitespaces)
-      guard !line.isEmpty else { continue }
-      if line.hasPrefix("List of devices") || line.hasPrefix("*") { continue }
+      guard !line.isEmpty,
+            !line.hasPrefix("List of devices"),
+            !line.hasPrefix("*"),
+            !line.hasPrefix("adb server version") else { continue }
 
       let tokens = line.split(whereSeparator: \.isWhitespace).map(String.init)
       guard tokens.count >= 2 else { continue }
       let serial = tokens[0]
-      let rawState = tokens[1]
-
-      let state: AdbDeviceState = switch rawState {
+      let state: AdbDeviceState = switch tokens[1] {
       case "device": .ready
       case "unauthorized": .unauthorized
       case "offline": .offline
-      default: .other(rawState)
+      default: .other(tokens[1])
       }
+      let model = tokens.dropFirst(2)
+        .first { $0.hasPrefix("model:") }
+        .map { String($0.dropFirst("model:".count)) }
 
-      var model: String?
-      var product: String?
-      var deviceCode: String?
-      for token in tokens.dropFirst(2) {
-        if token.hasPrefix("model:") {
-          model = String(token.dropFirst("model:".count))
-        } else if token.hasPrefix("product:") {
-          product = String(token.dropFirst("product:".count))
-        } else if token.hasPrefix("device:") {
-          deviceCode = String(token.dropFirst("device:".count))
-        }
-      }
-
-      let transport: AdbTransportKind = isWirelessSerial(serial) ? .wireless : .usb
       devices.append(
         AdbDevice(
           serial: serial,
           state: state,
-          transport: transport,
-          model: model,
-          product: product,
-          deviceCode: deviceCode
+          transport: isWirelessSerial(serial) ? .wireless : .usb,
+          model: model
         )
       )
     }
@@ -177,9 +143,7 @@ enum AdbDeviceParser {
   }
 
   static func isWirelessSerial(_ serial: String) -> Bool {
-    if serial.contains("._adb-tls-") || serial.contains("._adb.") {
-      return true
-    }
+    if serial.contains("._adb-tls-") || serial.contains("._adb.") { return true }
     if let colon = serial.lastIndex(of: ":"),
        let port = UInt16(serial[serial.index(after: colon)...]),
        port > 0 {
@@ -188,29 +152,31 @@ enum AdbDeviceParser {
     return false
   }
 
-  static func parseWifiIPv4(_ output: String) -> String? {
-    // 1. Prefer `ip route` output containing `src <ip>` on a non-loopback interface.
+  static func parseWifiIPv4(_ output: String, requireWlan: Bool = false) -> String? {
+    var fallback: String?
     for rawLine in output.split(whereSeparator: \.isNewline) {
       let tokens = rawLine.split(whereSeparator: \.isWhitespace).map(String.init)
+      let isWlanLine = tokens.indices.contains(where: { index in
+        tokens[index] == "dev" && index + 1 < tokens.count && tokens[index + 1].hasPrefix("wlan")
+      }) || tokens.contains(where: { $0.hasPrefix("wlan") })
+
+      var candidate: String?
       if let srcIndex = tokens.firstIndex(of: "src"), srcIndex + 1 < tokens.count {
-        let candidate = tokens[srcIndex + 1]
-        if isUsableLanIPv4(candidate) { return candidate }
+        candidate = tokens[srcIndex + 1]
+      } else if let inetIndex = tokens.firstIndex(of: "inet"), inetIndex + 1 < tokens.count {
+        candidate = tokens[inetIndex + 1].split(separator: "/").first.map(String.init)
       }
-      if let inetIndex = tokens.firstIndex(of: "inet"), inetIndex + 1 < tokens.count {
-        let cidr = tokens[inetIndex + 1]
-        let candidate = cidr.split(separator: "/").first.map(String.init) ?? cidr
-        if isUsableLanIPv4(candidate) { return candidate }
-      }
+      guard let ip = candidate, isUsableLanIPv4(ip) else { continue }
+      if isWlanLine { return ip }
+      if !requireWlan, fallback == nil { fallback = ip }
     }
-    return nil
+    return fallback
   }
 
   static func isUsableLanIPv4(_ ip: String) -> Bool {
     let octets = ip.split(separator: ".").compactMap { UInt8($0) }
     guard octets.count == 4 else { return false }
-    if octets[0] == 127 || octets[0] == 0 { return false }
-    if octets[0] == 169 && octets[1] == 254 { return false }
-    return true
+    return octets[0] != 127 && octets[0] != 0 && !(octets[0] == 169 && octets[1] == 254)
   }
 
   static func sanitizeHostPort(_ raw: String) -> String? {
@@ -219,14 +185,21 @@ enum AdbDeviceParser {
     guard let colon = trimmed.lastIndex(of: ":") else { return nil }
     let host = String(trimmed[..<colon])
     let portStr = String(trimmed[trimmed.index(after: colon)...])
-    guard !host.isEmpty, let port = UInt16(portStr), port > 0 else { return nil }
+    guard !host.isEmpty, !host.hasPrefix("-"), let port = UInt16(portStr), port > 0 else { return nil }
+    let validHost: Bool
+    if host.hasPrefix("[") && host.hasSuffix("]") {
+      let inner = host.dropFirst().dropLast()
+      validHost = !inner.isEmpty && inner.allSatisfy { $0.isHexDigit || $0 == ":" }
+    } else {
+      validHost = host.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }
+    }
+    guard validHost else { return nil }
     return "\(host):\(port)"
   }
 
   static func sanitizePairingCode(_ raw: String) -> String? {
     let digits = raw.filter(\.isNumber)
-    guard digits.count == 6 else { return nil }
-    return digits
+    return digits.count == 6 ? digits : nil
   }
 }
 
@@ -237,83 +210,49 @@ struct AdbDeviceController: Sendable {
     self.runner = runner
   }
 
+  private func runAdb(_ adbURL: URL, _ arguments: [String], timeout: Duration = .seconds(8)) async throws -> AdbProcessOutput {
+    try await runner.run(executableURL: adbURL, arguments: arguments, timeout: timeout)
+  }
+
   func listDevices(adbURL: URL) async throws -> [AdbDevice] {
-    let result = try await runner.run(
-      executableURL: adbURL,
-      arguments: ["devices", "-l"],
-      environment: nil,
-      timeout: .seconds(8)
-    )
-    if result.timedOut {
-      throw AdbCommandError.commandFailed("ADB did not respond in time.")
-    }
+    let result = try await runAdb(adbURL, ["devices", "-l"])
+    if result.timedOut { throw AdbCommandError.commandFailed("ADB did not respond in time.") }
     guard result.succeeded else {
-      let message = preferredMessage(result)
-      throw AdbCommandError.commandFailed(message.isEmpty ? "Could not list ADB devices." : message)
+      let msg = preferredMessage(result)
+      throw AdbCommandError.commandFailed(msg.isEmpty ? "Could not list ADB devices." : msg)
     }
     return AdbDeviceParser.parse(result.stdout)
   }
 
   func resolveFriendlyName(adbURL: URL, serial: String) async -> String? {
-    if let deviceName = try? await runner.run(
-      executableURL: adbURL,
-      arguments: ["-s", serial, "shell", "settings", "get", "global", "device_name"],
-      environment: nil,
-      timeout: .seconds(3)
-    ), deviceName.succeeded, let clean = cleanFriendlyName(deviceName.stdout) {
-      return clean
-    }
-    if let marketName = try? await runner.run(
-      executableURL: adbURL,
-      arguments: ["-s", serial, "shell", "getprop", "ro.product.marketname"],
-      environment: nil,
-      timeout: .seconds(3)
-    ), marketName.succeeded, let clean = cleanFriendlyName(marketName.stdout) {
-      return clean
+    for args in [
+      ["-s", serial, "shell", "settings", "get", "global", "device_name"],
+      ["-s", serial, "shell", "getprop", "ro.product.marketname"]
+    ] {
+      if let out = try? await runAdb(adbURL, args, timeout: .seconds(3)),
+         out.succeeded,
+         let clean = AdbDeviceParser.cleanDisplayName(out.stdout) {
+        return clean
+      }
     }
     return nil
   }
 
-  private func cleanFriendlyName(_ raw: String) -> String? {
-    let firstLine = raw.split(whereSeparator: \.isNewline).first.map(String.init) ?? raw
-    let trimmed = firstLine.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty, trimmed.lowercased() != "null" else { return nil }
-    return trimmed
-  }
-
   func switchToWireless(adbURL: URL, serial: String, port: UInt16 = 5555) async throws -> String {
-    let routeOutput = try await runner.run(
-      executableURL: adbURL,
-      arguments: ["-s", serial, "shell", "ip", "route"],
-      environment: nil,
-      timeout: .seconds(6)
-    )
-    var ip = AdbDeviceParser.parseWifiIPv4(routeOutput.stdout)
+    let routeOutput = try await runAdb(adbURL, ["-s", serial, "shell", "ip", "route"], timeout: .seconds(6))
+    var ip = AdbDeviceParser.parseWifiIPv4(routeOutput.stdout, requireWlan: true)
     if ip == nil {
-      let addrOutput = try await runner.run(
-        executableURL: adbURL,
-        arguments: ["-s", serial, "shell", "ip", "-f", "inet", "addr", "show", "wlan0"],
-        environment: nil,
-        timeout: .seconds(6)
-      )
+      let addrOutput = try await runAdb(adbURL, ["-s", serial, "shell", "ip", "-f", "inet", "addr", "show", "wlan0"], timeout: .seconds(6))
       ip = AdbDeviceParser.parseWifiIPv4(addrOutput.stdout)
+        ?? AdbDeviceParser.parseWifiIPv4(routeOutput.stdout)
     }
-    guard let phoneIP = ip else {
-      throw AdbCommandError.wifiAddressUnavailable
-    }
+    guard let phoneIP = ip else { throw AdbCommandError.wifiAddressUnavailable }
 
-    let tcpipResult = try await runner.run(
-      executableURL: adbURL,
-      arguments: ["-s", serial, "tcpip", String(port)],
-      environment: nil,
-      timeout: .seconds(8)
-    )
+    let tcpipResult = try await runAdb(adbURL, ["-s", serial, "tcpip", String(port)])
     guard tcpipResult.succeeded else {
       let msg = preferredMessage(tcpipResult)
       throw AdbCommandError.commandFailed(msg.isEmpty ? "Could not enable wireless ADB on this phone." : msg)
     }
-
-    // Give adbd a short moment to restart in TCP mode before connecting.
     try? await Task.sleep(for: .milliseconds(1200))
 
     let endpoint = "\(phoneIP):\(port)"
@@ -328,16 +267,11 @@ struct AdbDeviceController: Sendable {
     guard let cleanCode = AdbDeviceParser.sanitizePairingCode(code) else {
       throw AdbCommandError.invalidPairingCode
     }
-    let result = try await runner.run(
-      executableURL: adbURL,
-      arguments: ["pair", cleanEndpoint, cleanCode],
-      environment: nil,
-      timeout: .seconds(15)
-    )
-    let combined = "\(result.stdout)\n\(result.stderr)"
+    let result = try await runAdb(adbURL, ["pair", cleanEndpoint, cleanCode], timeout: .seconds(15))
     if result.timedOut {
       throw AdbCommandError.commandFailed("Wireless pairing timed out. Keep the pairing screen open on your phone and try again.")
     }
+    let combined = "\(result.stdout)\n\(result.stderr)"
     if !result.succeeded || combined.localizedCaseInsensitiveContains("failed:") {
       let msg = preferredMessage(result)
       throw AdbCommandError.commandFailed(msg.isEmpty ? "Wireless ADB pairing failed." : msg)
@@ -348,16 +282,9 @@ struct AdbDeviceController: Sendable {
     guard let cleanEndpoint = AdbDeviceParser.sanitizeHostPort(endpoint) else {
       throw AdbCommandError.invalidEndpoint(endpoint)
     }
-    let result = try await runner.run(
-      executableURL: adbURL,
-      arguments: ["connect", cleanEndpoint],
-      environment: nil,
-      timeout: .seconds(10)
-    )
+    let result = try await runAdb(adbURL, ["connect", cleanEndpoint], timeout: .seconds(10))
+    if result.timedOut { throw AdbCommandError.commandFailed("Timed out connecting to \(cleanEndpoint).") }
     let combined = "\(result.stdout)\n\(result.stderr)"
-    if result.timedOut {
-      throw AdbCommandError.commandFailed("Timed out connecting to \(cleanEndpoint).")
-    }
     if !result.succeeded
         || combined.localizedCaseInsensitiveContains("unable to connect")
         || combined.localizedCaseInsensitiveContains("failed to connect")
@@ -368,13 +295,10 @@ struct AdbDeviceController: Sendable {
   }
 
   func disconnectWireless(adbURL: URL, serial: String) async throws {
-    let result = try await runner.run(
-      executableURL: adbURL,
-      arguments: ["disconnect", serial],
-      environment: nil,
-      timeout: .seconds(8)
-    )
-    guard result.succeeded else {
+    let result = try await runAdb(adbURL, ["disconnect", serial])
+    if result.timedOut { throw AdbCommandError.commandFailed("Timed out disconnecting \(serial).") }
+    let combined = "\(result.stdout)\n\(result.stderr)"
+    guard result.succeeded, !combined.localizedCaseInsensitiveContains("error:") else {
       let msg = preferredMessage(result)
       throw AdbCommandError.commandFailed(msg.isEmpty ? "Could not disconnect \(serial)." : msg)
     }
@@ -382,8 +306,7 @@ struct AdbDeviceController: Sendable {
 
   private func preferredMessage(_ output: AdbProcessOutput) -> String {
     let err = output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !err.isEmpty { return err }
-    return output.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+    return err.isEmpty ? output.stdout.trimmingCharacters(in: .whitespacesAndNewlines) : err
   }
 }
 
@@ -392,20 +315,32 @@ struct AdbDeviceController: Sendable {
 @MainActor final class AdbWirelessDiscoveryBrowser: NSObject {
   var onEndpointsChanged: ([AdbDiscoveredEndpoint]) -> Void = { _ in }
 
-  private var pairingBrowser: NWBrowser?
-  private var connectBrowser: NWBrowser?
-  private var resolvers: [String: NetService] = [:]
-  private var serviceKinds: [ObjectIdentifier: (key: String, kind: AdbDiscoveredEndpoint.Kind)] = [:]
+  private var generation: UInt64 = 0
+  nonisolated(unsafe) private var pairingBrowser: NWBrowser?
+  nonisolated(unsafe) private var connectBrowser: NWBrowser?
+  nonisolated(unsafe) private var resolvers: [String: NetService] = [:]
+  private var serviceKinds: [ObjectIdentifier: (key: String, kind: AdbDiscoveredEndpoint.Kind, generation: UInt64)] = [:]
   private var endpointsByKey: [String: AdbDiscoveredEndpoint] = [:]
   private let queue = DispatchQueue(label: "anice.adb.wireless.discovery")
 
+  deinit {
+    pairingBrowser?.cancel()
+    connectBrowser?.cancel()
+    for service in resolvers.values {
+      service.delegate = nil
+      service.stop()
+    }
+  }
+
   func start() {
     stop()
-    pairingBrowser = startBrowser(type: "_adb-tls-pairing._tcp", kind: .pairing)
-    connectBrowser = startBrowser(type: "_adb-tls-connect._tcp", kind: .connect)
+    let current = generation
+    pairingBrowser = startBrowser(type: "_adb-tls-pairing._tcp", kind: .pairing, generation: current)
+    connectBrowser = startBrowser(type: "_adb-tls-connect._tcp", kind: .connect, generation: current)
   }
 
   func stop() {
+    generation &+= 1
     pairingBrowser?.cancel()
     pairingBrowser = nil
     connectBrowser?.cancel()
@@ -420,19 +355,19 @@ struct AdbDeviceController: Sendable {
     onEndpointsChanged([])
   }
 
-  private func startBrowser(type: String, kind: AdbDiscoveredEndpoint.Kind) -> NWBrowser {
-    let descriptor = NWBrowser.Descriptor.bonjour(type: type, domain: "local.")
-    let browser = NWBrowser(for: descriptor, using: .tcp)
+  private func startBrowser(type: String, kind: AdbDiscoveredEndpoint.Kind, generation: UInt64) -> NWBrowser {
+    let browser = NWBrowser(for: .bonjour(type: type, domain: "local."), using: .tcp)
     browser.browseResultsChangedHandler = { [weak self] results, _ in
       Task { @MainActor [weak self] in
-        self?.handleBrowseResults(results, kind: kind)
+        guard let self, self.generation == generation else { return }
+        self.handleBrowseResults(results, kind: kind, generation: generation)
       }
     }
     browser.start(queue: queue)
     return browser
   }
 
-  private func handleBrowseResults(_ results: Set<NWBrowser.Result>, kind: AdbDiscoveredEndpoint.Kind) {
+  private func handleBrowseResults(_ results: Set<NWBrowser.Result>, kind: AdbDiscoveredEndpoint.Kind, generation: UInt64) {
     var activeKeys = Set<String>()
     for result in results {
       guard case .service(let name, let type, let domain, _) = result.endpoint else { continue }
@@ -442,7 +377,7 @@ struct AdbDeviceController: Sendable {
         let service = NetService(domain: domain, type: type, name: name)
         service.delegate = self
         resolvers[key] = service
-        serviceKinds[ObjectIdentifier(service)] = (key, kind)
+        serviceKinds[ObjectIdentifier(service)] = (key, kind, generation)
         service.resolve(withTimeout: 5.0)
       }
     }
@@ -462,36 +397,24 @@ struct AdbDeviceController: Sendable {
 
   private func publish() {
     let sorted = endpointsByKey.values.sorted {
-      if $0.kind != $1.kind { return $0.kind == .pairing }
-      return $0.address < $1.address
+      $0.kind != $1.kind ? $0.kind == .pairing : $0.address < $1.address
     }
     onEndpointsChanged(sorted)
   }
 
   private static func extractIPv4(from addresses: [Data]) -> String? {
-    for data in addresses {
-      var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-      let result: String? = data.withUnsafeBytes { rawBuffer in
-        guard let base = rawBuffer.baseAddress else { return nil }
-        let sockAddr = base.assumingMemoryBound(to: sockaddr.self)
-        guard Int32(sockAddr.pointee.sa_family) == AF_INET else { return nil }
-        let status = getnameinfo(
-          sockAddr,
-          socklen_t(data.count),
-          &hostBuffer,
-          socklen_t(hostBuffer.count),
-          nil,
-          0,
-          NI_NUMERICHOST
-        )
-        guard status == 0 else { return nil }
-        let length = hostBuffer.firstIndex(of: 0) ?? hostBuffer.count
-        let bytes = hostBuffer[..<length].map { UInt8(bitPattern: $0) }
-        return String(decoding: bytes, as: UTF8.self)
+    for data in addresses where data.count >= MemoryLayout<sockaddr_in>.size {
+      let ip: String? = data.withUnsafeBytes { raw in
+        guard let base = raw.baseAddress else { return nil }
+        let addr = base.assumingMemoryBound(to: sockaddr_in.self)
+        guard Int32(addr.pointee.sin_family) == AF_INET else { return nil }
+        var inAddr = addr.pointee.sin_addr
+        var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        guard inet_ntop(AF_INET, &inAddr, &buf, socklen_t(buf.count)) != nil else { return nil }
+        let len = buf.firstIndex(of: 0) ?? buf.count
+        return String(decoding: buf[..<len].map { UInt8(bitPattern: $0) }, as: UTF8.self)
       }
-      if let ip = result, AdbDeviceParser.isUsableLanIPv4(ip) {
-        return ip
-      }
+      if let ip, AdbDeviceParser.isUsableLanIPv4(ip) { return ip }
     }
     return nil
   }
@@ -504,9 +427,14 @@ extension AdbWirelessDiscoveryBrowser: NetServiceDelegate {
     let name = sender.name
     let id = ObjectIdentifier(sender)
     Task { @MainActor [weak self] in
-      guard let self, let info = self.serviceKinds.removeValue(forKey: id) else { return }
-      self.resolvers.removeValue(forKey: info.key)?.stop()
+      guard let self, let info = self.serviceKinds[id], info.generation == self.generation else { return }
+      // Keep resolving if Bonjour delivered IPv6 first; stop only once a usable IPv4 arrives.
       guard port > 0, port <= Int(UInt16.max), let host = Self.extractIPv4(from: addresses) else { return }
+      self.serviceKinds.removeValue(forKey: id)
+      if let service = self.resolvers.removeValue(forKey: info.key) {
+        service.delegate = nil
+        service.stop()
+      }
       self.endpointsByKey[info.key] = AdbDiscoveredEndpoint(
         id: info.key,
         name: name,
@@ -521,8 +449,11 @@ extension AdbWirelessDiscoveryBrowser: NetServiceDelegate {
   nonisolated func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
     let id = ObjectIdentifier(sender)
     Task { @MainActor [weak self] in
-      guard let self, let info = self.serviceKinds.removeValue(forKey: id) else { return }
-      self.resolvers.removeValue(forKey: info.key)?.stop()
+      guard let self, let info = self.serviceKinds.removeValue(forKey: id), info.generation == self.generation else { return }
+      if let service = self.resolvers.removeValue(forKey: info.key) {
+        service.delegate = nil
+        service.stop()
+      }
     }
   }
 }
