@@ -1162,14 +1162,30 @@ final class KeyboardTrackpadTests: XCTestCase {
   }
 
   func testViewerPointerScaleUsesBalancedAccelerationWithoutOverScaling() {
-    XCTAssertEqual(MacKeyboardTrackpadModel.viewerPointerScale(surfaceSize: CGSize(width: 292, height: 635), dragging: false),
-      0.85, accuracy: 0.001)
-    XCTAssertEqual(MacKeyboardTrackpadModel.viewerPointerScale(surfaceSize: CGSize(width: 420, height: 900), dragging: false),
-      0.85, accuracy: 0.001)
-    XCTAssertEqual(MacKeyboardTrackpadModel.viewerPointerScale(surfaceSize: CGSize(width: 200, height: 400), dragging: true),
-      1.15, accuracy: 0.001)
-    XCTAssertEqual(MacKeyboardTrackpadModel.viewerHorizontalSwipeScale(surfaceSize: CGSize(width: 292, height: 635)),
-      2.8, accuracy: 0.001)
+    XCTAssertEqual(MacKeyboardTrackpadModel.viewerPointerScale(dragging: false), 0.85, accuracy: 0.001)
+    XCTAssertEqual(MacKeyboardTrackpadModel.viewerPointerScale(dragging: true), 1.15, accuracy: 0.001)
+    XCTAssertEqual(MacKeyboardTrackpadModel.viewerHorizontalSwipeScale, 2.8, accuracy: 0.001)
+  }
+
+  @MainActor func testStandaloneControlRetainsQueuedVerticalWheelOnScrollEnd() async throws {
+    let peer = try phone("Phone")
+    let transport = FakeKeyboardTrackpadTransport()
+    transport.devices = [paired(peer)]
+    let model = readyModel(peer: peer, transport: transport)
+    defer { model.shutdown() }
+    model.scrollSpeed = .standard
+    model.connect()
+    let owner = KeyboardTrackpadCaptureOwner(presentationID: UUID(), inputID: UUID(), surface: .pad)
+    model.enterPanel(id: owner.presentationID, automaticallyConnect: false, refreshPairedDevices: false)
+    model.requestControl(owner: owner)
+    transport.writes.removeAll()
+
+    // First report fires immediately; second queues within the 60 Hz motion interval right before .ended.
+    model.scrollGesture(deltaX: 0, deltaY: 12, phase: .began, precise: true, momentum: false, owner: owner)
+    model.scrollGesture(deltaX: 0, deltaY: 12, phase: .changed, precise: true, momentum: false, owner: owner)
+    model.scrollGesture(deltaX: 0, deltaY: 0, phase: .ended, precise: true, momentum: false, owner: owner)
+    try await Task.sleep(for: .milliseconds(40))
+    XCTAssertEqual(transport.writes.filter { if case .mouse(_, 0, 0, let w) = $0 { return w > 0 }; return false }.count, 2)
   }
 
   @MainActor func testViewerControlOnlyStaysArmedWhileFocusRemains() async throws {

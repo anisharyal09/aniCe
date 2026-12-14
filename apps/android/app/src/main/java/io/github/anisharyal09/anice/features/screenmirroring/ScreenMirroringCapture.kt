@@ -14,13 +14,15 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.Process
 import android.util.DisplayMetrics
+import android.view.Display
 import android.view.Surface
 import android.view.WindowManager
-import io.github.anisharyal09.anice.BuildConfig
 import io.github.anisharyal09.anice.features.audiosharing.AudioSharingAudioWorker
 import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioCapture
+import io.github.anisharyal09.anice.features.audiosharing.PhoneAudioStopCause
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -187,18 +189,32 @@ internal class ScreenMirroringCapture(
             lastSourceHeight = sourceH
             displayDensityDpi = dpi
             val (codec, profile, surface) = createEncoderWithFallback(sourceW, sourceH)
-            synchronized(lock) {
+            if (closed.get()) {
+                releaseCodecQuietly(codec, surface)
+                return
+            }
+            val display = projection.createVirtualDisplay(
+                "aniCe-screen-mirroring", profile.width, profile.height, dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, workerHandler,
+            ) ?: run {
+                releaseCodecQuietly(codec, surface)
+                throw IllegalStateException("VirtualDisplay could not be created")
+            }
+            val abandoned = synchronized(lock) {
                 if (closed.get()) {
-                    releaseCodecQuietly(codec, surface)
-                    return
+                    true
+                } else {
+                    encoder = codec
+                    inputSurface = surface
+                    activeProfile = profile
+                    virtualDisplay = display
+                    false
                 }
-                encoder = codec
-                inputSurface = surface
-                activeProfile = profile
-                virtualDisplay = projection.createVirtualDisplay(
-                    "aniCe-screen-mirroring", profile.width, profile.height, dpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, workerHandler,
-                ) ?: throw IllegalStateException("VirtualDisplay could not be created")
+            }
+            if (abandoned) {
+                try { display.release() } catch (_: Exception) {}
+                releaseCodecQuietly(codec, surface)
+                return
             }
             if (includeAudio) startAudioCapture()
         } catch (error: Exception) {
@@ -210,8 +226,8 @@ internal class ScreenMirroringCapture(
         try {
             synchronized(lock) {
                 if (closed.get() || audioDisabled) return
-                val native = PhoneAudioCapture(context, projection, ownsProjection = false, onStopped = {
-                    disableAudio()
+                val native = PhoneAudioCapture(context, projection, ownsProjection = false, onStopped = { cause ->
+                    if (cause == PhoneAudioStopCause.REVOKED) closeAudio() else disableAudio()
                 })
                 audioCapture = native
                 val worker = AudioSharingAudioWorker("aniCe mirroring audio capture")
@@ -263,27 +279,33 @@ internal class ScreenMirroringCapture(
 
     private fun reconfigureEncoder(sourceWidth: Int, sourceHeight: Int) {
         try {
-            synchronized(lock) {
+            val (oldCodec, oldSurface, existingDisplay) = synchronized(lock) {
                 if (closed.get()) return
-                virtualDisplay?.surface = null
-                // Some devices have only one available hardware encoder instance.
-                releaseCodecQuietly(encoder, inputSurface)
+                val pair = Triple(encoder, inputSurface, virtualDisplay)
                 encoder = null
                 inputSurface = null
+                pair
             }
+            existingDisplay?.surface = null
+            // Some devices have only one available hardware encoder instance.
+            releaseCodecQuietly(oldCodec, oldSurface)
             val (newCodec, newProfile, newSurface) = createEncoderWithFallback(sourceWidth, sourceHeight)
-            synchronized(lock) {
-                if (closed.get()) {
-                    releaseCodecQuietly(newCodec, newSurface)
-                    return
+            val displayToUpdate = synchronized(lock) {
+                if (closed.get()) null
+                else {
+                    encoder = newCodec
+                    inputSurface = newSurface
+                    activeProfile = newProfile
+                    currentParams = null
+                    virtualDisplay
                 }
-                encoder = newCodec
-                inputSurface = newSurface
-                activeProfile = newProfile
-                currentParams = null
-                virtualDisplay?.resize(newProfile.width, newProfile.height, displayDensityDpi)
-                virtualDisplay?.surface = newSurface
             }
+            if (closed.get()) {
+                releaseCodecQuietly(newCodec, newSurface)
+                return
+            }
+            displayToUpdate?.resize(newProfile.width, newProfile.height, displayDensityDpi)
+            displayToUpdate?.surface = newSurface
         } catch (error: Exception) {
             teardown(ScreenMirroringStopCause.FAILURE, error.message ?: "Screen encoder reconfiguration failed.")
         }
@@ -323,6 +345,7 @@ internal class ScreenMirroringCapture(
         var lastError: Exception? = null
         for (info in MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos) {
             if (!info.isEncoder || !info.isHardwareAccelerated || mime !in info.supportedTypes) continue
+            if (Build.VERSION.SDK_INT >= 29 && info.isAlias) continue
             val caps = info.getCapabilitiesForType(mime)
             if (MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface !in caps.colorFormats) continue
             val videoCapabilities = caps.videoCapabilities ?: continue
@@ -362,10 +385,6 @@ internal class ScreenMirroringCapture(
                     candidate.configure(configuration, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                     surface = candidate.createInputSurface()
                     candidate.start()
-                    if (BuildConfig.MIRRORING_COMPARISON) {
-                        android.util.Log.i("AniCeMirroring", "encoder=${info.name} width=${aligned.width} height=${aligned.height} " +
-                            "target_fps=${aligned.fps} bitrate_bps=${aligned.bitrateBps} pacing=${BuildConfig.MIRRORING_TRANSFER_PACING}")
-                    }
                     return Triple(candidate, aligned, surface)
                 } catch (error: Exception) {
                     releaseCodecQuietly(codec, surface)
@@ -414,10 +433,6 @@ internal class ScreenMirroringCapture(
 
         override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
             if (closed.get() || synchronized(lock) { encoder !== codecRef }) return
-            if (BuildConfig.MIRRORING_COMPARISON) {
-                val latency = runCatching { format.getInteger(MediaFormat.KEY_LATENCY) }.getOrNull() ?: "na"
-                android.util.Log.i("AniCeMirroring", "encoder_latency_frames=$latency")
-            }
             val csd0 = format.getByteBuffer("csd-0")?.let { copyByteBuffer(it) }
             val csd1 = format.getByteBuffer("csd-1")?.let { copyByteBuffer(it) }
             val params = H264Framing.extractParameterSets(csd0, csd1) ?: return
@@ -453,7 +468,7 @@ internal class ScreenMirroringCapture(
                         val avcc = H264Framing.annexBToAvcc(scratch, 0, info.size)
                         if (avcc != null) {
                             avcc.inlineParameterSets?.let { updateCodecConfig(profile, it) }
-                            if (currentParams == null || generation == 0L) return
+                            if (avcc.payload.isEmpty() || currentParams == null || generation == 0L) return
                             val ptsUs = info.presentationTimeUs.coerceAtLeast(0L)
                             callbacks.onEncodedFrame(
                                 ScreenMirroringEncodedFrame(
@@ -482,17 +497,25 @@ internal class ScreenMirroringCapture(
     }
 
     private fun queryDisplayMetrics(): Triple<Int, Int, Int> {
-        val wm = context.getSystemService(WindowManager::class.java)
-        val dpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(120)
-        return if (Build.VERSION.SDK_INT >= 30) {
-            val bounds = wm.maximumWindowMetrics.bounds
-            Triple(bounds.width().coerceAtLeast(320), bounds.height().coerceAtLeast(320), dpi)
-        } else {
-            val metrics = DisplayMetrics()
-            @Suppress("DEPRECATION")
-            wm.defaultDisplay.getRealMetrics(metrics)
-            Triple(metrics.widthPixels.coerceAtLeast(320), metrics.heightPixels.coerceAtLeast(320), dpi)
+        val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+        val displayContext = if (display != null) context.createDisplayContext(display) else context
+        val dpi = displayContext.resources.displayMetrics.densityDpi.coerceAtLeast(120)
+        if (Build.VERSION.SDK_INT >= 30 && display != null) {
+            val windowBounds = runCatching {
+                val windowContext = displayContext.createWindowContext(
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    null,
+                )
+                windowContext.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+            }.getOrNull()
+            if (windowBounds != null) {
+                return Triple(windowBounds.width().coerceAtLeast(320), windowBounds.height().coerceAtLeast(320), dpi)
+            }
         }
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (display ?: context.getSystemService(WindowManager::class.java).defaultDisplay).getRealMetrics(metrics)
+        return Triple(metrics.widthPixels.coerceAtLeast(320), metrics.heightPixels.coerceAtLeast(320), dpi)
     }
 
     private fun copyByteBuffer(buffer: java.nio.ByteBuffer): ByteArray {
@@ -510,7 +533,6 @@ internal class ScreenMirroringCapture(
 
     private fun teardown(cause: ScreenMirroringStopCause, detail: String?) {
         if (!closed.compareAndSet(false, true)) return
-        stopAudio()
         val oldCodec: MediaCodec?
         val oldSurface: Surface?
         val oldDisplay: VirtualDisplay?
@@ -528,16 +550,24 @@ internal class ScreenMirroringCapture(
             activeProfile = null
             outputScratch = null
         }
-        try {
-            if (Build.VERSION.SDK_INT < 34) {
-                context.getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
-            }
-        } catch (_: Exception) {}
-        try { projection.unregisterCallback(projectionCallback) } catch (_: Exception) {}
-        try { oldDisplay?.release() } catch (_: Exception) {}
-        releaseCodecQuietly(oldCodec, oldSurface)
-        try { projection.stop() } catch (_: Exception) {}
-        try { oldThread?.quitSafely() } catch (_: Exception) {}
+        val releaseNative = Runnable {
+            closeAudio()
+            try {
+                if (Build.VERSION.SDK_INT < 34) {
+                    context.getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
+                }
+            } catch (_: Exception) {}
+            try { projection.unregisterCallback(projectionCallback) } catch (_: Exception) {}
+            try { oldDisplay?.release() } catch (_: Exception) {}
+            releaseCodecQuietly(oldCodec, oldSurface)
+            try { projection.stop() } catch (_: Exception) {}
+            try { oldThread?.quitSafely() } catch (_: Exception) {}
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            Thread(releaseNative, "aniCe mirroring teardown").start()
+        } else {
+            releaseNative.run()
+        }
         callbacks.onStopped(cause, detail)
     }
 }

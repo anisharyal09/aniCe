@@ -540,9 +540,7 @@ import OSLog
                  connection.maintenanceRevision.withLock({ $0 }) != self.lastMaintenanceRevision {
                 let snapshot = await connection.maintenanceSnapshot
                 guard op == self.generation, attempt == self.candidate else { return }
-                self.lastMaintenanceRevision = snapshot.revision
-                if snapshot.sinceMillis != nil { self.clearConnectionCheck() }
-                self.channelMaintenanceChanged(snapshot)
+                self.publishMaintenanceSnapshot(snapshot)
               }
               self.maintain(); self.channelCapacityChanged()
             }
@@ -653,11 +651,15 @@ import OSLog
       if let connection, connection.maintenanceRevision.withLock({ $0 }) != lastMaintenanceRevision {
         let snapshot = await connection.maintenanceSnapshot
         guard op == generation, attempt == candidate else { return }
-        lastMaintenanceRevision = snapshot.revision
-        channelMaintenanceChanged(snapshot)
+        publishMaintenanceSnapshot(snapshot)
       }
       _ = await applicationDataReceived(bytes)
     }
+  }
+  private func publishMaintenanceSnapshot(_ snapshot: SessionMaintenanceSnapshot) {
+    lastMaintenanceRevision = snapshot.revision
+    if snapshot.sinceMillis != nil { clearConnectionCheck() }
+    channelMaintenanceChanged(snapshot)
   }
   private func maintain() {
     guard allowing else { return }

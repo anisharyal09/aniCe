@@ -103,9 +103,7 @@ internal class PhoneAudioCapture(
     }
 
     /** Owned capture worker. Stop/close unblocks reads and is reported as a normal end, not a crash. */
-    fun run(emit: (Long, ByteArray) -> Unit) = readPackets { sequence, pcm -> emit(sequence, pcm) }
-
-    private fun readPackets(emit: (Long, ByteArray) -> Unit) {
+    fun run(emit: (Long, ByteArray) -> Unit) {
         val native = synchronized(this) {
             check(!stopped.get()) { "Capture is already stopped" }
             val active = checkNotNull(record) { "Capture is not prepared" }

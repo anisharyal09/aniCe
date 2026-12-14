@@ -1279,6 +1279,7 @@ private struct MousePadSurface: NSViewRepresentable {
     menuBeginObserver = nil
     menuEndObserver = nil
     appActiveObserver = nil
+    menuTracking = false
     observationGeneration &+= 1
     observingModel = false
   }
@@ -1631,8 +1632,7 @@ private struct MousePadSurface: NSViewRepresentable {
     }
     model.scrollGesture(deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
       phase: event.phase, precise: event.hasPreciseScrollingDeltas,
-      momentum: !event.momentumPhase.isEmpty, momentumPhase: event.momentumPhase,
-      surfaceSize: mirroredPeer != nil ? bounds.size : nil, owner: captureOwner)
+      momentum: !event.momentumPhase.isEmpty, momentumPhase: event.momentumPhase, owner: captureOwner)
   }
 
   override func touchesBegan(with event: NSEvent) { trackTouches(event) }
@@ -1698,6 +1698,6 @@ private struct MousePadSurface: NSViewRepresentable {
     guard !consumingArmingGesture, (!blockedTouchSequence || dragging), let model, !model.isScrolling,
       model.isControlling(owner: captureOwner), eventAllowed else { return }
     model.pointerMoved(deltaX: event.deltaX, deltaY: model.reverseVerticalPointer ? -event.deltaY : event.deltaY,
-      surfaceSize: mirroredPeer != nil ? bounds.size : nil, owner: captureOwner)
+      owner: captureOwner)
   }
 }

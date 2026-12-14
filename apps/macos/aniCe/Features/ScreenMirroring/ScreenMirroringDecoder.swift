@@ -24,6 +24,12 @@ final class ScreenMirroringDecoder: @unchecked Sendable {
   private var session: VTDecompressionSession?
   private var formatDescription: CMVideoFormatDescription?
 
+  deinit {
+    if let existing = session {
+      VTDecompressionSessionInvalidate(existing)
+    }
+  }
+
   func configure(width: Int, height: Int, sps: Data, pps: Data) async throws {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
       queue.async {

@@ -14,15 +14,6 @@ final class ScreenMirroringMetalView: NSView {
   private var frameEpoch = 0
   var inputOverlay: NSView?
   var onFirstPresentation: (() -> Void)?
-  var presentationMeasurementStart: CFTimeInterval?
-  private var previousPresentation: CFTimeInterval?
-  private var measurementWindowStart: CFTimeInterval = 0
-  private var presentationIntervals = 0
-  private var longestPresentationGap: CFTimeInterval = 0
-  private var decodeAttempts = 0
-  private var decodeFailures = 0
-  private var longestDecodeTime: CFTimeInterval = 0
-  private static let presentationLog = Logger(subsystem: MacAppStorage.previewBundleIdentifier, category: "ScreenMirroring")
   var isAvailable: Bool { renderer.isAvailable }
 
   override init(frame frameRect: NSRect) {
@@ -62,6 +53,7 @@ final class ScreenMirroringMetalView: NSView {
     let rotationChanged = latestRotation != rotation
     latestPixelBuffer = pixelBuffer
     latestRotation = rotation
+    if renderer.layer.isHidden { renderer.layer.isHidden = false }
     if geometryChanged || rotationChanged { layoutInputOverlay() }
     scheduleRender()
   }
@@ -70,6 +62,7 @@ final class ScreenMirroringMetalView: NSView {
     frameEpoch = renderer.invalidate()
     latestPixelBuffer = nil
     latestRotation = 0
+    renderer.layer.isHidden = true
   }
 
   func scheduleRender() {
@@ -79,51 +72,19 @@ final class ScreenMirroringMetalView: NSView {
       return
     }
     let epoch = frameEpoch
-    let watch = onFirstPresentation != nil || presentationMeasurementStart != nil
+    let watch = onFirstPresentation != nil
     renderer.enqueue(
       ScreenMirroringDecodedImage(pixelBuffer: buffer),
       rotation: latestRotation,
       epoch: epoch,
       visible: visible,
       watchPresentation: watch
-    ) { [weak self] time in
+    ) { [weak self] in
       guard let self, self.frameEpoch == epoch else { return }
-      self.didPresent(at: time)
+      let notify = self.onFirstPresentation
+      self.onFirstPresentation = nil
+      notify?()
     }
-  }
-
-  private func didPresent(at time: CFTimeInterval) {
-    let notify = onFirstPresentation
-    onFirstPresentation = nil
-    notify?()
-    guard let started = presentationMeasurementStart else { return }
-    guard let previous = previousPresentation else {
-      previousPresentation = time
-      measurementWindowStart = time
-      Self.presentationLog.notice("first_frame_ms=\(max(0, (time - started) * 1000), format: .fixed(precision: 1), privacy: .public)")
-      return
-    }
-    guard time > previous else { return }
-    previousPresentation = time
-    presentationIntervals += 1
-    longestPresentationGap = max(longestPresentationGap, time - previous)
-    let elapsed = time - measurementWindowStart
-    guard elapsed >= 5 else { return }
-    let fps = Double(presentationIntervals) / elapsed
-    let gapMilliseconds = longestPresentationGap * 1000
-    Self.presentationLog.notice("presented_fps=\(fps, format: .fixed(precision: 1), privacy: .public) max_gap_ms=\(gapMilliseconds, format: .fixed(precision: 1), privacy: .public) decode_attempts=\(self.decodeAttempts, privacy: .public) decode_failures=\(self.decodeFailures, privacy: .public) decode_wait_max_ms=\(self.longestDecodeTime * 1000, format: .fixed(precision: 1), privacy: .public)")
-    measurementWindowStart = time
-    presentationIntervals = 0
-    longestPresentationGap = 0
-    decodeAttempts = 0
-    decodeFailures = 0
-    longestDecodeTime = 0
-  }
-
-  func recordDecodeTime(_ duration: CFTimeInterval, succeeded: Bool) {
-    decodeAttempts += 1
-    if !succeeded { decodeFailures += 1 }
-    longestDecodeTime = max(longestDecodeTime, duration)
   }
 
   private func layoutInputOverlay() {
@@ -177,33 +138,39 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
     var visible = true
     var drainScheduled = false
     var watchPresentation = false
-    var presented: (@MainActor @Sendable (CFTimeInterval) -> Void)?
+    var presented: (@MainActor @Sendable () -> Void)?
+  }
+  private enum SubmitResult {
+    case rendered(Int)
+    case retryDrawable
+    case aborted
   }
   private struct FrameResources: @unchecked Sendable {
     let image: ScreenMirroringDecodedImage
-    let primaryTexture: CVMetalTexture
-    let secondaryTexture: CVMetalTexture?
+    let yTexture: CVMetalTexture
+    let cbcrTexture: CVMetalTexture
   }
+
+  private static let maxDrawableRetries = 15
+  @MainActor private static var cachedNV12Pipelines: [UInt64: MTLRenderPipelineState] = [:]
 
   let layer = CAMetalLayer()
   private let queue = DispatchQueue(label: "io.github.anisharyal09.anice.mirroring-render", qos: .userInteractive)
   private let state = OSAllocatedUnfairLock(initialState: State())
   private let commandQueue: MTLCommandQueue?
-  private let bgraPipelineState: MTLRenderPipelineState?
   private let nv12PipelineState: MTLRenderPipelineState?
   private let textureCache: CVMetalTextureCache?
   private var submittedSinceFlush = 0
+  private var consecutiveDrawableRetries = 0
 
   var isAvailable: Bool {
-    commandQueue != nil && bgraPipelineState != nil && nv12PipelineState != nil && textureCache != nil
+    commandQueue != nil && nv12PipelineState != nil && textureCache != nil
   }
 
   @MainActor init() {
     let device = MTLCreateSystemDefaultDevice()
     commandQueue = device?.makeCommandQueue()
-    let pipelines = device.flatMap { Self.makePipelineStates(device: $0) }
-    bgraPipelineState = pipelines?.bgra
-    nv12PipelineState = pipelines?.nv12
+    nv12PipelineState = device.flatMap { Self.nv12Pipeline(for: $0) }
     var cache: CVMetalTextureCache?
     if let device { CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &cache) }
     textureCache = cache
@@ -235,7 +202,7 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
     epoch: Int,
     visible: Bool,
     watchPresentation: Bool,
-    presented: @escaping @MainActor @Sendable (CFTimeInterval) -> Void
+    presented: @escaping @MainActor @Sendable () -> Void
   ) {
     let shouldSchedule = state.withLock { state -> Bool in
       guard state.epoch == epoch else { return false }
@@ -273,7 +240,7 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
 
   private func drainRenderLoop() {
     while true {
-      let work = state.withLock { state -> (epoch: Int, watch: Bool, presented: (@MainActor @Sendable (CFTimeInterval) -> Void)?)? in
+      let work = state.withLock { state -> (epoch: Int, watch: Bool, presented: (@MainActor @Sendable () -> Void)?)? in
         guard state.visible, let latest = state.latest, latest.revision != state.renderedRevision else {
           state.drainScheduled = false
           return nil
@@ -281,10 +248,31 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
         return (state.epoch, state.watchPresentation, state.presented)
       }
       guard let work else { return }
-      let renderedRevision: Int? = autoreleasepool {
+      let result: SubmitResult = autoreleasepool {
         submit(epoch: work.epoch, watchPresentation: work.watch, presented: work.presented)
       }
-      guard let renderedRevision else {
+      let renderedRevision: Int
+      switch result {
+      case .rendered(let revision):
+        consecutiveDrawableRetries = 0
+        renderedRevision = revision
+      case .retryDrawable:
+        consecutiveDrawableRetries += 1
+        let canRetry = consecutiveDrawableRetries <= Self.maxDrawableRetries
+        let retry = state.withLock { state -> Bool in
+          let shouldRetry = canRetry && state.epoch == work.epoch && state.visible &&
+            state.latest != nil && state.latest?.revision != state.renderedRevision
+          if !shouldRetry { state.drainScheduled = false }
+          return shouldRetry
+        }
+        if retry {
+          queue.asyncAfter(deadline: .now() + .milliseconds(16)) { [weak self] in self?.drainRenderLoop() }
+        } else {
+          consecutiveDrawableRetries = 0
+        }
+        return
+      case .aborted:
+        consecutiveDrawableRetries = 0
         state.withLock { $0.drainScheduled = false }
         return
       }
@@ -305,57 +293,32 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
   private func submit(
     epoch: Int,
     watchPresentation: Bool,
-    presented: (@MainActor @Sendable (CFTimeInterval) -> Void)?
-  ) -> Int? {
-    guard state.withLock({ $0.epoch == epoch }), let commandQueue, let textureCache,
-      let drawable = layer.nextDrawable() else { return nil }
-    // Drawing may have been blocked. Sample the newest frame only once a drawable is available.
-    guard let frame = state.withLock({ $0.epoch == epoch ? $0.latest : nil }) else { return nil }
+    presented: (@MainActor @Sendable () -> Void)?
+  ) -> SubmitResult {
+    guard state.withLock({ $0.epoch == epoch }), let commandQueue, let nv12PipelineState, let textureCache else {
+      return .aborted
+    }
+    guard let drawable = layer.nextDrawable() else { return .retryDrawable }
+    guard let frame = state.withLock({ $0.epoch == epoch ? $0.latest : nil }) else { return .aborted }
     let buffer = frame.image.pixelBuffer
     let pixelFormat = CVPixelBufferGetPixelFormatType(buffer)
-    let isNV12 = pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
-      pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+    guard pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
+      pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange else { return .aborted }
 
-    let pipelineState: MTLRenderPipelineState
-    let primaryCVTexture: CVMetalTexture
-    var secondaryCVTexture: CVMetalTexture?
     let texWidth = CVPixelBufferGetWidth(buffer)
     let texHeight = CVPixelBufferGetHeight(buffer)
-    let primaryTexture: MTLTexture
-    var secondaryTexture: MTLTexture?
-
-    if isNV12 {
-      guard let nv12PipelineState else { return nil }
-      var yCVTex: CVMetalTexture?
-      var cbcrCVTex: CVMetalTexture?
-      let yWidth = CVPixelBufferGetWidthOfPlane(buffer, 0)
-      let yHeight = CVPixelBufferGetHeightOfPlane(buffer, 0)
-      let cbcrWidth = CVPixelBufferGetWidthOfPlane(buffer, 1)
-      let cbcrHeight = CVPixelBufferGetHeightOfPlane(buffer, 1)
-      let yStatus = CVMetalTextureCacheCreateTextureFromImage(
-        kCFAllocatorDefault, textureCache, buffer, nil, .r8Unorm, yWidth, yHeight, 0, &yCVTex)
-      let cbcrStatus = CVMetalTextureCacheCreateTextureFromImage(
-        kCFAllocatorDefault, textureCache, buffer, nil, .rg8Unorm, cbcrWidth, cbcrHeight, 1, &cbcrCVTex)
-      guard yStatus == kCVReturnSuccess, cbcrStatus == kCVReturnSuccess,
-        let yCVTex, let cbcrCVTex,
-        let yMetalTex = CVMetalTextureGetTexture(yCVTex),
-        let cbcrMetalTex = CVMetalTextureGetTexture(cbcrCVTex) else { return nil }
-      pipelineState = nv12PipelineState
-      primaryCVTexture = yCVTex
-      secondaryCVTexture = cbcrCVTex
-      primaryTexture = yMetalTex
-      secondaryTexture = cbcrMetalTex
-    } else {
-      guard let bgraPipelineState else { return nil }
-      var cvTexture: CVMetalTexture?
-      let status = CVMetalTextureCacheCreateTextureFromImage(
-        kCFAllocatorDefault, textureCache, buffer, nil, .bgra8Unorm, texWidth, texHeight, 0, &cvTexture)
-      guard status == kCVReturnSuccess, let cvTexture,
-        let metalTex = CVMetalTextureGetTexture(cvTexture) else { return nil }
-      pipelineState = bgraPipelineState
-      primaryCVTexture = cvTexture
-      primaryTexture = metalTex
-    }
+    var yCVTex: CVMetalTexture?
+    var cbcrCVTex: CVMetalTexture?
+    let yStatus = CVMetalTextureCacheCreateTextureFromImage(
+      kCFAllocatorDefault, textureCache, buffer, nil, .r8Unorm,
+      CVPixelBufferGetWidthOfPlane(buffer, 0), CVPixelBufferGetHeightOfPlane(buffer, 0), 0, &yCVTex)
+    let cbcrStatus = CVMetalTextureCacheCreateTextureFromImage(
+      kCFAllocatorDefault, textureCache, buffer, nil, .rg8Unorm,
+      CVPixelBufferGetWidthOfPlane(buffer, 1), CVPixelBufferGetHeightOfPlane(buffer, 1), 1, &cbcrCVTex)
+    guard yStatus == kCVReturnSuccess, cbcrStatus == kCVReturnSuccess,
+      let yCVTex, let cbcrCVTex,
+      let yMetalTex = CVMetalTextureGetTexture(yCVTex),
+      let cbcrMetalTex = CVMetalTextureGetTexture(cbcrCVTex) else { return .aborted }
 
     let pass = MTLRenderPassDescriptor()
     pass.colorAttachments[0].texture = drawable.texture
@@ -363,7 +326,7 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
     pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
     pass.colorAttachments[0].storeAction = .store
     guard let commandBuffer = commandQueue.makeCommandBuffer(),
-      let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+      let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return .aborted }
 
     let sideways = frame.rotation == 90 || frame.rotation == 270
     let fit = ScreenMirroringMetalView.aspectFitRect(contentWidth: CGFloat(sideways ? texHeight : texWidth),
@@ -371,51 +334,34 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
       containerWidth: CGFloat(drawable.texture.width), containerHeight: CGFloat(drawable.texture.height))
     encoder.setViewport(MTLViewport(originX: Double(fit.minX), originY: Double(fit.minY),
       width: Double(fit.width), height: Double(fit.height), znear: 0, zfar: 1))
-    encoder.setRenderPipelineState(pipelineState)
+    encoder.setRenderPipelineState(nv12PipelineState)
     var rotIndex = UInt32((frame.rotation / 90) % 4)
     encoder.setVertexBytes(&rotIndex, length: MemoryLayout<UInt32>.size, index: 0)
-    encoder.setFragmentTexture(primaryTexture, index: 0)
-    if let secondaryTexture {
-      encoder.setFragmentTexture(secondaryTexture, index: 1)
-      var fullRange: UInt32 = pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ? 1 : 0
-      encoder.setFragmentBytes(&fullRange, length: MemoryLayout<UInt32>.size, index: 0)
-    }
+    encoder.setFragmentTexture(yMetalTex, index: 0)
+    encoder.setFragmentTexture(cbcrMetalTex, index: 1)
+    var fullRange: UInt32 = pixelFormat == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ? 1 : 0
+    encoder.setFragmentBytes(&fullRange, length: MemoryLayout<UInt32>.size, index: 0)
     encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
     encoder.endEncoding()
 
-    // Keep the Core Video surface alive until Metal has finished sampling it, without bouncing to Main.
-    let resources = FrameResources(
-      image: frame.image,
-      primaryTexture: primaryCVTexture,
-      secondaryTexture: secondaryCVTexture)
-    commandBuffer.addCompletedHandler { _ in
-      withExtendedLifetime(resources) {}
-    }
+    let resources = FrameResources(image: frame.image, yTexture: yCVTex, cbcrTexture: cbcrCVTex)
+    commandBuffer.addCompletedHandler { _ in withExtendedLifetime(resources) {} }
     if watchPresentation, let presented {
-      drawable.addPresentedHandler { drawable in
-        let time = drawable.presentedTime
-        if time > 0 { DispatchQueue.main.async { presented(time) } }
-      }
+      drawable.addPresentedHandler { _ in DispatchQueue.main.async { presented() } }
     }
     commandBuffer.present(drawable)
-    // The worker owns the command buffer; the lock orders submission against clear().
-    let committed = state.withLockUnchecked {
-      guard $0.epoch == epoch else { return false }
-      commandBuffer.commit()
-      return true
-    }
-    guard committed else { return nil }
+    guard state.withLock({ $0.epoch == epoch }) else { return .aborted }
+    commandBuffer.commit()
     submittedSinceFlush += 1
     if submittedSinceFlush >= 120 {
       submittedSinceFlush = 0
       CVMetalTextureCacheFlush(textureCache, 0)
     }
-    return frame.revision
+    return .rendered(frame.revision)
   }
 
-  private static func makePipelineStates(
-    device: MTLDevice
-  ) -> (bgra: MTLRenderPipelineState, nv12: MTLRenderPipelineState)? {
+  @MainActor private static func nv12Pipeline(for device: MTLDevice) -> MTLRenderPipelineState? {
+    if let cached = cachedNV12Pipelines[device.registryID] { return cached }
     let source = """
     #include <metal_stdlib>
     using namespace metal;
@@ -427,34 +373,19 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
 
     vertex VertexOut sm_vertex(uint vid [[vertex_id]], constant uint &rotation [[buffer(0)]]) {
       const float2 positions[4] = {
-        float2(-1.0, -1.0),
-        float2( 1.0, -1.0),
-        float2(-1.0,  1.0),
-        float2( 1.0,  1.0)
+        float2(-1.0, -1.0), float2( 1.0, -1.0), float2(-1.0,  1.0), float2( 1.0,  1.0)
       };
       const float2 baseUV[4] = {
-        float2(0.0, 1.0),
-        float2(1.0, 1.0),
-        float2(0.0, 0.0),
-        float2(1.0, 0.0)
+        float2(0.0, 1.0), float2(1.0, 1.0), float2(0.0, 0.0), float2(1.0, 0.0)
       };
       float2 uv = baseUV[vid];
-      if (rotation == 1) {
-        uv = float2(uv.y, 1.0 - uv.x);
-      } else if (rotation == 2) {
-        uv = float2(1.0 - uv.x, 1.0 - uv.y);
-      } else if (rotation == 3) {
-        uv = float2(1.0 - uv.y, uv.x);
-      }
+      if (rotation == 1) { uv = float2(uv.y, 1.0 - uv.x); }
+      else if (rotation == 2) { uv = float2(1.0 - uv.x, 1.0 - uv.y); }
+      else if (rotation == 3) { uv = float2(1.0 - uv.y, uv.x); }
       VertexOut out;
       out.position = float4(positions[vid], 0.0, 1.0);
       out.texCoord = uv;
       return out;
-    }
-
-    fragment float4 sm_fragment_bgra(VertexOut in [[stage_in]], texture2d<float> tex [[texture(0)]]) {
-      constexpr sampler s(mag_filter::linear, min_filter::linear, address::clamp_to_edge);
-      return tex.sample(s, in.texCoord);
     }
 
     fragment float4 sm_fragment_nv12(
@@ -476,18 +407,13 @@ private final class ScreenMirroringMetalRenderer: @unchecked Sendable {
     """
     guard let library = try? device.makeLibrary(source: source, options: nil),
       let vert = library.makeFunction(name: "sm_vertex"),
-      let fragBGRA = library.makeFunction(name: "sm_fragment_bgra"),
       let fragNV12 = library.makeFunction(name: "sm_fragment_nv12") else { return nil }
-    let bgraDescriptor = MTLRenderPipelineDescriptor()
-    bgraDescriptor.vertexFunction = vert
-    bgraDescriptor.fragmentFunction = fragBGRA
-    bgraDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-    let nv12Descriptor = MTLRenderPipelineDescriptor()
-    nv12Descriptor.vertexFunction = vert
-    nv12Descriptor.fragmentFunction = fragNV12
-    nv12Descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-    guard let bgra = try? device.makeRenderPipelineState(descriptor: bgraDescriptor),
-      let nv12 = try? device.makeRenderPipelineState(descriptor: nv12Descriptor) else { return nil }
-    return (bgra, nv12)
+    let descriptor = MTLRenderPipelineDescriptor()
+    descriptor.vertexFunction = vert
+    descriptor.fragmentFunction = fragNV12
+    descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+    guard let pipeline = try? device.makeRenderPipelineState(descriptor: descriptor) else { return nil }
+    cachedNV12Pipelines[device.registryID] = pipeline
+    return pipeline
   }
 }

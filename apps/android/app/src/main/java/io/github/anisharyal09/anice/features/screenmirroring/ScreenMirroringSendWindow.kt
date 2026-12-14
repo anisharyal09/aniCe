@@ -10,28 +10,7 @@ data class ScreenMirroringEncodedFrame(
     val isKeyframe: Boolean,
     val payload: ByteArray,
     val encodedAtNanos: Long = 0L,
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is ScreenMirroringEncodedFrame) return false
-        return generation == other.generation &&
-            sequence == other.sequence &&
-            ptsUs == other.ptsUs &&
-            isKeyframe == other.isKeyframe &&
-            payload.contentEquals(other.payload) &&
-            encodedAtNanos == other.encodedAtNanos
-    }
-
-    override fun hashCode(): Int {
-        var result = generation.hashCode()
-        result = 31 * result + sequence.hashCode()
-        result = 31 * result + ptsUs.hashCode()
-        result = 31 * result + isKeyframe.hashCode()
-        result = 31 * result + payload.contentHashCode()
-        result = 31 * result + encodedAtNanos.hashCode()
-        return result
-    }
-}
+)
 
 /**
  * Tracks unacknowledged in-flight video frames (max 4 frames / 384 KiB) plus up to 2 unsent
@@ -43,7 +22,7 @@ internal class ScreenMirroringSendWindow(
     private val maxInFlightBytes: Int = MAX_IN_FLIGHT_BYTES,
     private val maxPendingFrames: Int = MAX_PENDING_FRAMES,
 ) {
-    private data class InFlightEntry(val sequence: Long, val bytes: Int, val takenAtNanos: Long)
+    private data class InFlightEntry(val sequence: Long, val bytes: Int)
 
     private val inFlight = ArrayDeque<InFlightEntry>()
     private var inFlightBytes = 0
@@ -161,49 +140,31 @@ internal class ScreenMirroringSendWindow(
         if (frame.isKeyframe || frame.encodedAtNanos == 0L ||
             nowNanos - frame.encodedAtNanos <= MAX_PENDING_AGE_NANOS
         ) return false
-        val newest = pending.lastOrNull()
-        if (newest?.frame?.isKeyframe == true) {
-            if (pending.size > 1) droppedFrames += pending.size - 1
-            pending.clear()
-            pending.addLast(newest)
-            awaitingKeyframe = false
-            discontinuityPending = false
-            return false
-        }
-        droppedFrames += pending.size
-        pending.clear()
         return requestKeyframe()
     }
 
     fun takeNextToSend(
-        nowNanos: Long = 0,
         maxFrames: Int = maxInFlightFrames,
         maxBytes: Int = maxInFlightBytes,
     ): DequeuedFrame? {
         if (!canSendNext(maxFrames, maxBytes)) return null
         val next = pending.removeFirstOrNull() ?: return null
         val bytes = reservedBytes(next.frame)
-        inFlight.addLast(InFlightEntry(next.frame.sequence, bytes, nowNanos))
+        inFlight.addLast(InFlightEntry(next.frame.sequence, bytes))
         inFlightBytes += bytes
         return next
     }
 
-    fun acknowledge(generation: Long, ackSequence: Long, nowNanos: Long = 0): Long {
-        if (generation != currentGeneration) return 0
-        var oldestAcknowledgedNanos = 0L
+    fun acknowledge(generation: Long, ackSequence: Long) {
+        if (generation != currentGeneration) return
         while (inFlight.isNotEmpty() && inFlight.first().sequence <= ackSequence) {
             val removed = inFlight.removeFirst()
             inFlightBytes = (inFlightBytes - removed.bytes).coerceAtLeast(0)
-            if (removed.takenAtNanos != 0L && nowNanos > removed.takenAtNanos) {
-                oldestAcknowledgedNanos = maxOf(oldestAcknowledgedNanos, nowNanos - removed.takenAtNanos)
-            }
         }
-        return oldestAcknowledgedNanos
     }
 
     val inFlightCount get() = inFlight.size
     val inFlightByteCount get() = inFlightBytes
-    val hasPending get() = pending.isNotEmpty()
     val isAwaitingKeyframe get() = awaitingKeyframe
 
     private fun reservedBytes(frame: ScreenMirroringEncodedFrame) = frame.payload.size + FRAME_ENVELOPE_BUDGET

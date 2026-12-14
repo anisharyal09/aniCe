@@ -64,22 +64,11 @@ struct AniCeApp: App {
     let playback = MacPlaybackModel()
     _playback = State(initialValue: playback)
     let identity = IdentityAssembly.makeModel()
-    #if DEBUG && ANICE_PREVIEW
-    let mirroringComparison = ProcessInfo.processInfo.environment["ANICE_MIRRORING_TRANSFER_PACING"]
-      .flatMap(MacTransferModel.ScreenMirroringTransferPacing.init(rawValue:))
-    if let mirroringComparison {
-      Logger(subsystem: MacAppStorage.previewBundleIdentifier, category: "ScreenMirroring")
-        .notice("pacing=\(mirroringComparison.rawValue, privacy: .public)")
-    }
-    #else
-    let mirroringComparison: MacTransferModel.ScreenMirroringTransferPacing? = nil
-    #endif
     let transfer = MacTransferModel(recoveryURL: IdentityView.isTesting ? nil : MacAppStorage.applicationSupport
       .appendingPathComponent("Transfers/checkpoint.json"), identity: identity.service,
       notificationPreferences: TransferNotificationPreferences(storage: .standard),
       autoReceivePreferences: TransferAutoReceivePreferences(storage: .standard),
-      receiveDestinationPreferences: TransferReceiveDestinationPreferences(storage: .standard),
-      screenMirroringPacing: mirroringComparison ?? .lowLatency)
+      receiveDestinationPreferences: TransferReceiveDestinationPreferences(storage: .standard))
     _transfer = State(initialValue: transfer)
     let edgeDrop = MacEdgeDropController(model: transfer, preferences: EdgeDropPreferences(storage: .standard))
     _edgeDrop = State(initialValue: edgeDrop)
@@ -113,7 +102,7 @@ struct AniCeApp: App {
     let keyboardTrackpad = MacKeyboardTrackpadModel(preferences: .standard)
     _keyboardTrackpad = State(initialValue: keyboardTrackpad)
     let screenMirroring = MacScreenMirroringModel(windowFactory: {
-      ScreenMirroringWindowController(measurePresentation: mirroringComparison != nil, keyboardTrackpad: keyboardTrackpad)
+      ScreenMirroringWindowController(keyboardTrackpad: keyboardTrackpad)
     })
     _screenMirroring = State(initialValue: screenMirroring)
     let advanced = MacAdvancedModel()
@@ -263,6 +252,7 @@ struct AniCeApp: App {
       audioSharing.stop(reason: 7, message: "Trust changed.", notify: false)
       phoneAudio.invalidate()
       screenMirroring.invalidate()
+      advanced.invalidate()
       PeerNames.shared.invalidate()
       connectionPause.clear()
       transfer.invalidate()
@@ -280,6 +270,7 @@ struct AniCeApp: App {
       audioSharing.stop(reason: 7, message: "Local identity changed.", notify: false)
       phoneAudio.invalidate()
       screenMirroring.invalidate()
+      advanced.invalidate()
       PeerNames.shared.invalidate()
       connectionPause.clear()
       dndSync.removeSelections()

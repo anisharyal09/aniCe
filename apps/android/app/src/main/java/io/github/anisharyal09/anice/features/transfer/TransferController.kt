@@ -112,7 +112,6 @@ class TransferController(
     internal val recoveryIdentity: suspend () -> String = {
         (context as io.github.anisharyal09.anice.AniCeApplication).identityService.getOrCreateIdentity().identity.fingerprint
     },
-    private val screenMirroringPacing: ScreenMirroringTransferPacing = ScreenMirroringTransferPacing.LOW_LATENCY,
 ) : WorkerFeatureHandler {
 
     var state by mutableStateOf<TransferState>(TransferState.Idle); internal set
@@ -325,11 +324,6 @@ class TransferController(
     internal var peerMaxWindow: Long = 64L
     internal var sendWindow: TransferSendWindow? = null
     internal enum class LowLatencyMediaOwner { AUDIO_SHARING, SCREEN_MIRRORING }
-    enum class ScreenMirroringTransferPacing(val chunkBytes: Long, val creditBytes: Long) {
-        STANDARD(Long.MAX_VALUE, Long.MAX_VALUE),
-        BALANCED(131072, 524288),
-        LOW_LATENCY(65536, 131072),
-    }
     @Volatile private var lowLatencyMediaOwners = emptySet<LowLatencyMediaOwner>()
     private val listeningPacing = ListeningTransferPacing()
     @Volatile private var listeningCreditBytes = 131072L
@@ -339,15 +333,12 @@ class TransferController(
     @Volatile internal var mediaPacingRevision = 0
         private set
     private val listeningActive get() = LowLatencyMediaOwner.AUDIO_SHARING in lowLatencyMediaOwners
-    private val mirroringPacing get() =
-        if (LowLatencyMediaOwner.SCREEN_MIRRORING in lowLatencyMediaOwners) screenMirroringPacing
-        else ScreenMirroringTransferPacing.STANDARD
-    private val pacedLan get() = activeChannel?.descriptor?.transport == "lan" &&
-        (listeningActive || mirroringPacing != ScreenMirroringTransferPacing.STANDARD)
+    private val mirroringActive get() = LowLatencyMediaOwner.SCREEN_MIRRORING in lowLatencyMediaOwners
+    private val pacedLan get() = activeChannel?.descriptor?.transport == "lan" && (listeningActive || mirroringActive)
     private val mediaCreditBytes get() =
-        minOf(mirroringPacing.creditBytes, if (listeningActive) listeningCreditBytes else Long.MAX_VALUE)
+        minOf(if (mirroringActive) 131072L else Long.MAX_VALUE, if (listeningActive) listeningCreditBytes else Long.MAX_VALUE)
     private val mediaChunkBytes get() =
-        minOf(mirroringPacing.chunkBytes, if (listeningActive) maxOf(65536, listeningCreditBytes / 8) else Long.MAX_VALUE)
+        minOf(if (mirroringActive) 65536L else Long.MAX_VALUE, if (listeningActive) maxOf(65536, listeningCreditBytes / 8) else Long.MAX_VALUE)
     internal val senderChunkBytes get() = (sendWindow?.chunkBytes ?: peerMaxChunkBytes).let {
         if (pacedLan) minOf(it, mediaChunkBytes) else it
     }
@@ -356,9 +347,7 @@ class TransferController(
             if (pacedLan) minOf(it, mediaCreditBytes, senderChunkBytes * peerMaxWindow) else it
         }
     internal val mediaChunkSpacingMillis: Long
-        get() = if (activeChannel?.descriptor?.transport == "lan" &&
-            mirroringPacing == ScreenMirroringTransferPacing.LOW_LATENCY
-        ) 20L else 0L
+        get() = if (activeChannel?.descriptor?.transport == "lan" && mirroringActive) 20L else 0L
     internal val lowLatencyBacklogReady get() =
         activeChannel?.descriptor?.transport != "lan" || receiving || sendingFile == null ||
             sentBytes - acknowledgedBytes <= 131072

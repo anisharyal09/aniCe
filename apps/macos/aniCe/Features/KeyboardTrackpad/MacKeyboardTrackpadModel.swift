@@ -243,6 +243,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
   @ObservationIgnored private var sleepObserver: NSObjectProtocol?
   @ObservationIgnored private var typingTimer: Task<Void, Never>?
   @ObservationIgnored private var motionTimer: Task<Void, Never>?
+  @ObservationIgnored private var motionTimerDeadline: ContinuousClock.Instant?
   @ObservationIgnored private var navigationTimer: Task<Void, Never>?
   @ObservationIgnored private var pendingDisconnect = false
   @ObservationIgnored private var disconnectStarted = false
@@ -742,13 +743,11 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   /// Viewer deltas are already macOS-accelerated and will be accelerated again by Android.
-  nonisolated static func viewerPointerScale(surfaceSize: CGSize?, dragging: Bool) -> Double {
+  nonisolated static func viewerPointerScale(dragging: Bool) -> Double {
     dragging ? 1.15 : 0.85
   }
 
-  nonisolated static func viewerHorizontalSwipeScale(surfaceSize: CGSize?) -> Double {
-    2.8
-  }
+  nonisolated static let viewerHorizontalSwipeScale = 2.8
 
   private var viewerPrecisePointsPerTick: Double {
     switch scrollSpeed {
@@ -759,7 +758,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
     }
   }
 
-  func pointerMoved(deltaX: Double, deltaY: Double, surfaceSize: CGSize? = nil, owner: KeyboardTrackpadCaptureOwner? = nil) {
+  func pointerMoved(deltaX: Double, deltaY: Double, owner: KeyboardTrackpadCaptureOwner? = nil) {
     guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil,
           deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
@@ -768,7 +767,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
       verticalMomentumAllowed = false
       if viewerControl { clearQueuedWheelRemainder() }
     }
-    let viewerScale = viewerControl ? Self.viewerPointerScale(surfaceSize: surfaceSize, dragging: heldButtons != 0) : 1.0
+    let viewerScale = viewerControl ? Self.viewerPointerScale(dragging: heldButtons != 0) : 1.0
     let scale = pointerSpeed.scale * viewerScale
     enqueueMotion(buttons: heldButtons, x: deltaX * scale, y: deltaY * scale, wheel: 0)
   }
@@ -790,7 +789,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   func scrollGesture(deltaX: Double, deltaY: Double, phase: NSEvent.Phase, precise: Bool, momentum: Bool,
-    momentumPhase: NSEvent.Phase = [], surfaceSize: CGSize? = nil, owner: KeyboardTrackpadCaptureOwner? = nil) {
+    momentumPhase: NSEvent.Phase = [], owner: KeyboardTrackpadCaptureOwner? = nil) {
     guard isControlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           deltaX.isFinite, deltaY.isFinite, heldButtons == 0 || scrollDragging else { return }
     let viewerControl = activeOwner?.mirroredPeer != nil
@@ -857,8 +856,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
       }
       if scrollDragging && x != 0 {
         if viewerControl {
-          let swipeScale = Self.viewerHorizontalSwipeScale(surfaceSize: surfaceSize)
-          enqueueMotion(buttons: heldButtons, x: x * swipeScale, y: 0, wheel: 0)
+          enqueueMotion(buttons: heldButtons, x: x * Self.viewerHorizontalSwipeScale, y: 0, wheel: 0)
         } else {
           pointerMoved(deltaX: x, deltaY: 0, owner: owner)
         }
@@ -869,21 +867,20 @@ enum ClipboardTypingValidationError: Error, Equatable {
         let recent = scrollHorizontalLastMotion.map { ContinuousClock.now - $0 <= .milliseconds(80) } ?? false
         if recent, (scrollHorizontalRecentSpeed > 0) == (scrollX > 0),
           abs(scrollHorizontalRecentSpeed) >= 5.0, abs(scrollX) >= 16.0 {
-          let swipeScale = Self.viewerHorizontalSwipeScale(surfaceSize: surfaceSize)
-          let fling = Self.bounded(scrollHorizontalRecentSpeed * swipeScale * 1.1, -96, 96)
+          let fling = Self.bounded(scrollHorizontalRecentSpeed * Self.viewerHorizontalSwipeScale * 1.1, -96, 96)
           enqueueMotion(buttons: heldButtons, x: fling, y: 0, wheel: 0)
         }
       }
       let allowMomentum = scrollAxis == .vertical
-      cancelScrollGesture(owner: owner)
+      cancelScrollGesture(owner: owner, clearWheelRemainder: viewerControl || !allowMomentum)
       verticalMomentumAllowed = allowMomentum
     }
   }
 
-  func cancelScrollGesture(owner: KeyboardTrackpadCaptureOwner? = nil) {
+  func cancelScrollGesture(owner: KeyboardTrackpadCaptureOwner? = nil, clearWheelRemainder: Bool = true) {
     guard owner == nil || activeOwner == owner else { return }
     if scrollDragging { pointerButtonUp(owner: owner) }
-    if scrollAxis != nil || scrollDragging || verticalMomentumAllowed || preciseViewerScrollActive {
+    if clearWheelRemainder && (scrollAxis != nil || scrollDragging || verticalMomentumAllowed || preciseViewerScrollActive) {
       clearQueuedWheelRemainder()
     }
     scrollDragging = false
@@ -1163,7 +1160,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
     guard hadCapture else { return }
     let endedSurface = activeSurface
     let endedMirroringControl = activeOwner?.mirroredPeer != nil
-    motionTimer?.cancel(); motionTimer = nil
+    motionTimer?.cancel(); motionTimer = nil; motionTimerDeadline = nil
     lastMotionWrite = nil
     activeSurface = nil
     activeOwner = nil
@@ -1262,14 +1259,18 @@ enum ClipboardTypingValidationError: Error, Equatable {
         if hasTransition || exceedsSingleReport {
           motionTimer?.cancel()
           motionTimer = nil
+          motionTimerDeadline = nil
         } else if let lastMotionWrite {
           let earliest = lastMotionWrite + motionInterval
           if now < earliest {
-            if motionTimer == nil {
+            if motionTimer == nil || motionTimerDeadline.map({ earliest < $0 }) == true {
+              motionTimer?.cancel()
+              motionTimerDeadline = earliest
               motionTimer = Task { [weak self] in
                 try? await Task.sleep(until: earliest, clock: .continuous)
                 guard let self, !Task.isCancelled else { return }
                 self.motionTimer = nil
+                self.motionTimerDeadline = nil
                 self.drainOutput()
               }
             }
@@ -1277,6 +1278,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
           }
           motionTimer?.cancel()
           motionTimer = nil
+          motionTimerDeadline = nil
         }
         let remainderX = x - Double(dx), remainderY = y - Double(dy), remainderWheel = wheel - Double(wh)
         outputQueue.removeFirst()
@@ -1512,7 +1514,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
     outputQueue.removeAll()
     typingTimer?.cancel(); typingTimer = nil
     navigationTimer?.cancel(); navigationTimer = nil
-    motionTimer?.cancel(); motionTimer = nil
+    motionTimer?.cancel(); motionTimer = nil; motionTimerDeadline = nil
     lastMotionWrite = nil
     typingJob = nil
     navigationJob = nil

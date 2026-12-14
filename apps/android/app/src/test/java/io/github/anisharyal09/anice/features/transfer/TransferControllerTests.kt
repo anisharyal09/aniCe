@@ -183,40 +183,33 @@ class TransferControllerTests {
         owner.dismiss()
     }
 
-    @Test fun mirroringComparisonPacingPreservesAudioAndNegotiatedTransferLimits() {
-        val policies = listOf(
-            Triple(TransferController.ScreenMirroringTransferPacing.STANDARD, 524288L, 4194304L),
-            Triple(TransferController.ScreenMirroringTransferPacing.BALANCED, 131072L, 524288L),
-            Triple(TransferController.ScreenMirroringTransferPacing.LOW_LATENCY, 65536L, 131072L),
-        )
-        for ((policy, chunk, credit) in policies) {
-            val owner = TransferController(dispatcher = Dispatchers.Unconfined, screenMirroringPacing = policy)
-            owner.activeChannel = MockAndroidSecuredChannel()
-            owner.peerMaxChunkBytes = 524288
-            owner.peerMaxWindow = 8
-            owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.SCREEN_MIRRORING, true)
-            assertEquals(chunk, owner.senderChunkBytes)
-            assertEquals(credit, owner.sendCreditBytes)
-            assertEquals(if (policy == TransferController.ScreenMirroringTransferPacing.LOW_LATENCY) 20L else 0L,
-                owner.mediaChunkSpacingMillis)
+    @Test fun mirroringPacingPreservesAudioAndNegotiatedTransferLimits() {
+        val owner = TransferController(dispatcher = Dispatchers.Unconfined)
+        owner.activeChannel = MockAndroidSecuredChannel()
+        owner.peerMaxChunkBytes = 524288
+        owner.peerMaxWindow = 8
+        owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.SCREEN_MIRRORING, true)
+        assertEquals(65536L, owner.senderChunkBytes)
+        assertEquals(131072L, owner.sendCreditBytes)
+        assertEquals(20L, owner.mediaChunkSpacingMillis)
 
-            owner.peerMaxWindow = 1
-            assertEquals(chunk, owner.sendCreditBytes)
-            owner.peerMaxWindow = 8
+        owner.peerMaxWindow = 1
+        assertEquals(65536L, owner.sendCreditBytes)
+        owner.peerMaxWindow = 8
 
-            owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.AUDIO_SHARING, true)
-            assertEquals(65536L, owner.senderChunkBytes)
-            assertEquals(131072L, owner.sendCreditBytes)
-            owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.AUDIO_SHARING, false)
-            assertEquals(credit, owner.sendCreditBytes)
+        owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.AUDIO_SHARING, true)
+        assertEquals(65536L, owner.senderChunkBytes)
+        assertEquals(131072L, owner.sendCreditBytes)
+        owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.AUDIO_SHARING, false)
+        assertEquals(131072L, owner.sendCreditBytes)
 
-            owner.activeChannel = MockAndroidSecuredChannel(transport = "ble")
-            owner.peerMaxChunkBytes = 3072
-            owner.peerMaxWindow = 4
-            assertEquals(3072L, owner.senderChunkBytes)
-            assertEquals(12288L, owner.sendCreditBytes)
-            owner.dismiss()
-        }
+        owner.activeChannel = MockAndroidSecuredChannel(transport = "ble")
+        owner.peerMaxChunkBytes = 3072
+        owner.peerMaxWindow = 4
+        assertEquals(3072L, owner.senderChunkBytes)
+        assertEquals(12288L, owner.sendCreditBytes)
+        assertEquals(0L, owner.mediaChunkSpacingMillis)
+        owner.dismiss()
     }
 
     @Test fun terminalTransferCountersCannotBlockANewListeningStartWithoutAnOwnedSender() {

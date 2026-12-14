@@ -53,7 +53,6 @@ import QuartzCore
   private(set) var active = false
   private(set) var invitePending = false
   private(set) var videoWidth: Int = 0
-  private(set) var videoHeight: Int = 0
   private(set) var audioAvailable: Bool?
   private(set) var audioEnabled = false
   private(set) var audioNotice: String?
@@ -156,7 +155,7 @@ import QuartzCore
         updateAudioControls()
         return
       }
-      let player = audioPlayerFactory()
+      let player = audioPlayer ?? audioPlayerFactory()
       audioPlayer = player
       session.lastAudioPTS = nil
       audioEnabled = true
@@ -175,9 +174,11 @@ import QuartzCore
     updateAudioControls()
   }
 
-  private func stopAudioPlayback() {
+  private func stopAudioPlayback(releasePlayer: Bool = false) {
     audioPlayer?.stop()
-    audioPlayer = nil
+    if releasePlayer {
+      audioPlayer = nil
+    }
     if audioEnabled {
       audioEnabled = false
       onAudioEnabledChanged(false)
@@ -196,7 +197,7 @@ import QuartzCore
     let streamID = session?.streamID ?? pendingInviteID
     let wasActive = active
     session = nil
-    stopAudioPlayback()
+    stopAudioPlayback(releasePlayer: true)
     audioAvailable = nil
     audioNotice = nil
     pendingInviteID = nil
@@ -204,7 +205,6 @@ import QuartzCore
     active = false
     state = 0
     videoWidth = 0
-    videoHeight = 0
     status = message
     outgoing.removeAll()
     pendingFeedback = nil
@@ -351,7 +351,6 @@ import QuartzCore
       reflectMaintenance()
       guard self.session === session, session.codecGeneration == generation, !session.needsCodecConfig else { return .discarded }
       videoWidth = width
-      videoHeight = height
       windowController?.updateVideoGeometry(width: width, height: height, rotation: rotation)
       return .handled
 
@@ -481,20 +480,34 @@ import QuartzCore
     session.requestedKeyframe = false
     let ptsUs = message.number(3)
     let payload = message.bytes(5)
-    let decodeStarted = windowController?.measuresPresentation == true ? CACurrentMediaTime() : nil
-    if !session.showingVideo || session.pendingDecodes >= 3 {
-      let image = await decoder.decodeFrame(ptsUs: ptsUs, payload: payload)
-      let delivered = completeDecodedFrame(
-        session: session,
-        generation: generation,
-        sequence: sequence,
-        keyframe: keyframe,
-        decodeStarted: decodeStarted,
-        image: image)
+    let streamID = session.streamID
+    let shouldAwait = !session.showingVideo || session.pendingDecodes >= 3
+    session.pendingDecodes += 1
+    if shouldAwait {
+      let delivered: Bool = await withCheckedContinuation { continuation in
+        decoder.enqueueDecode(ptsUs: ptsUs, payload: payload) { [weak self] image in
+          // Deliver every frame through the same FIFO Main queue hop to guarantee strict presentation order.
+          DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+              guard let self, let currentSession = self.session,
+                currentSession.streamID == streamID, currentSession.codecGeneration == generation else {
+                continuation.resume(returning: false)
+                return
+              }
+              currentSession.pendingDecodes = max(0, currentSession.pendingDecodes - 1)
+              let ok = self.completeDecodedFrame(
+                session: currentSession,
+                generation: generation,
+                sequence: sequence,
+                keyframe: keyframe,
+                image: image)
+              continuation.resume(returning: ok)
+            }
+          }
+        }
+      }
       return delivered ? .handled : .discarded
     }
-    session.pendingDecodes += 1
-    let streamID = session.streamID
     decoder.enqueueDecode(ptsUs: ptsUs, payload: payload) { [weak self] image in
       DispatchQueue.main.async {
         MainActor.assumeIsolated {
@@ -506,7 +519,6 @@ import QuartzCore
             generation: generation,
             sequence: sequence,
             keyframe: keyframe,
-            decodeStarted: decodeStarted,
             image: image)
         }
       }
@@ -520,17 +532,23 @@ import QuartzCore
     generation: Int64,
     sequence: Int64,
     keyframe: Bool,
-    decodeStarted: CFTimeInterval?,
     image: ScreenMirroringDecodedImage?
   ) -> Bool {
     reflectMaintenance()
     guard self.session === session, session.codecGeneration == generation, !session.needsCodecConfig else { return false }
-    if let decodeStarted { windowController?.recordDecodeTime(CACurrentMediaTime() - decodeStarted, succeeded: image != nil) }
+    guard sequence > session.lastAckedSequence else { return false }
+    // If an earlier queued frame failed decode, drop dependent P-frames until a fresh IDR arrives.
+    if !keyframe && session.awaitingKeyframe {
+      acknowledgeDroppedFrame(session, sequence: sequence, retryIDR: false)
+      return false
+    }
     guard let image else {
       acknowledgeDroppedFrame(session, sequence: sequence, retryIDR: keyframe)
       return false
     }
-    session.lastAckedSequence = max(session.lastAckedSequence, sequence)
+    session.awaitingKeyframe = false
+    session.requestedKeyframe = false
+    session.lastAckedSequence = sequence
     windowController?.display(pixelBuffer: image.pixelBuffer, rotation: session.rotation)
     if !session.showingVideo {
       session.showingVideo = true
@@ -664,7 +682,7 @@ import QuartzCore
           }
           break
         } catch {
-          if self.sendGeneration == token {
+          if self.sendGeneration == token, !isTerminal, self.session != nil {
             self.stop(reason: Self.stopDisconnected, message: "Screen mirroring send failed.", notify: false)
           }
           break

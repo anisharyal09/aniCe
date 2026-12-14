@@ -11,18 +11,15 @@ import SwiftUI
   private let inputPad = MousePadNSView(frame: .zero)
   private let keyboardTrackpad: MacKeyboardTrackpadModel?
   private var controls: NSHostingView<ScreenMirroringControls>?
-  private let measurePresentation: Bool
   var onWindowClosed: () -> Void = {}
   var onOpenControlSetup: (DeviceIdentity) -> Void = { _ in }
   var onToggleAudio: () -> Void = {}
   private var videoSize = NSSize.zero
   private var suppressingCloseCallback = false
-  private var controlOptionsPeer: DeviceIdentity?
+  private var panelLeft = false
   var isAvailable: Bool { metalView.isAvailable }
-  var measuresPresentation: Bool { measurePresentation }
 
-  init(measurePresentation: Bool = false, keyboardTrackpad: MacKeyboardTrackpadModel? = nil) {
-    self.measurePresentation = measurePresentation
+  init(keyboardTrackpad: MacKeyboardTrackpadModel? = nil) {
     self.keyboardTrackpad = keyboardTrackpad
     let window = NSWindow(
       contentRect: metalView.frame,
@@ -59,7 +56,7 @@ import SwiftUI
   }
 
   func present(peer: DeviceIdentity) {
-    if measurePresentation { metalView.presentationMeasurementStart = CACurrentMediaTime() }
+    panelLeft = false
     window?.title = "\(peer.displayName) — Screen Mirroring"
     if let keyboardTrackpad, let window, let content = window.contentView {
       inputPad.mirroredPeer = peer
@@ -104,6 +101,7 @@ import SwiftUI
   }
 
   func waitForVideo() {
+    waitingLabel.isHidden = false
     inputPad.isHidden = true
     controls?.rootView.videoReady = false
     metalView.clear()
@@ -153,10 +151,6 @@ import SwiftUI
 
   func display(pixelBuffer: CVPixelBuffer, rotation: Int) {
     metalView.enqueue(pixelBuffer: pixelBuffer, rotation: rotation)
-  }
-
-  func recordDecodeTime(_ duration: CFTimeInterval, succeeded: Bool) {
-    metalView.recordDecodeTime(duration, succeeded: succeeded)
   }
 
   func updateAudio(available: Bool?, enabled: Bool, notice: String?) {
@@ -209,13 +203,18 @@ import SwiftUI
     inputPad.refreshAutomaticControl()
   }
 
-  func dismiss() {
+  private func detachInputIfNeeded() {
+    guard !panelLeft else { return }
+    panelLeft = true
     inputPad.stopInput()
     keyboardTrackpad?.leavePanel(id: inputPad.presentationID)
+  }
+
+  func dismiss() {
+    detachInputIfNeeded()
     controls?.rootView.videoReady = false
     inputPad.isHidden = true
     metalView.onFirstPresentation = nil
-    metalView.presentationMeasurementStart = nil
     metalView.clear()
     videoSize = .zero
     guard !suppressingCloseCallback else { return }
@@ -226,8 +225,7 @@ import SwiftUI
 
   func windowWillClose(_ notification: Notification) {
     guard !suppressingCloseCallback else { return }
-    inputPad.stopInput()
-    keyboardTrackpad?.leavePanel(id: inputPad.presentationID)
+    detachInputIfNeeded()
     suppressingCloseCallback = true
     onWindowClosed()
     suppressingCloseCallback = false
@@ -235,7 +233,6 @@ import SwiftUI
 
   func presentControlOptionsMenu(for peer: DeviceIdentity) {
     guard let controls else { return }
-    controlOptionsPeer = peer
     let menu = buildControlOptionsMenu(for: peer)
     let anchor: NSPoint
     if let event = NSApp.currentEvent, event.window === window {
@@ -251,33 +248,21 @@ import SwiftUI
   func buildControlOptionsMenu(for peer: DeviceIdentity) -> NSMenu {
     let menu = NSMenu(title: "Control options")
     menu.autoenablesItems = false
-    controlOptionsPeer = peer
 
     let needsSetup = keyboardTrackpad.map { !$0.targetsMirroredPeer(peer) || $0.needsDeviceLink } ?? true
     if !needsSetup, let keyboardTrackpad {
-      let clipboardItem = NSMenuItem(
-        title: "Type clipboard",
-        action: #selector(menuTypeClipboard(_:)),
-        keyEquivalent: "")
+      let clipboardItem = NSMenuItem(title: "Type clipboard", action: #selector(menuTypeClipboard(_:)), keyEquivalent: "")
       clipboardItem.target = self
       clipboardItem.isEnabled = keyboardTrackpad.canTypeClipboard
       menu.addItem(clipboardItem)
       menu.addItem(.separator())
     }
 
-    let pointerMenu = NSMenu(title: "Pointer speed")
-    pointerMenu.autoenablesItems = false
-    for speed in KeyboardTrackpadSpeed.allCases {
-      let item = NSMenuItem(
-        title: "\(speed.title) · \(speed.scale.formatted())×",
-        action: #selector(menuSelectPointerSpeed(_:)),
-        keyEquivalent: "")
-      item.target = self
-      item.representedObject = speed.rawValue
-      item.state = keyboardTrackpad?.pointerSpeed == speed ? .on : .off
-      item.isEnabled = keyboardTrackpad != nil
-      pointerMenu.addItem(item)
-    }
+    let pointerMenu = makeSpeedMenu(
+      title: "Pointer speed",
+      selected: keyboardTrackpad?.pointerSpeed,
+      enabled: keyboardTrackpad != nil,
+      action: #selector(menuSelectPointerSpeed(_:)))
     pointerMenu.addItem(.separator())
     let reverseItem = NSMenuItem(
       title: "Reverse vertical pointer",
@@ -287,42 +272,49 @@ import SwiftUI
     reverseItem.state = keyboardTrackpad?.reverseVerticalPointer == true ? .on : .off
     reverseItem.isEnabled = keyboardTrackpad != nil
     pointerMenu.addItem(reverseItem)
+    menu.addItem(submenuItem(title: "Pointer speed", submenu: pointerMenu, enabled: keyboardTrackpad != nil))
 
-    let pointerRoot = NSMenuItem(title: "Pointer speed", action: nil, keyEquivalent: "")
-    pointerRoot.submenu = pointerMenu
-    pointerRoot.isEnabled = keyboardTrackpad != nil
-    menu.addItem(pointerRoot)
-
-    let scrollMenu = NSMenu(title: "Scroll speed")
-    scrollMenu.autoenablesItems = false
     let scrollEnabled = keyboardTrackpad?.reportProtocol == true
-    for speed in KeyboardTrackpadSpeed.allCases {
-      let item = NSMenuItem(
-        title: "\(speed.title) · \(speed.scale.formatted())×",
-        action: #selector(menuSelectScrollSpeed(_:)),
-        keyEquivalent: "")
-      item.target = self
-      item.representedObject = speed.rawValue
-      item.state = keyboardTrackpad?.scrollSpeed == speed ? .on : .off
-      item.isEnabled = scrollEnabled
-      scrollMenu.addItem(item)
-    }
-
-    let scrollRoot = NSMenuItem(title: "Scroll speed", action: nil, keyEquivalent: "")
-    scrollRoot.submenu = scrollMenu
-    scrollRoot.isEnabled = scrollEnabled
-    menu.addItem(scrollRoot)
+    let scrollMenu = makeSpeedMenu(
+      title: "Scroll speed",
+      selected: keyboardTrackpad?.scrollSpeed,
+      enabled: scrollEnabled,
+      action: #selector(menuSelectScrollSpeed(_:)))
+    menu.addItem(submenuItem(title: "Scroll speed", submenu: scrollMenu, enabled: scrollEnabled))
 
     menu.addItem(.separator())
-    let openItem = NSMenuItem(
-      title: "Open Control Android…",
-      action: #selector(menuOpenControlSetup(_:)),
-      keyEquivalent: "")
+    let openItem = NSMenuItem(title: "Open Control Android…", action: #selector(menuOpenControlSetup(_:)), keyEquivalent: "")
     openItem.target = self
     openItem.representedObject = peer
     menu.addItem(openItem)
 
     return menu
+  }
+
+  private func makeSpeedMenu(
+    title: String,
+    selected: KeyboardTrackpadSpeed?,
+    enabled: Bool,
+    action: Selector
+  ) -> NSMenu {
+    let menu = NSMenu(title: title)
+    menu.autoenablesItems = false
+    for speed in KeyboardTrackpadSpeed.allCases {
+      let item = NSMenuItem(title: "\(speed.title) · \(speed.scale.formatted())×", action: action, keyEquivalent: "")
+      item.target = self
+      item.representedObject = speed.rawValue
+      item.state = selected == speed ? .on : .off
+      item.isEnabled = enabled
+      menu.addItem(item)
+    }
+    return menu
+  }
+
+  private func submenuItem(title: String, submenu: NSMenu, enabled: Bool) -> NSMenuItem {
+    let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+    item.submenu = submenu
+    item.isEnabled = enabled
+    return item
   }
 
   @objc private func menuTypeClipboard(_ sender: NSMenuItem) {
@@ -346,7 +338,7 @@ import SwiftUI
   }
 
   @objc private func menuOpenControlSetup(_ sender: NSMenuItem) {
-    guard let peer = (sender.representedObject as? DeviceIdentity) ?? controlOptionsPeer else { return }
+    guard let peer = sender.representedObject as? DeviceIdentity else { return }
     onOpenControlSetup(peer)
   }
 }
