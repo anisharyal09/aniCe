@@ -12,7 +12,11 @@ screen-mirroring =
   ["aniCe screen mirroring", 1, 7, stop] /
   ["aniCe screen mirroring audio", 1, 8, audio-capability] /
   ["aniCe screen mirroring audio", 1, 9, audio-state] /
-  ["aniCe screen mirroring audio", 1, 10, audio-packet]
+  ["aniCe screen mirroring audio", 1, 10, audio-packet] /
+  ["aniCe remote scrcpy", 1, 0, scrcpy-capability] /
+  ["aniCe remote scrcpy", 1, 1, scrcpy-query] /
+  ["aniCe remote scrcpy", 1, 2, scrcpy-status] /
+  ["aniCe remote scrcpy", 1, 3, scrcpy-command]
 
 capability = [
   max-long-edge: long-edge,
@@ -86,6 +90,25 @@ audio-packet = [
   generation: generation,
   pts-us: uint63,
   pcm: bstr .size 3840
+]
+
+scrcpy-capability = [
+  enabled: bool
+]
+
+scrcpy-query = [
+  device-model: tstr .size (0..128)
+]
+
+scrcpy-status = [
+  state: 0..4,
+  transport: 0..2,
+  detail: tstr .size (0..256)
+]
+
+scrcpy-command = [
+  action: 0..1,
+  device-model: tstr .size (0..128)
 ]
 
 ; Even integer constraints (value % 2 == 0) are enforced semantically alongside these bounds.

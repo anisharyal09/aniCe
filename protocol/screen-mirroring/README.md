@@ -61,3 +61,20 @@ Audio uses the separate `"aniCe screen mirroring audio"` tag so video-only v1 pe
 - Audio is fixed 48-kHz stereo little-endian PCM16, 960 sample frames (20 ms) per packet. `ptsUs` advances monotonically by `20_000` µs per captured packet (`sequence * 20_000`) within the stream. The receiver ignores packets from obsolete generations, drops duplicates, and flushes queued output on codec reconfiguration or LAN renewal.
 - Android reuses the Phone Audio send window (three unsent packets in foreground or six in background), drops backpressured audio rather than accumulating stale delay, drains queued audio strictly before queued video frames, and caps concurrent in-flight video while audio is active. Mac decodes live video frames off the receive path, acknowledges after decode completion, and plays accepted PCM through `AVAudioEngine` / `AVAudioPlayerNode` without delaying video presentation.
 - Standalone Phone Audio remains mutually exclusive with Screen Mirroring. Mirroring with phone audio also excludes Mac-to-phone Audio Sharing to avoid a feedback loop. Video-only mirroring can coexist with Mac-to-phone Audio Sharing.
+
+## Optional remote `scrcpy` trigger (Android → Mac)
+
+When a Mac user opts into **Advanced (`scrcpy`)** and has an authorized USB or Wireless ADB connection to the same paired phone, Android can query readiness and launch or stop the Mac's native `scrcpy` window using the separate `"aniCe remote scrcpy"` tag over **any authenticated channel** (Bluetooth or LAN). Each canonical CBOR v1 record is at most `1,024` bytes.
+
+| Kind | Direction | Fields |
+| --- | --- | --- |
+| `0` capability | Mac → Android | `[enabled]` |
+| `1` query | Android → Mac | `[deviceModel]` |
+| `2` status | Mac → Android | `[state: 0..4, transport: 0..2, detail]` |
+| `3` command | Android → Mac | `[action: 0..1, deviceModel]` |
+
+- `state`: `0` = `disabled` (Mac Advanced disabled or `scrcpy` not installed), `1` = `unavailable` (`scrcpy` installed on Mac, waiting for authorized USB/Wireless ADB for this phone), `2` = `ready`, `3` = `running`, `4` = `error`.
+- `transport`: `0` = `none`, `1` = `usb`, `2` = `wireless`.
+- `action`: `0` = `stop`, `1` = `start`.
+- Mac never spawns `adb` during capability advertisement; ADB probing happens only on demand when Android queries or issues a command while Mac's opt-in Advanced workspace is enabled.
+- Mac matches `deviceModel` (normalized alphanumerically against `adb devices -l` `model:`) so a phone can only start or stop `scrcpy` for itself, preferring USB over Wireless when both transports are attached.
