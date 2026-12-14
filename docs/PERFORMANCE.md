@@ -119,7 +119,7 @@ After a five-second cooldown, advancing credit allows a fresh probe once outstan
 
 While Audio Sharing sends Mac audio to the phone, the app initially caps future LAN file chunks at 65,536 bytes and outstanding unacknowledged file data at 131,072 bytes. Fresh advancing audio health may recover credit in 128-KiB steps every four healthy seconds, up to 1 MiB, with future chunks up to 128 KiB. The negotiated chunk-count window and delayed-path qualification still cap actual credit. New underruns, buffering or stale health reset pacing to its initial bound. A policy change fences prepared plaintext before submission; source reads are not rewound or valid transfer bytes discarded. Existing submitted bytes drain normally, and normal transfer policy returns after the last media lease ends.
 
-[Screen Mirroring](features/SCREEN_MIRRORING.md) independently caps future LAN file chunks at 64 KiB and outstanding file data at 128 KiB. If Audio Sharing is also active, the stricter cap applies; stopping either feature keeps the other owner's cap.
+[Screen Mirroring](features/SCREEN_MIRRORING.md) independently caps future LAN file chunks at 64 KiB, outstanding file data at 128 KiB, and spaces outgoing LAN file chunks by 20 ms so concurrent transfers do not starve live video or audio. If Audio Sharing is also active, the stricter cap applies; stopping either feature keeps the other owner's cap.
 
 On large-chunk LAN links, smaller-than-negotiated chunks return credit immediately. Full-size chunks use the quarter-window byte threshold; a 20-ms timer also flushes written progress. These rules bound bytes ahead of controls, not elapsed latency on a lossy path.
 

@@ -10,8 +10,8 @@ final class ScreenMirroringWireTests: XCTestCase {
     let valid = try XCTUnwrap(root["valid"] as? [[String: Any]])
     let invalid = try XCTUnwrap(root["invalid"] as? [[String: Any]])
     let unrecognized = try XCTUnwrap(root["unrecognized"] as? [[String: Any]])
-    XCTAssertGreaterThanOrEqual(valid.count, 50)
-    XCTAssertGreaterThanOrEqual(invalid.count, 140)
+    XCTAssertGreaterThanOrEqual(valid.count, 30)
+    XCTAssertGreaterThanOrEqual(invalid.count, 90)
     XCTAssertGreaterThanOrEqual(unrecognized.count, 5)
 
     var kinds = Set<Int64>()

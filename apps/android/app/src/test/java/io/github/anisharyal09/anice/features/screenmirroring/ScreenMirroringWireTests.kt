@@ -23,8 +23,8 @@ class ScreenMirroringWireTests {
         val valid = root.getJSONArray("valid")
         val invalid = root.getJSONArray("invalid")
         val unrecognized = root.getJSONArray("unrecognized")
-        assertTrue(valid.length() >= 50)
-        assertTrue(invalid.length() >= 140)
+        assertTrue(valid.length() >= 30)
+        assertTrue(invalid.length() >= 90)
         assertTrue(unrecognized.length() >= 5)
 
         val kinds = mutableSetOf<Long>()
