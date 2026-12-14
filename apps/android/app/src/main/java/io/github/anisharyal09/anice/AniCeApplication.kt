@@ -333,6 +333,7 @@ class AniCeApplication : Application() {
     }
     private val screenMirroringWorkLeases = java.util.IdentityHashMap<Any, AutoCloseable>()
     val screenMirroring get() = screenMirroringOwner.value
+    val remoteScrcpy by lazy { io.github.anisharyal09.anice.features.screenmirroring.RemoteScrcpyController() }
     internal val listeningOwned get() = listeningOwner.isInitialized() && listeningOwner.value.active
     internal fun listeningMediaStateChanged() = mediaNotification.update()
     internal fun listeningMediaToken() = mediaNotification.listeningToken()
@@ -378,6 +379,7 @@ class AniCeApplication : Application() {
                 }
             }
             it.register(screenMirroring)
+            it.register(remoteScrcpy)
             it.register(lanSessionController.rendezvous)
             it.register(companionSetup)
             it.register(peerNames)
@@ -415,6 +417,7 @@ class AniCeApplication : Application() {
         if (screenMirroringOwner.isInitialized()) {
             android.os.Handler(android.os.Looper.getMainLooper()).post { screenMirroring.invalidate() }
         }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { remoteScrcpy.invalidate() }
         android.os.Handler(android.os.Looper.getMainLooper()).post { peerNames.invalidate() }
         if (connectionPauseOwner.isInitialized()) {
             android.os.Handler(android.os.Looper.getMainLooper()).post { connectionPause.clear() }

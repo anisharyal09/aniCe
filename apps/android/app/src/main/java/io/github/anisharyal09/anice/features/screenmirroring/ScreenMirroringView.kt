@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,13 +39,21 @@ import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.AniCeActionButton
 
 @Composable
-internal fun ScreenMirroringView(controller: ScreenMirroringController, openDevices: () -> Unit) {
+internal fun ScreenMirroringView(
+    controller: ScreenMirroringController,
+    remoteScrcpy: RemoteScrcpyController? = null,
+    openDevices: () -> Unit,
+) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     var consentId by rememberSaveable { mutableStateOf<String?>(null) }
     var includePhoneAudio by rememberSaveable(controller.peer?.fingerprint) { mutableStateOf(false) }
     DisposableEffect(controller, activity) {
         onDispose { if (activity?.isChangingConfigurations != true) controller.cancelConsent(consentId) }
+    }
+    DisposableEffect(remoteScrcpy) {
+        remoteScrcpy?.setVisible(true)
+        onDispose { remoteScrcpy?.setVisible(false) }
     }
     val projection = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = consentId
@@ -144,5 +154,86 @@ internal fun ScreenMirroringView(controller: ScreenMirroringController, openDevi
         }
         Text(stringResource(R.string.screen_mirroring_consent_note),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        if (remoteScrcpy != null && remoteScrcpy.macCapable && remoteScrcpy.hasReceivedStatus && remoteScrcpy.state != RemoteScrcpyState.DISABLED) {
+            RemoteScrcpySection(remoteScrcpy)
+        }
+    }
+}
+
+@Composable
+private fun RemoteScrcpySection(controller: RemoteScrcpyController) {
+    val macName = controller.peer?.displayName ?: "Mac"
+    val transportLabel = when (controller.transport) {
+        RemoteScrcpyTransport.USB -> "USB"
+        RemoteScrcpyTransport.WIRELESS -> "Wi-Fi"
+        RemoteScrcpyTransport.NONE -> "ADB"
+    }
+    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.screen_mirroring_scrcpy_title),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = when (controller.state) {
+                RemoteScrcpyState.READY -> stringResource(R.string.screen_mirroring_scrcpy_ready, macName, transportLabel)
+                RemoteScrcpyState.RUNNING -> stringResource(R.string.screen_mirroring_scrcpy_running, macName, transportLabel)
+                RemoteScrcpyState.UNAVAILABLE -> controller.detail.ifBlank {
+                    stringResource(R.string.screen_mirroring_scrcpy_unavailable, macName)
+                }
+                RemoteScrcpyState.ERROR -> controller.detail.ifBlank {
+                    stringResource(R.string.screen_mirroring_scrcpy_unavailable, macName)
+                }
+                RemoteScrcpyState.DISABLED -> ""
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (controller.state == RemoteScrcpyState.ERROR) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (controller.state) {
+                RemoteScrcpyState.READY -> {
+                    AniCeActionButton(
+                        onClick = { controller.start() },
+                        prominent = true,
+                        enabled = !controller.busy,
+                    ) {
+                        Text(stringResource(R.string.screen_mirroring_scrcpy_start))
+                    }
+                    AniCeActionButton(
+                        onClick = { controller.queryStatus() },
+                        enabled = !controller.busy,
+                    ) {
+                        Text(stringResource(R.string.screen_mirroring_scrcpy_refresh))
+                    }
+                }
+                RemoteScrcpyState.RUNNING -> {
+                    AniCeActionButton(
+                        onClick = { controller.stop() },
+                        enabled = !controller.busy,
+                    ) {
+                        Text(stringResource(R.string.screen_mirroring_scrcpy_stop))
+                    }
+                }
+                RemoteScrcpyState.UNAVAILABLE, RemoteScrcpyState.ERROR -> {
+                    AniCeActionButton(
+                        onClick = { controller.queryStatus() },
+                        enabled = !controller.busy,
+                    ) {
+                        Text(stringResource(R.string.screen_mirroring_scrcpy_refresh))
+                    }
+                }
+                RemoteScrcpyState.DISABLED -> Unit
+            }
+        }
+        Text(
+            stringResource(R.string.screen_mirroring_scrcpy_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

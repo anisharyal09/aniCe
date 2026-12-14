@@ -8,6 +8,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 - Capture video for Screen Mirroring with Android's system consent and foreground service (targeting up to 1,600 px, 60 fps, 8 Mb/s, 5-second keyframe interval, single-pass AVCC framing on a display-priority encoder thread, and a 4-in-flight / 2-pending send window with worker-thread feedback ACKs and inter-chunk LAN file-transfer pacing). Screen Mirroring and Phone Audio take turns using screen capture; Mac-to-phone Audio Sharing can run alongside video.
 - When selected on the phone, capture eligible app audio with the same Screen Mirroring permission session using Phone Audio's capture and send window, prioritizing audio ahead of video over LAN.
+- Show an optional **scrcpy on Mac** section inside **Features → Screen Mirroring** when the paired Mac has Advanced enabled with `scrcpy` ready over USB or Wireless ADB, allowing one-tap **Start with scrcpy** and **Stop scrcpy** over Bluetooth or LAN.
 
 ## [v1.1.0]
 
