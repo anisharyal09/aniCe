@@ -62,7 +62,7 @@ final class ScreenMirroringDecoder: @unchecked Sendable {
       throw ScreenMirroringDecodeError.unexpectedDimensions
     }
     let attributes: [CFString: Any] = [
-      kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+      kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
       kCVPixelBufferMetalCompatibilityKey: true,
       kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
     ]

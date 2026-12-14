@@ -101,6 +101,7 @@ final class TransferModelTests: XCTestCase {
       model.setLowLatencyMediaActive(true, for: .screenMirroring)
       XCTAssertEqual(model.senderChunkBytes, chunk)
       XCTAssertEqual(model.sendCreditBytes, credit)
+      XCTAssertEqual(model.mediaChunkSpacingNanoseconds, policy == .lowLatency ? 20_000_000 : 0)
 
       model.peerMaxWindow = 1
       XCTAssertEqual(model.sendCreditBytes, chunk)

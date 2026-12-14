@@ -18,7 +18,7 @@ import Foundation
   private var prepareTask: Task<Void, Never>?
   private var cleanupTask: Task<Void, Never>?
 
-  init(output: any PhoneAudioOutput = MacPhoneAudioOutput()) {
+  init(output: any PhoneAudioOutput = MacPhoneAudioOutput(rebufferThresholdNanos: 12_000_000)) {
     self.output = output
   }
 

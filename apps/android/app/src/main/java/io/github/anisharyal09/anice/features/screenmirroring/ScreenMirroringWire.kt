@@ -31,7 +31,7 @@ data class ScreenMirroringMessage(val kind: Long, val fields: List<Cbor>) {
         fun evenInteger(index: Int, minimum: Long, maximum: Long) =
             (fields.getOrNull(index) as? Cbor.Integer)?.value?.let { it in minimum..maximum && it % 2L == 0L } == true
         fun uuid(index: Int) =
-            (fields.getOrNull(index) as? Cbor.Text)?.value?.let { UUID_V4.matches(it) } == true
+            (fields.getOrNull(index) as? Cbor.Text)?.value?.let(::isLowercaseUuidV4) == true
         fun rotation(index: Int) =
             (fields.getOrNull(index) as? Cbor.Integer)?.value?.let { it in VALID_ROTATIONS } == true
         fun blob(index: Int, minimum: Int, maximum: Int) =
@@ -152,8 +152,19 @@ data class ScreenMirroringMessage(val kind: Long, val fields: List<Cbor>) {
         const val MAX_STOP_REASON = 8L
 
         private val VALID_ROTATIONS = setOf(0L, 90L, 180L, 270L)
-        private val UUID_V4 =
-            Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+        private fun isLowercaseUuidV4(value: String): Boolean {
+            if (value.length != 36) return false
+            for (i in 0 until 36) {
+                val c = value[i]
+                when (i) {
+                    8, 13, 18, 23 -> if (c != '-') return false
+                    14 -> if (c != '4') return false
+                    19 -> if (c != '8' && c != '9' && c != 'a' && c != 'b') return false
+                    else -> if (c !in '0'..'9' && c !in 'a'..'f') return false
+                }
+            }
+            return true
+        }
         private val videoPrefix = prefix(TAG)
         private val audioPrefix = prefix(AUDIO_TAG)
 

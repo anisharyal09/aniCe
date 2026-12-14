@@ -268,6 +268,9 @@ enum TransferEvent: Equatable {
     let credit = sendWindow?.creditBytes ?? (peerMaxChunkBytes * peerMaxWindow)
     return pacedLan ? min(credit, min(mediaCreditBytes, senderChunkBytes * peerMaxWindow)) : credit
   }
+  var mediaChunkSpacingNanoseconds: UInt64 {
+    activeChannel?.descriptor.transport == "lan" && mirroringPacing == .lowLatency ? 20_000_000 : 0
+  }
   var lowLatencyBacklogReady: Bool {
     activeChannel?.descriptor.transport != "lan" || receiving || sendingFile == nil ||
       sentBytes - acknowledgedBytes <= 131072
@@ -612,20 +615,30 @@ enum TransferEvent: Equatable {
     let operation = epoch
     let limit = chunkLimit(descriptor)
     let message: TransferMessage
-    // Only the FIFO worker decodes chunks; mutable transfer state stays on MainActor.
-    let decode = Task.detached(priority: .userInitiated) {
-      try Task.checkCancellation()
-      let decoded = try TransferMessage.decode(bytes, maximumChunkBytes: limit)
-      try Task.checkCancellation()
-      return decoded
+    // Small control/ACK records decode inline so LAN delivery does not stall on a thread hop per ACK.
+    if bytes.count <= SessionProfile.standard.maximumPlaintext {
+      do {
+        guard let decoded = try TransferMessage.decode(bytes, maximumChunkBytes: limit) else { return .unrecognized }
+        message = decoded
+      }
+      catch is TransferWireError { return .discarded }
+      catch { return .unrecognized }
+    } else {
+      // Only large records offload decoding off MainActor.
+      let decode = Task.detached(priority: .userInitiated) {
+        try Task.checkCancellation()
+        let decoded = try TransferMessage.decode(bytes, maximumChunkBytes: limit)
+        try Task.checkCancellation()
+        return decoded
+      }
+      do {
+        guard let decoded = try await withTaskCancellationHandler(operation: { try await decode.value }, onCancel: { decode.cancel() }) else { return .unrecognized }
+        message = decoded
+      }
+      catch is CancellationError { return .discarded }
+      catch is TransferWireError { return .discarded }
+      catch { return .unrecognized }
     }
-    do {
-      guard let decoded = try await withTaskCancellationHandler(operation: { try await decode.value }, onCancel: { decode.cancel() }) else { return .unrecognized }
-      message = decoded
-    }
-    catch is CancellationError { return .discarded }
-    catch is TransferWireError { return .discarded }
-    catch { return .unrecognized }
     guard !Task.isCancelled, operation == epoch, channels[descriptor.transport]?.descriptor == descriptor else { return .discarded }
     if message.kind == 1 {
       capabilities[descriptor.transport] = message

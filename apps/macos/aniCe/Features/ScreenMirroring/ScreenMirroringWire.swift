@@ -63,6 +63,28 @@ struct ScreenMirroringMessage: Equatable, Sendable {
     (kindAudioCapability...kindAudioPacket).contains(kind) ? audioTag : tag
   }
 
+  private static func isLowercaseUUIDv4(_ value: String) -> Bool {
+    let utf8 = value.utf8
+    guard utf8.count == 36 else { return false }
+    var index = 0
+    for byte in utf8 {
+      switch index {
+      case 8, 13, 18, 23:
+        guard byte == 0x2D else { return false } // '-'
+      case 14:
+        guard byte == 0x34 else { return false } // '4'
+      case 19:
+        guard byte == 0x38 || byte == 0x39 || byte == 0x61 || byte == 0x62 else { return false } // 8,9,a,b
+      default:
+        let isDigit = byte >= 0x30 && byte <= 0x39
+        let isLowerHex = byte >= 0x61 && byte <= 0x66
+        guard isDigit || isLowerHex else { return false }
+      }
+      index += 1
+    }
+    return true
+  }
+
   func text(_ index: Int) -> String {
     guard case .text(let value) = fields[index] else { preconditionFailure() }
     return value
@@ -104,10 +126,8 @@ struct ScreenMirroringMessage: Equatable, Sendable {
       return range.contains(value) && value % 2 == 0
     }
     func uuid(_ index: Int) -> Bool {
-      guard fields.indices.contains(index), case .text(let value) = fields[index],
-        value.utf8.count == 36, UUID(uuidString: value)?.uuidString.lowercased() == value else { return false }
-      return value[value.index(value.startIndex, offsetBy: 14)] == "4" &&
-        "89ab".contains(value[value.index(value.startIndex, offsetBy: 19)])
+      guard fields.indices.contains(index), case .text(let value) = fields[index] else { return false }
+      return Self.isLowercaseUUIDv4(value)
     }
     func rotation(_ index: Int) -> Bool {
       guard fields.indices.contains(index), case .integer(let value) = fields[index] else { return false }

@@ -86,7 +86,7 @@ class ScreenMirroringAndroidTests {
         assertEquals(720, portrait.width)
         assertEquals(1600, portrait.height)
         assertEquals(1600, ScreenMirroringProfile.DEFAULT_MAX_LONG_EDGE)
-        assertEquals(6_000_000, ScreenMirroringProfile.DEFAULT_BITRATE_BPS)
+        assertEquals(8_000_000, ScreenMirroringProfile.DEFAULT_BITRATE_BPS)
         assertEquals(60, portrait.fps)
 
         val landscape = ScreenMirroringProfile.compute(2400, 1080, maxLongEdge = 1280, fps = 30, bitrateBps = 3_500_000)
@@ -166,31 +166,33 @@ class ScreenMirroringAndroidTests {
         window.reset(generation = 1)
         assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 1, 0, true, ByteArray(200))))
         assertNotNull(window.takeNextToSend())
-        for (seq in 2L..3L) {
+        for (seq in 2L..4L) {
             assertFalse(window.offer(ScreenMirroringEncodedFrame(1, seq, seq * 16_667, false, ByteArray(200))))
             assertNotNull(window.takeNextToSend())
         }
-        assertEquals(3, window.inFlightCount)
+        assertEquals(4, window.inFlightCount)
 
-        // Default 1-frame pending slot holds P-frame 4 without requesting IDR.
-        assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 4, 4 * 16_667, false, ByteArray(200))))
-        assertNull(window.takeNextToSend())
+        // Default 2-frame pending FIFO holds P-frames 5..6 without requesting IDR.
+        for (seq in 5L..6L) {
+            assertFalse(window.offer(ScreenMirroringEncodedFrame(1, seq, seq * 16_667, false, ByteArray(200))))
+            assertNull(window.takeNextToSend())
+        }
         assertFalse(window.isAwaitingKeyframe)
         assertEquals(0L, window.droppedFrames)
 
-        // A 2nd pending P-frame overflows and requests IDR; a newer IDR supersedes queued pending frames.
-        assertTrue(window.offer(ScreenMirroringEncodedFrame(1, 5, 5 * 16_667, false, ByteArray(200))))
+        // A 3rd pending P-frame overflows and requests IDR; a newer IDR supersedes queued pending frames.
+        assertTrue(window.offer(ScreenMirroringEncodedFrame(1, 7, 7 * 16_667, false, ByteArray(200))))
         assertTrue(window.isAwaitingKeyframe)
         assertEquals(1L, window.droppedFrames)
-        assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 6, 6 * 16_667, true, ByteArray(200_000))))
+        assertFalse(window.offer(ScreenMirroringEncodedFrame(1, 8, 8 * 16_667, true, ByteArray(200_000))))
         assertFalse(window.isAwaitingKeyframe)
-        assertEquals(2L, window.droppedFrames)
+        assertEquals(3L, window.droppedFrames)
 
-        // Even with a smaller audio-active byte cap, an idle window admits an IDR up to 256 KiB.
-        window.acknowledge(1, 3)
-        assertTrue(window.canSendNext(maxFrames = 2, maxBytes = 131_072))
-        val recovered = requireNotNull(window.takeNextToSend(maxFrames = 2, maxBytes = 131_072))
-        assertEquals(6L, recovered.frame.sequence)
+        // Even with a smaller audio-active byte cap, an idle window admits an IDR up to 384 KiB.
+        window.acknowledge(1, 4)
+        assertTrue(window.canSendNext(maxFrames = 3, maxBytes = 131_072))
+        val recovered = requireNotNull(window.takeNextToSend(maxFrames = 3, maxBytes = 131_072))
+        assertEquals(8L, recovered.frame.sequence)
         assertEquals(
             ScreenMirroringMessage.FRAME_FLAG_KEYFRAME or ScreenMirroringMessage.FRAME_FLAG_DISCONTINUITY,
             recovered.flags,
@@ -482,16 +484,17 @@ class ScreenMirroringAndroidTests {
         controller.onAudioPacket(request, 5, pcm)
         assertEquals(3, audio().size)
 
-        // Queued audio drains strictly before queued video frames, and in-flight video stays capped at 2 frames while audio is active.
+        // Queued audio drains strictly before queued video frames, and in-flight video stays capped at 3 frames while audio is active.
         keyframe(1, 1, 10_000)
         controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 2, 20_000, false, byteArrayOf(2)))
         controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 3, 30_000, false, byteArrayOf(3)))
-        assertEquals(2, channel.sent.count { it.kind == ScreenMirroringMessage.KIND_FRAME })
+        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 4, 40_000, false, byteArrayOf(4)))
+        assertEquals(3, channel.sent.count { it.kind == ScreenMirroringMessage.KIND_FRAME })
         channel.refuseNextKind = ScreenMirroringMessage.KIND_AUDIO_PACKET
         controller.onAudioPacket(request, 6, pcm)
         channel.refuseNextKind = null
         controller.onAudioPacket(request, 7, pcm)
-        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 4, 40_000, true, byteArrayOf(4)))
+        controller.onEncodedFrame(request, ScreenMirroringEncodedFrame(1, 5, 50_000, true, byteArrayOf(5)))
         controller.capacityAvailable(descriptor)
         assertEquals(ScreenMirroringMessage.KIND_AUDIO_PACKET, channel.sent.last().kind)
         assertEquals(140_000L, channel.sent.last().number(2))

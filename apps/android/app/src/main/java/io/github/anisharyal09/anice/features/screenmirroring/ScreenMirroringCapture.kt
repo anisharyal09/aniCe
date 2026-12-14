@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Process
 import android.util.DisplayMetrics
 import android.view.Surface
 import android.view.WindowManager
@@ -80,6 +81,8 @@ internal class ScreenMirroringCapture(
     private var audioDisabled = false
     private var audioCapture: PhoneAudioCapture? = null
     private var audioWorker: AudioSharingAudioWorker? = null
+    // Reused exclusively on workerThread to avoid allocating a full-frame staging buffer every frame.
+    private var outputScratch: ByteArray? = null
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -117,7 +120,7 @@ internal class ScreenMirroringCapture(
             } else {
                 ScreenMirroringProfile.DEFAULT_BITRATE_BPS
             }
-            val thread = HandlerThread("aniCe screen mirroring encoder").apply { start() }
+            val thread = HandlerThread("aniCe screen mirroring encoder", Process.THREAD_PRIORITY_DISPLAY).apply { start() }
             workerThread = thread
             val handler = Handler(thread.looper)
             workerHandler = handler
@@ -337,15 +340,19 @@ internal class ScreenMirroringCapture(
                 setInteger(MediaFormat.KEY_FRAME_RATE, aligned.fps)
                 setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, aligned.fps.toFloat())
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 5)
                 setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
                 setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
                 setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
                 setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
             }
-            // Some vendor codecs reject latency hints rather than ignoring them.
+            // Some vendor codecs reject latency or operating-rate hints rather than ignoring them.
+            val realtimeLowLatencyFormat = MediaFormat(format).apply {
+                setInteger(MediaFormat.KEY_LATENCY, 1)
+                setInteger(MediaFormat.KEY_OPERATING_RATE, aligned.fps)
+            }
             val lowLatencyFormat = MediaFormat(format).apply { setInteger(MediaFormat.KEY_LATENCY, 1) }
-            for (configuration in listOf(lowLatencyFormat, format)) {
+            for (configuration in listOf(realtimeLowLatencyFormat, lowLatencyFormat, format)) {
                 var codec: MediaCodec? = null
                 var surface: Surface? = null
                 try {
@@ -430,16 +437,20 @@ internal class ScreenMirroringCapture(
             try {
                 val buffer = codec.getOutputBuffer(index)
                 if (buffer != null && info.size > 0) {
-                    val bytes = ByteArray(info.size)
+                    var scratch = outputScratch
+                    if (scratch == null || scratch.size < info.size) {
+                        scratch = ByteArray(maxOf(info.size, 65_536))
+                        outputScratch = scratch
+                    }
                     buffer.position(info.offset)
                     buffer.limit(info.offset + info.size)
-                    buffer.get(bytes)
+                    buffer.get(scratch, 0, info.size)
 
                     val isConfig = (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0
                     if (isConfig) {
-                        H264Framing.extractParameterSets(bytes)?.let { updateCodecConfig(profile, it) }
+                        H264Framing.extractParameterSets(scratch.copyOf(info.size))?.let { updateCodecConfig(profile, it) }
                     } else if (!forwardingPaused) {
-                        val avcc = H264Framing.annexBToAvcc(bytes)
+                        val avcc = H264Framing.annexBToAvcc(scratch, 0, info.size)
                         if (avcc != null) {
                             avcc.inlineParameterSets?.let { updateCodecConfig(profile, it) }
                             if (currentParams == null || generation == 0L) return
@@ -515,6 +526,7 @@ internal class ScreenMirroringCapture(
             workerThread = null
             workerHandler = null
             activeProfile = null
+            outputScratch = null
         }
         try {
             if (Build.VERSION.SDK_INT < 34) {

@@ -482,7 +482,7 @@ import QuartzCore
     let ptsUs = message.number(3)
     let payload = message.bytes(5)
     let decodeStarted = windowController?.measuresPresentation == true ? CACurrentMediaTime() : nil
-    if !session.showingVideo || session.pendingDecodes >= 2 {
+    if !session.showingVideo || session.pendingDecodes >= 3 {
       let image = await decoder.decodeFrame(ptsUs: ptsUs, payload: payload)
       let delivered = completeDecodedFrame(
         session: session,

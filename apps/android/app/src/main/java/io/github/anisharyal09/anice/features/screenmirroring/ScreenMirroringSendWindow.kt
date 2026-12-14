@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Bounded in-flight video frame window with IDR recovery and 1-frame pending slot for low-latency mirroring.
+// Bounded in-flight video frame window with IDR recovery and 2-frame pending slot for low-latency mirroring.
 package io.github.anisharyal09.anice.features.screenmirroring
 
 /** One encoded H.264 access unit ready to send on a specific codec generation. */
@@ -34,8 +34,8 @@ data class ScreenMirroringEncodedFrame(
 }
 
 /**
- * Tracks unacknowledged in-flight video frames (max 3 frames / 256 KiB) plus at most 1 unsent
- * pending frame. Keep the queued picture if a later P-frame is dropped; only a fresh IDR can
+ * Tracks unacknowledged in-flight video frames (max 4 frames / 384 KiB) plus up to 2 unsent
+ * pending frames. Keep the queued pictures if a later P-frame is dropped; only a fresh IDR can
  * bridge the resulting gap. No dependent frames are submitted after a rejected frame.
  */
 internal class ScreenMirroringSendWindow(
@@ -209,9 +209,9 @@ internal class ScreenMirroringSendWindow(
     private fun reservedBytes(frame: ScreenMirroringEncodedFrame) = frame.payload.size + FRAME_ENVELOPE_BUDGET
 
     companion object {
-        const val MAX_IN_FLIGHT_FRAMES = 3
-        const val MAX_IN_FLIGHT_BYTES = 262_144
-        const val MAX_PENDING_FRAMES = 1
+        const val MAX_IN_FLIGHT_FRAMES = 4
+        const val MAX_IN_FLIGHT_BYTES = 393_216
+        const val MAX_PENDING_FRAMES = 2
         private const val MAX_PENDING_AGE_NANOS = 150_000_000L
         // Reserve the wire contract's full allowance for a frame's CBOR envelope.
         const val FRAME_ENVELOPE_BUDGET =

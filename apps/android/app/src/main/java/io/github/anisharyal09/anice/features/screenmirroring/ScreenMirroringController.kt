@@ -931,7 +931,7 @@ class ScreenMirroringController internal constructor(
 
     private fun videoInFlightLimits(request: ScreenMirroringRequest): Pair<Int, Int> =
         if (request.includeAudio && !request.audioEnded) {
-            2 to ScreenMirroringSendWindow.MAX_IN_FLIGHT_BYTES
+            3 to 327_680
         } else {
             ScreenMirroringSendWindow.MAX_IN_FLIGHT_FRAMES to ScreenMirroringSendWindow.MAX_IN_FLIGHT_BYTES
         }
@@ -965,7 +965,9 @@ class ScreenMirroringController internal constructor(
                 var isTerminal = false
                 var requestFreshFrame: ScreenMirroringCaptureControl? = null
                 var encodedAtNanos = 0L
-                val message = synchronized(lock) {
+                var pendingAudio: Triple<String, Long, PhoneAudioPacket>? = null
+                var pendingFrame: Pair<String, ScreenMirroringSendWindow.DequeuedFrame>? = null
+                val controlMessage = synchronized(lock) {
                     if (token != channelGeneration || activeChannel.maintenance?.active == true) return
                     capacityAtSend = capacityRevision
                     val control = terminal?.also { isTerminal = true; terminal = null } ?: outgoingControl.removeFirstOrNull()
@@ -978,19 +980,27 @@ class ScreenMirroringController internal constructor(
                         val audio = audioWindow.take()
                         if (audio != null) {
                             sendingMedia = true
-                            return@synchronized ScreenMirroringMessage.audioPacket(
-                                request.id, request.codecGeneration, audio.sequence * AUDIO_PACKET_US, audio.pcm,
-                            )
+                            pendingAudio = Triple(request.id, request.codecGeneration, audio)
+                            return@synchronized null
                         }
                     }
                     val (maxFrames, maxBytes) = videoInFlightLimits(request)
-                    val (frame, flags) = sendWindow.takeNextToSend(takeTime, maxFrames, maxBytes) ?: return@synchronized null
-                    encodedAtNanos = frame.encodedAtNanos
+                    val dequeued = sendWindow.takeNextToSend(takeTime, maxFrames, maxBytes) ?: return@synchronized null
+                    encodedAtNanos = dequeued.frame.encodedAtNanos
                     sendingMedia = true
-                    ScreenMirroringMessage.frame(request.id, frame.generation, frame.sequence, frame.ptsUs, flags, frame.payload)
+                    pendingFrame = request.id to dequeued
+                    null
                 }
                 requestFreshFrame?.requestKeyframe()
-                if (message == null) return
+                val message = controlMessage
+                    ?: pendingAudio?.let { (streamId, generation, audio) ->
+                        ScreenMirroringMessage.audioPacket(streamId, generation, audio.sequence * AUDIO_PACKET_US, audio.pcm)
+                    }
+                    ?: pendingFrame?.let { (streamId, dequeued) ->
+                        val frame = dequeued.frame
+                        ScreenMirroringMessage.frame(streamId, frame.generation, frame.sequence, frame.ptsUs, dequeued.flags, frame.payload)
+                    }
+                    ?: return
                 try {
                     currentCoroutineContext().ensureActive()
                     activeChannel.sendData(message.encode())

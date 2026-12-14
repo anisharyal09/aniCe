@@ -2,7 +2,6 @@
 // Converts H.264 Annex-B MediaCodec buffers to AVCC length-prefixed access units and computes hardware-aligned profiles.
 package io.github.anisharyal09.anice.features.screenmirroring
 
-import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -26,7 +25,7 @@ data class ScreenMirroringProfile(
     companion object {
         const val DEFAULT_MAX_LONG_EDGE = 1600
         const val DEFAULT_FPS = 60
-        const val DEFAULT_BITRATE_BPS = 6_000_000
+        const val DEFAULT_BITRATE_BPS = 8_000_000
 
         const val FALLBACK_MAX_LONG_EDGE = 1280
         const val FALLBACK_FPS = 30
@@ -197,29 +196,72 @@ object H264Framing {
         offset: Int = 0,
         length: Int = data.size - offset,
     ): AvccAccessUnit? {
-        val nalus = splitAnnexB(data, offset, length)
-        if (nalus.isEmpty()) return null
+        val end = (offset + length).coerceAtMost(data.size)
+        if (offset < 0 || offset >= end) return null
+
+        // Single-pass scan for Annex-B start codes without per-NALU intermediate copies.
+        var startCount = 0
+        var startIndices = IntArray(8)
+        var payloadIndices = IntArray(8)
+        var i = offset
+        while (i + 2 < end) {
+            if (data[i] == 0.toByte() && data[i + 1] == 0.toByte()) {
+                val payloadIndex = when {
+                    data[i + 2] == 1.toByte() -> i + 3
+                    i + 3 < end && data[i + 2] == 0.toByte() && data[i + 3] == 1.toByte() -> i + 4
+                    else -> -1
+                }
+                if (payloadIndex != -1) {
+                    if (startCount == startIndices.size) {
+                        startIndices = startIndices.copyOf(startCount * 2)
+                        payloadIndices = payloadIndices.copyOf(startCount * 2)
+                    }
+                    startIndices[startCount] = i
+                    payloadIndices[startCount] = payloadIndex
+                    startCount++
+                    i = payloadIndex
+                    continue
+                }
+            }
+            i++
+        }
+
+        if (startCount == 0) {
+            // Treat a raw NALU without start codes consistently with splitAnnexB.
+            startCount = 1
+            startIndices[0] = offset
+            payloadIndices[0] = offset
+        }
 
         var sps: ByteArray? = null
         var pps: ByteArray? = null
         var isKeyframe = false
-        val videoNalus = ArrayList<ByteArray>(nalus.size)
+        var videoCount = 0
+        var videoStarts = IntArray(startCount)
+        var videoLengths = IntArray(startCount)
         var totalBytes = 0
 
-        for (nalu in nalus) {
-            if (nalu.isEmpty()) continue
-            when (nalu[0].toInt() and 0x1F) {
-                NALU_TYPE_SPS -> sps = nalu
-                NALU_TYPE_PPS -> pps = nalu
+        for (idx in 0 until startCount) {
+            val payloadStart = payloadIndices[idx]
+            val payloadEnd = if (idx + 1 < startCount) startIndices[idx + 1] else end
+            val naluLen = payloadEnd - payloadStart
+            if (naluLen <= 0) continue
+            when (data[payloadStart].toInt() and 0x1F) {
+                NALU_TYPE_SPS -> sps = data.copyOfRange(payloadStart, payloadEnd)
+                NALU_TYPE_PPS -> pps = data.copyOfRange(payloadStart, payloadEnd)
                 NALU_TYPE_AUD -> Unit
                 NALU_TYPE_IDR -> {
                     isKeyframe = true
-                    videoNalus.add(nalu)
-                    totalBytes += 4 + nalu.size
+                    videoStarts[videoCount] = payloadStart
+                    videoLengths[videoCount] = naluLen
+                    videoCount++
+                    totalBytes += 4 + naluLen
                 }
                 else -> {
-                    videoNalus.add(nalu)
-                    totalBytes += 4 + nalu.size
+                    videoStarts[videoCount] = payloadStart
+                    videoLengths[videoCount] = naluLen
+                    videoCount++
+                    totalBytes += 4 + naluLen
                 }
             }
         }
@@ -233,12 +275,17 @@ object H264Framing {
             null
         }
 
-        if (videoNalus.isEmpty()) return null
+        if (videoCount == 0) return null
         val out = ByteArray(totalBytes)
-        val buffer = ByteBuffer.wrap(out)
-        for (nalu in videoNalus) {
-            buffer.putInt(nalu.size)
-            buffer.put(nalu)
+        var writePos = 0
+        for (idx in 0 until videoCount) {
+            val naluLen = videoLengths[idx]
+            out[writePos] = (naluLen ushr 24).toByte()
+            out[writePos + 1] = (naluLen ushr 16).toByte()
+            out[writePos + 2] = (naluLen ushr 8).toByte()
+            out[writePos + 3] = naluLen.toByte()
+            System.arraycopy(data, videoStarts[idx], out, writePos + 4, naluLen)
+            writePos += 4 + naluLen
         }
         return AvccAccessUnit(out, isKeyframe, inlineParams)
     }

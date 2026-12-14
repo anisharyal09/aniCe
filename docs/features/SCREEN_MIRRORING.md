@@ -17,7 +17,7 @@ On Android, select **Include phone audio** before starting or accepting mirrorin
 
 ## Control the phone from the Mac
 
-Use **Set up control** in the viewer to link the mirrored phone in [Control Android](KEYBOARD_TRACKPAD.md). Share the entire screen for control; single-app capture may omit the Android pointer. Once linked, phone control connects automatically and stays active whenever the viewer window has focus. The Mac pointer hides over the video so only the Android pointer is shown; move outside the video to reach the Mac toolbar or other windows.
+Use **Set up control** in the viewer to link the mirrored phone in [Control Android](KEYBOARD_TRACKPAD.md). Share the entire screen for control; single-app capture may omit the Android pointer. Once linked, phone control connects automatically and stays active whenever the viewer window has focus; the Mac pointer hides over the video and reappears immediately when you move onto the toolbar or outside the window.
 
 Scroll, swipe left or right with two fingers, click, or type while the viewer has focus—**Back**, **Home**, **Recents**, and the speaker button keep control active. Hardware mouse middle, Back, and Forward buttons also trigger **Home**, **Back**, and **Recents** while controlling. Open the **Control options** (`⋯`) menu in the viewer toolbar for **Type clipboard**, **Pointer speed**, **Reverse vertical pointer**, **Scroll speed**, and **Open Control Android…**. Press **⌘⇧Esc** or choose **Pause** in the toolbar to pause control without closing the viewer. Scrolling, Back, and Home require Bluetooth HID report mode.
 
@@ -29,6 +29,6 @@ Scroll, swipe left or right with two fingers, click, or type while the viewer ha
 
 ## Technical details
 
-Android captures to a single `MediaProjection` virtual display and uses a hardware `MediaCodec` encoder. It targets SDR H.264 (with zero B-frames and a 2-second keyframe interval) at up to 1,600 pixels on the long edge, 60 fps, and 6 Mb/s, with a 1,280-pixel, 30 fps, 3 Mb/s fallback. These are encoder targets; actual frame rate depends on the device, screen content and network.
+Android captures to a single `MediaProjection` virtual display and uses a hardware `MediaCodec` encoder. It targets SDR H.264 (with zero B-frames and a 5-second keyframe interval) at up to 1,600 pixels on the long edge, 60 fps, and 8 Mb/s, with a 1,280-pixel, 30 fps, 3.5 Mb/s fallback. These are encoder targets; actual frame rate depends on the device, screen content and network.
 
-The Mac decodes off the main and receive threads with VideoToolbox and presents through Metal. Optional playback capture reuses the Phone Audio capture and `AVAudioEngine` playback pipeline over the same LAN channel with strict audio priority ahead of video. The [wire contract](../../protocol/screen-mirroring/README.md) specifies the media formats, stream and generation binding, and keyframe recovery. See [transfer pacing](../PERFORMANCE.md#adaptive-lan-window) for coexistence with file transfers.
+The Mac decodes off the main and receive threads with VideoToolbox to native NV12 surfaces and presents zero-copy through Metal. Optional playback capture reuses the Phone Audio capture and `AVAudioEngine` playback pipeline over the same LAN channel with strict audio priority ahead of video. The [wire contract](../../protocol/screen-mirroring/README.md) specifies the media formats, stream and generation binding, and keyframe recovery. See [transfer pacing](../PERFORMANCE.md#adaptive-lan-window) for coexistence with file transfers.

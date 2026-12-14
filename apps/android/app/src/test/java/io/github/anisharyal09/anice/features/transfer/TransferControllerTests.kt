@@ -197,6 +197,8 @@ class TransferControllerTests {
             owner.setLowLatencyMediaActive(TransferController.LowLatencyMediaOwner.SCREEN_MIRRORING, true)
             assertEquals(chunk, owner.senderChunkBytes)
             assertEquals(credit, owner.sendCreditBytes)
+            assertEquals(if (policy == TransferController.ScreenMirroringTransferPacing.LOW_LATENCY) 20L else 0L,
+                owner.mediaChunkSpacingMillis)
 
             owner.peerMaxWindow = 1
             assertEquals(chunk, owner.sendCreditBytes)

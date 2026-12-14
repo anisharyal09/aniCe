@@ -43,7 +43,7 @@ Its separate `"aniCe screen mirroring"` envelope tag isolates mirroring control 
 - Grants are never persisted or replayed across process restarts, reconnects, or channel replacement.
 - `MediaProjection` ownership is mutually exclusive with standalone Phone Audio (`FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION`); Mac-to-phone Audio Sharing may coexist with video-only mirroring.
 - `codec-config` advances `generation` on initial start, rotation/resize reconfiguration, fallback profile switch, and post-renewal rebuild. Stale `frame` or `feedback` messages for retired generations or streams are ignored.
-- Android bounds unacknowledged in-flight video to at most `3` frames and `256 KiB` (plus at most `1` queued unsent frame), drops obsolete P-frames before sealing, and emits a fresh IDR on `REQUEST_IDR` or after discontinuity.
+- Android bounds unacknowledged in-flight video to at most `4` frames and `384 KiB` (plus up to `2` queued unsent frames), drops obsolete P-frames before sealing, and emits a fresh IDR on `REQUEST_IDR` or after discontinuity.
 - Retained-socket LAN renewal pauses frame forwarding, flushes obsolete unsent frames, and resumes the active session with a fresh `codec-config` and IDR after verifying `MediaProjection` and viewer ownership.
 
 ## Optional phone audio

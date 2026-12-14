@@ -278,6 +278,9 @@ final class MacScreenMirroringTests: XCTestCase {
     let result = try XCTUnwrap(image)
     XCTAssertEqual(CVPixelBufferGetWidth(result.pixelBuffer), 320)
     XCTAssertEqual(CVPixelBufferGetHeight(result.pixelBuffer), 240)
+    XCTAssertEqual(
+      CVPixelBufferGetPixelFormatType(result.pixelBuffer),
+      kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
   }
 
   func testAudioPlayerWrapsPhoneAudioOutputLifecycleAndGaps() async throws {

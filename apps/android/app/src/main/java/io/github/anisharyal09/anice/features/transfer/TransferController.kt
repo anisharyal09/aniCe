@@ -355,6 +355,10 @@ class TransferController(
         get() = (sendWindow?.creditBytes ?: (peerMaxChunkBytes * peerMaxWindow)).let {
             if (pacedLan) minOf(it, mediaCreditBytes, senderChunkBytes * peerMaxWindow) else it
         }
+    internal val mediaChunkSpacingMillis: Long
+        get() = if (activeChannel?.descriptor?.transport == "lan" &&
+            mirroringPacing == ScreenMirroringTransferPacing.LOW_LATENCY
+        ) 20L else 0L
     internal val lowLatencyBacklogReady get() =
         activeChannel?.descriptor?.transport != "lan" || receiving || sendingFile == null ||
             sentBytes - acknowledgedBytes <= 131072
