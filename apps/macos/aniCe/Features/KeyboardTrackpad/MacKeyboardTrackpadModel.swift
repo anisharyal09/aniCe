@@ -741,20 +741,13 @@ enum ClipboardTypingValidationError: Error, Equatable {
     enqueue(.mouse(heldButtons, 0, 0, 0))
   }
 
-  /// Scales viewer pointer deltas to the live mirrored surface so the Android pointer keeps pace with the Mac cursor.
+  /// Viewer deltas are already macOS-accelerated and will be accelerated again by Android.
   nonisolated static func viewerPointerScale(surfaceSize: CGSize?, dragging: Bool) -> Double {
-    let base: Double
-    if let surfaceSize, surfaceSize.width > 0, surfaceSize.height > 0 {
-      let longEdge = max(Double(surfaceSize.width), Double(surfaceSize.height))
-      base = min(2.5, max(1.15, 1600.0 / longEdge))
-    } else {
-      base = 1.5
-    }
-    return dragging ? min(2.75, base * 1.15) : base
+    dragging ? 1.15 : 0.85
   }
 
   nonisolated static func viewerHorizontalSwipeScale(surfaceSize: CGSize?) -> Double {
-    max(2.4, viewerPointerScale(surfaceSize: surfaceSize, dragging: true) * 1.85)
+    2.8
   }
 
   private var viewerPrecisePointsPerTick: Double {
