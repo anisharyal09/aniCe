@@ -16,6 +16,7 @@ struct AniCeApp: App {
   @State private var audioSharing: MacAudioSharingModel
   @State private var phoneAudio: MacPhoneAudioModel
   @State private var screenMirroring: MacScreenMirroringModel
+  @State private var advanced: MacAdvancedModel
   @State private var connectionPause: MacConnectionPauseModel
   @State private var playback: MacPlaybackModel
   @State private var clipboard: MacClipboardModel
@@ -115,6 +116,8 @@ struct AniCeApp: App {
       ScreenMirroringWindowController(measurePresentation: mirroringComparison != nil, keyboardTrackpad: keyboardTrackpad)
     })
     _screenMirroring = State(initialValue: screenMirroring)
+    let advanced = MacAdvancedModel()
+    _advanced = State(initialValue: advanced)
     screenMirroring.audioConflict = { [weak audioSharing, weak phoneAudio] in
       audioSharing?.busy == true || phoneAudio?.busy == true
     }
@@ -336,6 +339,7 @@ struct AniCeApp: App {
     audioSharing.installLifecycle()
     phoneAudio.installLifecycle()
     screenMirroring.installLifecycle()
+    advanced.installLifecycle()
     session.restoreAutomatic()
     comparisonPresenter = MacComparisonPresenter(model: pairing) {
       // Keep comparison in the normal window rather than introducing a second cancellable sheet.
@@ -379,6 +383,7 @@ struct AniCeApp: App {
       audioSharing.shutdown()
       phoneAudio.shutdown()
       screenMirroring.shutdown()
+      advanced.shutdown()
       pairing.cancel()
       comparisonPresenter?.hide()
       MacUpdateModel.shared.prepareForTermination()
@@ -427,7 +432,7 @@ struct AniCeApp: App {
     Window(MacAppStorage.applicationName, id: "main") {
       MainWindowView(
         delegate: delegate, identity: identity, discovery: discovery, pairing: pairing,
-        session: session, lan: lan, audioSharing: audioSharing, phoneAudio: phoneAudio, screenMirroring: screenMirroring, connectionPause: connectionPause, playback: playback, transfer: transfer, edgeDrop: edgeDrop,
+        session: session, lan: lan, audioSharing: audioSharing, phoneAudio: phoneAudio, screenMirroring: screenMirroring, advanced: advanced, connectionPause: connectionPause, playback: playback, transfer: transfer, edgeDrop: edgeDrop,
         clipboard: clipboard, findDevice: findDevice, findNotifier: findNotifier, sms: sms,
         keyboardTrackpad: keyboardTrackpad, phoneInput: phoneInput, smsPreferences: smsPreferences,
         onInitialRender: {

@@ -103,6 +103,13 @@ struct GuideTopicEntry: Identifiable {
         body: "Connect your paired devices over LAN and open Features → Screen Mirroring. Choose Request mirroring on Mac, or Start mirroring on Android. Android asks for screen-capture consent each time. To hear eligible app audio on Mac, select Include phone audio on Android before starting, then use the viewer’s speaker button. Playback on the phone continues.\n\nLink the same phone in Control Android, and the viewer keeps phone control active whenever its window has focus—hiding the Mac arrow over the video and staying active across Back, Home, Recents, and the speaker button. Use the viewer’s Control options menu for Type clipboard, Pointer speed, Scroll speed, and Reverse vertical pointer. Press ⌘⇧Esc or choose Pause to pause control. Close the viewer to stop mirroring. Phone Audio must stop before you can mirror the screen."
       ),
       GuideTopicEntry(
+        topic: .advancedScrcpy,
+        title: "Advanced: scrcpy (USB & Wireless ADB)",
+        summary: "Optional ADB mirroring in a separate window with 1:1 mouse touch, smooth scrolling, and audio.",
+        symbol: "wrench.and.screwdriver",
+        body: "Enable Show Advanced tools in sidebar under Settings → General → Advanced, or choose scrcpy (Advanced) inside Features → Screen Mirroring. Built-in Screen Mirroring stays unchanged and needs no developer options.\n\naniCe detects an existing scrcpy + adb installation on your Mac or downloads the latest official macOS release from GitHub into Application Support with SHA-256 verification. Nothing is bundled in aniCe’s app download.\n\nOn Android, enable Developer options → USB debugging (or Wireless debugging on Android 11+). Plug in a USB cable and tap Allow USB debugging on your phone, or open Pair over Wi-Fi… to pair with a 6-digit code and connect over the same Wi-Fi network. For USB-connected phones, Use wirelessly enables wireless ADB so you can unplug the cable.\n\nChoose audio forwarding (Android 11+), Turn phone screen off, Always on top, resolution, frame rate, and bitrate options, then click Start mirroring to launch scrcpy in its own window. Closing aniCe stops scrcpy windows started from Advanced."
+      ),
+      GuideTopicEntry(
         topic: .messagesAndSms,
         title: "Messages & SMS relay",
         summary: "Read SMS conversations on Mac and reply directly through your phone’s SIM.",

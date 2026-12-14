@@ -58,6 +58,7 @@ struct FeaturesView: View {
   let connectionPause: MacConnectionPauseModel
   @Bindable var navigation: ConnectionNavigation
   var favouritesOnly = false
+  var onOpenAdvancedScrcpy: (() -> Void)? = nil
   @AppStorage("ui.favouriteFeatures") private var favouriteFeatures = AppFeature.defaultFavourites
   @AppStorage("ui.featureOrder") private var featureOrder = ""
   @AppStorage("ui.companionPinnedFeatures") private var companionPinnedFeatures = AppFeature.defaultPinnedToCompanion
@@ -245,29 +246,73 @@ struct FeaturesView: View {
   }
 
   private var screenMirroringPanel: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      if let peer = screenMirroring.peer {
-        Text(peer.displayName).font(.system(size: 14 * fontScale, weight: .medium))
+    VStack(alignment: .leading, spacing: 14) {
+      VStack(alignment: .leading, spacing: 8) {
+        if let peer = screenMirroring.peer {
+          Text(peer.displayName)
+            .font(.system(size: 14 * fontScale, weight: .medium))
+        }
+        Text(screenMirroring.status)
+          .font(.system(size: 13 * fontScale))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .fixedSize(horizontal: false, vertical: true)
+        if let notice = screenMirroring.audioNotice {
+          Text(notice)
+            .font(.system(size: 12 * fontScale))
+            .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        HStack(spacing: 8) {
+          if screenMirroring.active {
+            Button("Stop mirroring") { screenMirroring.stop() }
+              .buttonStyle(AniCeButtonStyle())
+          } else if screenMirroring.invitePending {
+            Button("Cancel request") { screenMirroring.cancelInvite() }
+              .buttonStyle(AniCeButtonStyle())
+          } else if screenMirroring.peer == nil {
+            Button("Open Devices") { navigation.show(.devices) }
+              .buttonStyle(AniCeButtonStyle(prominent: true))
+          } else {
+            Button("Request mirroring") { screenMirroring.requestMirroring() }
+              .buttonStyle(AniCeButtonStyle(prominent: true))
+              .disabled(!screenMirroring.canRequestMirroring)
+          }
+        }
+        .padding(.top, 2)
+
+        Text("Approve screen capture on your phone when prompted.")
+          .font(.system(size: 12 * fontScale))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .fixedSize(horizontal: false, vertical: true)
       }
-      Text(screenMirroring.status).font(.system(size: 13 * fontScale))
-      if let notice = screenMirroring.audioNotice {
-        Text(notice).font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+
+      if let onOpenAdvancedScrcpy {
+        Divider().overlay(AniCePalette.separator(colorScheme))
+        Button(action: onOpenAdvancedScrcpy) {
+          HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+              Text("scrcpy (Advanced)")
+                .font(.system(size: 13 * fontScale, weight: .medium))
+                .foregroundStyle(AniCePalette.primaryText(colorScheme))
+              Text("USB or Wireless ADB in a separate window")
+                .font(.system(size: 12 * fontScale))
+                .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+              .font(.system(size: 12, weight: .medium))
+              .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              .accessibilityHidden(true)
+          }
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(AniCeHoverButtonStyle())
+        .accessibilityLabel("scrcpy (Advanced), USB or Wireless ADB in a separate window")
       }
-      if screenMirroring.active {
-        Button("Stop mirroring") { screenMirroring.stop() }.buttonStyle(AniCeButtonStyle())
-      } else if screenMirroring.invitePending {
-        Button("Cancel request") { screenMirroring.cancelInvite() }.buttonStyle(AniCeButtonStyle())
-      } else if screenMirroring.peer == nil {
-        Button("Open Devices") { navigation.show(.devices) }.buttonStyle(AniCeButtonStyle(prominent: true))
-      } else {
-        Button("Request mirroring") { screenMirroring.requestMirroring() }
-          .buttonStyle(AniCeButtonStyle(prominent: true))
-          .disabled(!screenMirroring.canRequestMirroring)
-      }
-      Text("Approve screen capture on Android each time. To use the Mac keyboard and pointer, set up Control Android for this phone.")
-        .font(.system(size: 12 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: 680, alignment: .leading)
   }
 
   private var moreBuiltInCard: some View {
