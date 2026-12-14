@@ -78,6 +78,19 @@ struct AdbDevice: Identifiable, Sendable, Equatable {
       return "Wi-Fi"
     }
   }
+
+  /// Matches Android's `Build.MODEL` (e.g. `SM-A346E`) against ADB's `model:` token (`SM_A346E`)
+  /// using case-insensitive alphanumeric comparison so a phone can only control its own ADB session.
+  func matchesAndroidModel(_ androidModel: String) -> Bool {
+    guard let localModel = model else { return false }
+    let lhs = Self.normalizedModelKey(localModel)
+    let rhs = Self.normalizedModelKey(androidModel)
+    return !lhs.isEmpty && lhs == rhs
+  }
+
+  private static func normalizedModelKey(_ value: String) -> String {
+    String(value.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
+  }
 }
 
 struct AdbDiscoveredEndpoint: Identifiable, Sendable, Equatable {
@@ -472,7 +485,9 @@ struct AdbDeviceController: Sendable {
           NI_NUMERICHOST
         )
         guard status == 0 else { return nil }
-        return String(cString: hostBuffer)
+        let length = hostBuffer.firstIndex(of: 0) ?? hostBuffer.count
+        let bytes = hostBuffer[..<length].map { UInt8(bitPattern: $0) }
+        return String(decoding: bytes, as: UTF8.self)
       }
       if let ip = result, AdbDeviceParser.isUsableLanIPv4(ip) {
         return ip

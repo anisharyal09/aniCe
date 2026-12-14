@@ -81,6 +81,7 @@ struct MainWindowView: View {
         if !enabled && navigation.destination == .advanced {
           navigation.select(.features)
         }
+        advanced.notifyEnabledPreferenceChanged()
       }
       .onDisappear {
         playback.presented("main", false)

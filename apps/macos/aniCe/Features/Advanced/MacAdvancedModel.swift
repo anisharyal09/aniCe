@@ -4,7 +4,7 @@ import AppKit
 import Foundation
 import Observation
 
-@Observable @MainActor final class MacAdvancedModel {
+@Observable @MainActor final class MacAdvancedModel: FeatureHandler {
   enum ToolchainState: Equatable {
     case idle
     case checking
@@ -51,6 +51,8 @@ import Observation
   @ObservationIgnored private var activeObserver: NSObjectProtocol?
   @ObservationIgnored private var friendlyNamesBySerial: [String: String] = [:]
   @ObservationIgnored private var pendingNameLookups: Set<String> = []
+  @ObservationIgnored private var remoteLinks: [String: any SecuredChannel] = [:]
+  @ObservationIgnored private var remoteModelsByTransport: [String: String] = [:]
 
   init(
     toolchainManager: AdbToolchainManager = AdbToolchainManager(),
@@ -71,6 +73,7 @@ import Observation
       if let message = exit.errorMessage {
         self.launchError = message
       }
+      self.broadcastRemoteStatusIfSubscribed()
     }
     self.wirelessBrowser.onEndpointsChanged = { [weak self] endpoints in
       self?.discoveredEndpoints = endpoints
@@ -300,6 +303,7 @@ import Observation
     do {
       try launcher.launch(device: device, installation: installed, options: options)
       runningSerials = launcher.runningSerials
+      broadcastRemoteStatusIfSubscribed()
     } catch {
       launchError = error.localizedDescription
     }
@@ -308,6 +312,160 @@ import Observation
   func stopMirroring(serial: String) {
     launcher.stop(serial: serial)
     runningSerials = launcher.runningSerials
+    broadcastRemoteStatusIfSubscribed()
+  }
+
+  // MARK: - Remote scrcpy (Android -> Mac over encrypted Bluetooth or LAN)
+
+  var advancedToolsEnabled: Bool {
+    storage.bool(forKey: "ui.advancedToolsEnabled")
+  }
+
+  func notifyEnabledPreferenceChanged() {
+    broadcastRemoteStatusIfSubscribed()
+  }
+
+  func available(_ channel: any SecuredChannel) {
+    let descriptor = channel.descriptor
+    guard descriptor.peer.platform == "android" else { return }
+    if remoteLinks[descriptor.transport]?.descriptor == descriptor { return }
+    remoteLinks[descriptor.transport] = channel
+    sendRemote(.capability(enabled: true), on: channel)
+  }
+
+  func retired(_ descriptor: ChannelDescriptor) {
+    guard remoteLinks[descriptor.transport]?.descriptor == descriptor else { return }
+    remoteLinks.removeValue(forKey: descriptor.transport)
+    remoteModelsByTransport.removeValue(forKey: descriptor.transport)
+  }
+
+  func capacityAvailable(_ descriptor: ChannelDescriptor) {}
+
+  func handle(_ bytes: Data, on descriptor: ChannelDescriptor) async -> DataHandling {
+    let message: RemoteScrcpyMessage
+    do {
+      guard let decoded = try RemoteScrcpyMessage.decode(bytes) else { return .unrecognized }
+      message = decoded
+    } catch {
+      return .discarded
+    }
+    guard let channel = remoteLinks[descriptor.transport], channel.descriptor == descriptor else {
+      return .discarded
+    }
+
+    switch message {
+    case .capability, .status:
+      return .handled
+    case .query(let deviceModel):
+      remoteModelsByTransport[descriptor.transport] = deviceModel
+      let status = await evaluateRemoteStatus(forAndroidModel: deviceModel)
+      sendRemote(status, on: channel)
+      return .handled
+    case .command(let action, let deviceModel):
+      remoteModelsByTransport[descriptor.transport] = deviceModel
+      let status = await executeRemoteCommand(action, forAndroidModel: deviceModel)
+      sendRemote(status, on: channel)
+      return .handled
+    }
+  }
+
+  func resolveMatchingDevice(forAndroidModel model: String, in candidates: [AdbDevice]) -> AdbDevice? {
+    let matched = candidates.filter { $0.state == .ready && $0.matchesAndroidModel(model) }
+    if let running = matched.first(where: { runningSerials.contains($0.serial) }) {
+      return running
+    }
+    if let usb = matched.first(where: { $0.transport == .usb }) {
+      return usb
+    }
+    return matched.first
+  }
+
+  private func evaluateRemoteStatus(forAndroidModel model: String) async -> RemoteScrcpyMessage {
+    guard advancedToolsEnabled else {
+      return .status(state: .disabled, transport: .none, detail: "")
+    }
+    await ensureToolchainChecked()
+    guard installation != nil else {
+      return .status(state: .disabled, transport: .none, detail: "")
+    }
+    await refreshDevices()
+    if let deviceError {
+      return .status(state: .error, transport: .none, detail: deviceError)
+    }
+    if let device = resolveMatchingDevice(forAndroidModel: model, in: devices) {
+      let running = runningSerials.contains(device.serial)
+      return .status(
+        state: running ? .running : .ready,
+        transport: RemoteScrcpyTransport(device.transport),
+        detail: ""
+      )
+    }
+    if devices.contains(where: { $0.state == .unauthorized }) {
+      return .status(state: .unavailable, transport: .none, detail: "Tap Allow USB debugging on your phone.")
+    }
+    return .status(state: .unavailable, transport: .none, detail: "")
+  }
+
+  private func executeRemoteCommand(_ action: RemoteScrcpyAction, forAndroidModel model: String) async -> RemoteScrcpyMessage {
+    guard advancedToolsEnabled else {
+      return .status(state: .disabled, transport: .none, detail: "")
+    }
+    await ensureToolchainChecked()
+    guard let installed = installation else {
+      return .status(state: .disabled, transport: .none, detail: "")
+    }
+    await refreshDevices()
+    guard let device = resolveMatchingDevice(forAndroidModel: model, in: devices) else {
+      if devices.contains(where: { $0.state == .unauthorized }) {
+        return .status(state: .unavailable, transport: .none, detail: "Tap Allow USB debugging on your phone.")
+      }
+      return .status(state: .unavailable, transport: .none, detail: "Connect this phone via USB or Wireless ADB on your Mac.")
+    }
+
+    switch action {
+    case .start:
+      if runningSerials.contains(device.serial) {
+        return .status(state: .running, transport: RemoteScrcpyTransport(device.transport), detail: "")
+      }
+      launchError = nil
+      do {
+        try launcher.launch(device: device, installation: installed, options: options)
+        runningSerials = launcher.runningSerials
+        return .status(state: .running, transport: RemoteScrcpyTransport(device.transport), detail: "")
+      } catch {
+        launchError = error.localizedDescription
+        return .status(state: .error, transport: RemoteScrcpyTransport(device.transport), detail: error.localizedDescription)
+      }
+    case .stop:
+      let matchingRunning = devices
+        .filter { $0.matchesAndroidModel(model) && runningSerials.contains($0.serial) }
+        .map(\.serial)
+      for serial in matchingRunning {
+        launcher.stop(serial: serial)
+      }
+      runningSerials = launcher.runningSerials
+      return .status(state: .ready, transport: RemoteScrcpyTransport(device.transport), detail: "")
+    }
+  }
+
+  private func broadcastRemoteStatusIfSubscribed() {
+    guard !remoteModelsByTransport.isEmpty else { return }
+    let subscriptions = remoteModelsByTransport
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      for (transport, model) in subscriptions {
+        guard let channel = self.remoteLinks[transport] else { continue }
+        let status = await self.evaluateRemoteStatus(forAndroidModel: model)
+        self.sendRemote(status, on: channel)
+      }
+    }
+  }
+
+  private func sendRemote(_ message: RemoteScrcpyMessage, on channel: any SecuredChannel) {
+    guard let bytes = try? message.encode() else { return }
+    Task {
+      try? await channel.sendData(bytes)
+    }
   }
 
   func switchToWireless(device: AdbDevice) async {

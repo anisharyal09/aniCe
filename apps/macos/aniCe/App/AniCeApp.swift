@@ -195,6 +195,7 @@ struct AniCeApp: App {
     }
     identity.onRename = { PeerNames.shared.refresh() }
     features.register(screenMirroring)
+    features.register(advanced)
     features.register(PeerNames.shared)
     features.applicationActivity = { [weak lan] descriptor, bytes in
       if descriptor.transport == "ble", (try? MacConnectionPauseMessage.decode(bytes)) == nil {

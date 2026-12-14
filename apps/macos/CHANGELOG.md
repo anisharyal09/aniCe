@@ -12,6 +12,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 - Add Back, Home, and Recents buttons to the full-screen trackpad header and support hardware mouse navigation buttons in Control Android.
 - Play optional phone audio in the Screen Mirroring viewer through Phone Audio's `AVAudioEngine` output; playback starts muted.
 - Add an opt-in **Advanced** sidebar workspace (toggled under **Settings → General → Advanced** and linked from **Features → Screen Mirroring**) with a graphical **scrcpy** launcher for USB and Wireless ADB mirroring in a separate native window, on-demand SHA-256-verified downloads of the latest official `Genymobile/scrcpy` macOS release into Application Support (not bundled in `aniCe-mac.zip`), one-click USB-to-Wireless upgrade, and passive mDNS discovery for Android 11+ Wireless Debugging.
+- Allow paired Android phones to query on-demand ADB readiness and start/stop Mac's opt-in `scrcpy` window over Bluetooth or LAN (`"aniCe remote scrcpy"` v1) when Advanced is enabled on Mac and the same phone is authorized via USB or Wireless ADB.
 
 ### Changed
 

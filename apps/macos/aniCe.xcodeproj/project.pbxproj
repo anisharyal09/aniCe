@@ -23,6 +23,7 @@
 		EA0200000000000000000009 /* ScrcpyLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA020000000000000000000A; };
 		EA020000000000000000000B /* MacAdvancedModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA020000000000000000000C; };
 		EA020000000000000000000D /* AdvancedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA020000000000000000000E; };
+		EA0200000000000000000011 /* RemoteScrcpyWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000012; };
 		EA020000000000000000000F /* AdvancedScrcpyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000010; };
 		E90800000000000000000001 /* MacPhoneAudioDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90800000000000000000002; };
 		E90800000000000000000003 /* MacPhoneAudioDiagnosticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90800000000000000000004; };
@@ -268,6 +269,7 @@
 		EA020000000000000000000A /* ScrcpyLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Advanced/ScrcpyLauncher.swift"; sourceTree = SOURCE_ROOT; };
 		EA020000000000000000000C /* MacAdvancedModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Advanced/MacAdvancedModel.swift"; sourceTree = SOURCE_ROOT; };
 		EA020000000000000000000E /* AdvancedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Advanced/AdvancedView.swift"; sourceTree = SOURCE_ROOT; };
+		EA0200000000000000000012 /* RemoteScrcpyWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Advanced/RemoteScrcpyWire.swift"; sourceTree = SOURCE_ROOT; };
 		EA0200000000000000000010 /* AdvancedScrcpyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/Advanced/AdvancedScrcpyTests.swift"; sourceTree = SOURCE_ROOT; };
 		E90800000000000000000002 /* MacPhoneAudioDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/AudioSharing/MacPhoneAudioDiagnostics.swift"; sourceTree = SOURCE_ROOT; };
 		E90800000000000000000004 /* MacPhoneAudioDiagnosticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/AudioSharing/MacPhoneAudioDiagnosticsTests.swift"; sourceTree = SOURCE_ROOT; };
@@ -746,6 +748,7 @@
 				EA020000000000000000000A /* ScrcpyLauncher.swift */,
 				EA020000000000000000000C /* MacAdvancedModel.swift */,
 				EA020000000000000000000E /* AdvancedView.swift */,
+				EA0200000000000000000012 /* RemoteScrcpyWire.swift */,
 				D1000000000000000000000A /* KeyboardTrackpad */,
 				D50000000000000000000003 /* DeskDeck */,
                 D70000000000000000000007 /* DndSync */,
@@ -1151,6 +1154,7 @@
 				EA0200000000000000000009 /* ScrcpyLauncher.swift in Sources */,
 				EA020000000000000000000B /* MacAdvancedModel.swift in Sources */,
 				EA020000000000000000000D /* AdvancedView.swift in Sources */,
+				EA0200000000000000000011 /* RemoteScrcpyWire.swift in Sources */,
 				E90200000000000000000001 /* MacAudioTapEngine.swift in Sources */,
 				E90200000000000000000003 /* AudioSharingRing.c in Sources */,
 				E90200000000000000000005 /* AudioSharingPacketizer.swift in Sources */,

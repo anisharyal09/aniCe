@@ -338,4 +338,48 @@ final class AdvancedScrcpyTests: XCTestCase {
     XCTAssertEqual(navigation.destination, .advanced)
     XCTAssertTrue(GuideTopicEntry.allEntries.contains(where: { $0.topic == .advancedScrcpy }))
   }
+
+  func testRemoteScrcpyWireRoundTripAndBounds() throws {
+    let messages: [RemoteScrcpyMessage] = [
+      .capability(enabled: true),
+      .capability(enabled: false),
+      .query(deviceModel: "SM-A346E"),
+      .status(state: .ready, transport: .usb, detail: ""),
+      .status(state: .running, transport: .wireless, detail: ""),
+      .status(state: .error, transport: .none, detail: "Tap Allow USB debugging on your phone."),
+      .command(action: .start, deviceModel: "SM-A346E"),
+      .command(action: .stop, deviceModel: "SM-A346E"),
+    ]
+    for message in messages {
+      let encoded = try message.encode()
+      let decoded = try RemoteScrcpyMessage.decode(encoded)
+      XCTAssertEqual(decoded, message)
+    }
+
+    let unrelated = try SessionCbor.encode(.array([.text("aniCe find device"), .integer(1), .integer(1), .array([])]))
+    XCTAssertNil(try RemoteScrcpyMessage.decode(unrelated))
+
+    let badKind = try SessionCbor.encode(.array([.text(RemoteScrcpyMessage.tag), .integer(1), .integer(99), .array([])]))
+    XCTAssertThrowsError(try RemoteScrcpyMessage.decode(badKind))
+  }
+
+  @MainActor func testRemoteScrcpyModelMatchingPrefersUsbAndRespectsOptIn() throws {
+    let suite = "aniCe.RemoteScrcpyTests.\(UUID())"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let usb = AdbDevice(serial: "RZCW916NELW", state: .ready, transport: .usb, model: "SM_A346E", product: nil, deviceCode: nil)
+    let wifi = AdbDevice(serial: "adb-RZCW916NELW-abc._adb-tls-connect._tcp", state: .ready, transport: .wireless, model: "SM_A346E", product: nil, deviceCode: nil)
+    let other = AdbDevice(serial: "PIXEL9", state: .ready, transport: .usb, model: "Pixel_9", product: nil, deviceCode: nil)
+
+    XCTAssertTrue(usb.matchesAndroidModel("SM-A346E"))
+    XCTAssertTrue(wifi.matchesAndroidModel("SM A346E"))
+    XCTAssertFalse(other.matchesAndroidModel("SM-A346E"))
+
+    let model = MacAdvancedModel(storage: defaults)
+    XCTAssertFalse(model.advancedToolsEnabled)
+    XCTAssertEqual(model.resolveMatchingDevice(forAndroidModel: "SM-A346E", in: [other, wifi, usb]), usb)
+    XCTAssertEqual(model.resolveMatchingDevice(forAndroidModel: "SM-A346E", in: [other, wifi]), wifi)
+    XCTAssertNil(model.resolveMatchingDevice(forAndroidModel: "SM-A346E", in: [other]))
+  }
 }
