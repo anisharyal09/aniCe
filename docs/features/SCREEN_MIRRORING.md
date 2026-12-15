@@ -11,11 +11,6 @@ View one Android screen in a resizable Mac window. Built-in Screen Mirroring is 
 
 Choose **Stop mirroring** on either device, use the live **Stop** row on Mac **Overview** / **Menu Bar** or Android **Home**, use the Android notification or system capture control, use the macOS notification's **Stop mirroring** button (or the **Command Bar** `mirror` / `mirror stop` commands), or close the Mac viewer. Disconnecting LAN, removing trust, or putting the Mac to sleep ends the stream. Starting again requires fresh Android consent. A successful LAN renewal on the same connection resumes the stream without another prompt.
 
-## Access controls & notifications
-
-- **macOS (`Features → Screen Mirroring → Access & notifications`):** Toggle **Allow phone to start mirroring** to permit or block phone-initiated sessions, and toggle **Show mirroring notifications** for quiet active-session notifications with a **Stop mirroring** action.
-- **Android (`Features → Screen Mirroring → Access & notifications`):** Toggle **Allow Mac mirroring requests** to permit or block Mac-initiated invitations, and toggle **Mirroring & scrcpy notifications** for high-priority invitation alerts (with **Decline**) and active mirroring notifications.
-
 ## Play phone audio on the Mac
 
 On Android, **Include phone audio** defaults on before starting or accepting mirroring. This requests entire-screen sharing and uses Android's microphone permission to capture eligible app playback. It does not capture the microphone, calls, or apps that block playback capture. Mac enables playback automatically when the stream advertises audio (unless another audio session is active); use the speaker button in the Mac viewer to mute or unmute. The phone keeps playing its audio.

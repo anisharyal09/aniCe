@@ -125,7 +125,7 @@ class SharedFileIntentTest {
             assertTrue(linkActions.containsAll(listOf("Open in Mac", "Send as clipboard")))
             assertFalse(linkActions.contains("Send files to Mac"))
             assertTrue(close.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            assertTrue(control("Favourites").isEnabled)
+            assertTrue(control("Features").isEnabled)
 
             instrument.runOnMainSync {
                 main.startActivity(Intent(main, SendToMacActivity::class.java)
@@ -134,7 +134,7 @@ class SharedFileIntentTest {
             }
             assertTrue(control("Retry").isEnabled)
             assertTrue(control("Open aniCe").performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            assertTrue(control("Favourites").isEnabled)
+            assertTrue(control("Features").isEnabled)
             instrument.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             assertTrue("The original share still contains its selection", control("Retry").isEnabled)
             assertTrue(control("Close").performAction(AccessibilityNodeInfo.ACTION_CLICK))

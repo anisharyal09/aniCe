@@ -249,8 +249,8 @@ class AudioSharingSurfaceTests {
                             io.github.anisharyal09.anice.ui.AutomaticConnectionToggle(
                                 checked = checked, enabled = true, label = "Allow audio",
                                 onCheckedChange = { checked = it; toggles++ })
-                            FeatureEntry(AppFeature.AudioSharing, favourite = false,
-                                status = "Audio between your Mac and phone", onFavourite = {},
+                            FeatureEntry(AppFeature.AudioSharing, inQuickAccess = false,
+                                status = "Audio between your Mac and phone", onQuickAccess = {},
                                 onClick = {}, onMove = {}, canMoveUp = false, canMoveDown = false)
                         }
                     }

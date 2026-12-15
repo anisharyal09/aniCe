@@ -429,7 +429,6 @@ class DeskDeckSurfaceTests {
         var activity: MainActivity? = null
         try {
             activity = startActivity()
-            click("Favourites")
             awaitControl("Mac Desk Deck")
             assertEquals(1, count(root(), "Mac Desk Deck"))
             assertNull(find(root(), "Find Device"))
@@ -440,7 +439,7 @@ class DeskDeckSurfaceTests {
             click("Mac Desk Deck")
             awaitControl("Pair a Mac to use Desk Deck")
             click("Back")
-            awaitControl("Your selected shortcuts")
+            awaitControl("Quick access")
             assertNotNull(find(root(), "Mac Desk Deck"))
             click("Features")
             awaitControl("Open a feature")
@@ -460,8 +459,7 @@ class DeskDeckSurfaceTests {
             idle()
             assertTrue(prefs.edit().putString("favourite_features", "").commit())
             activity = startActivity()
-            click("Favourites")
-            awaitControl("No favourites yet")
+            awaitControl("Explore features")
             assertNull(find(root(), "Mac Desk Deck"))
             assertEquals("", prefs.getString("favourite_features", null))
         } finally {

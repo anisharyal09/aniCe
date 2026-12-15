@@ -87,7 +87,7 @@
 ### Audio & media
 
 - **[Screen Mirroring](docs/features/SCREEN_MIRRORING.md):** View and control your Android screen on Mac in two modes:
-  - **[`scrcpy` (Recommended, opt-in via Advanced)](docs/features/ADVANCED_SCRCPY.md):** USB or Wireless ADB mirroring with 1:1 mouse-to-touch, smooth scrolling, audio forwarding, and on-demand verified downloads—start or stop from Mac, Android, or the Command Bar, with active-session notifications and access controls.
+  - **[`scrcpy` (Recommended, opt-in via Advanced)](docs/features/ADVANCED_SCRCPY.md):** USB or Wireless ADB mirroring with 1:1 mouse-to-touch, smooth scrolling, audio forwarding, and on-demand verified downloads—start or stop from Mac, Android, or the Command Bar, with active-session notifications.
   - **Built-in (Beta):** Zero-ADB end-to-end encrypted LAN mirroring in a native Mac window with Android capture consent, optional phone audio, and Bluetooth HID viewer control.
 - **[Audio Sharing](docs/features/AUDIO_SHARING.md) (Experimental):** Stream audio in either direction over your local network with encrypted LAN sessions:
   - **Mac → Phone:** Listen to Mac system audio through Android headphones or the phone speaker, with **Balanced** and **Lower delay** buffering options.

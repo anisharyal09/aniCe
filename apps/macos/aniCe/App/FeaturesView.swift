@@ -64,7 +64,6 @@ struct FeaturesView: View {
   @AppStorage("ui.companionPinnedFeatures") private var companionPinnedFeatures = AppFeature.defaultPinnedToCompanion
   @AppStorage("ui.sidebarPinnedFeatures") private var sidebarPinnedFeatures = AppFeature.defaultPinnedToSidebar
   @AppStorage("ui.advancedToolsEnabled") private var advancedToolsEnabled = false
-  @AppStorage(ScreenMirroringNotificationPreferences.storageKey) private var mirroringNotificationsEnabled = true
   @State private var preferredScrcpyTransport: AdbTransportKind = .usb
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @Environment(\.colorScheme) private var colorScheme
@@ -196,11 +195,11 @@ struct FeaturesView: View {
     featureOrder = AppFeature.moved(feature, in: rows, offset: offset)
   }
 
-  // Subtle Command Bar verb shown on feature rows so users can discover keyboard triggers without inline action buttons.
+  // Subtle Command Bar command hint shown on feature rows.
   private func commandHint(for feature: AppFeature) -> String? {
     switch feature {
     case .playback: return "play"
-    case .clipboard: return "tray"
+    case .clipboard: return "cs"
     case .keyboardTrackpad: return "kbd"
     case .findDevice: return "find"
     case .audioSharing: return "audio start"
@@ -358,22 +357,6 @@ struct FeaturesView: View {
       Text("End-to-end encrypted over local Wi-Fi · no USB debugging.")
         .font(.system(size: 11.5 * fontScale))
         .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-
-      DisclosureGroup("Access & notifications") {
-        VStack(alignment: .leading, spacing: 8) {
-          Toggle("Allow phone to start mirroring", isOn: Binding(
-            get: { screenMirroring.allowIncomingMirroring },
-            set: { screenMirroring.allowIncomingMirroring = $0 }
-          ))
-          .toggleStyle(AniCePreferenceToggleStyle())
-          Toggle("Show mirroring notifications", isOn: $mirroringNotificationsEnabled)
-            .toggleStyle(AniCePreferenceToggleStyle())
-        }
-        .padding(.top, 6)
-      }
-      .disclosureGroupStyle(ClickableDisclosureStyle())
-      .font(.system(size: 12 * fontScale, weight: .medium))
-      .foregroundStyle(AniCePalette.secondaryText(colorScheme))
     }
     .padding(14)
     .frame(maxWidth: .infinity, alignment: .leading)

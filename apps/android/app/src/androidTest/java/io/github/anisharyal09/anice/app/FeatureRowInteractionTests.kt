@@ -143,7 +143,7 @@ class FeatureRowInteractionTests {
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         ) as MainActivity
         val openEvents = AtomicInteger()
-        val favouriteEvents = AtomicInteger()
+        val quickAccessEvents = AtomicInteger()
         val moveEvents = AtomicInteger()
         val drawn = CountDownLatch(1)
 
@@ -154,9 +154,9 @@ class FeatureRowInteractionTests {
                         Surface(Modifier.fillMaxSize()) {
                             FeatureEntry(
                                 feature = AppFeature.Files,
-                                favourite = false,
+                                inQuickAccess = false,
                                 status = "Ready to send",
-                                onFavourite = { favouriteEvents.incrementAndGet() },
+                                onQuickAccess = { quickAccessEvents.incrementAndGet() },
                                 onClick = { openEvents.incrementAndGet() },
                                 onMove = { moveEvents.incrementAndGet() },
                                 canMoveUp = true,
@@ -180,16 +180,17 @@ class FeatureRowInteractionTests {
             assertTrue("Feature row click should be available to assistive technology", row!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             instrumentation.waitForIdleSync()
             assertEquals("Opening the row should fire one navigation action", 1, openEvents.get())
-            assertEquals("Opening the row must not also favourite it", 0, favouriteEvents.get())
+            assertEquals("Opening the row must not also add it to Quick access", 0, quickAccessEvents.get())
             assertEquals("Opening the row must not reorder it", 0, moveEvents.get())
 
-            val star = findLabeledControl(instrumentation.uiAutomation.rootInActiveWindow, "Add Send files to favourites")
-            assertNotNull("Favourite control should remain separately accessible", star)
-            assertTrue("Favourite action should be available to assistive technology", star!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            assertTrue("Feature row long-click should open the context menu", row.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK))
+            val quickAccess = awaitControl(instrumentation, "Add to Quick access")
+            assertNotNull("Quick access menu item should appear on long-press", quickAccess)
+            assertTrue("Quick access action should be available to assistive technology", quickAccess!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
             instrumentation.waitForIdleSync()
-            assertEquals("Starring should not open the feature", 1, openEvents.get())
-            assertEquals("Starring the row should fire once", 1, favouriteEvents.get())
-            assertEquals("Starring the row must not reorder it", 0, moveEvents.get())
+            assertEquals("Toggling Quick access should not open the feature", 1, openEvents.get())
+            assertEquals("Toggling Quick access should fire once", 1, quickAccessEvents.get())
+            assertEquals("Toggling Quick access must not reorder it", 0, moveEvents.get())
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
         }

@@ -20,7 +20,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,7 +40,6 @@ import io.github.anisharyal09.anice.features.audiosharing.phoneAudioRecordingAll
 import io.github.anisharyal09.anice.features.audiosharing.rememberPhoneAudioPermissionRequest
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.AniCeActionButton
-import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
 
 @Composable
 internal fun ScreenMirroringView(
@@ -244,43 +242,6 @@ internal fun ScreenMirroringView(
                         )
                     }
                 }
-            }
-        }
-
-        if (settings != null) {
-            Text(
-                stringResource(R.string.screen_mirroring_access_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                AutomaticConnectionToggle(
-                    checked = settings.allowMacInvites,
-                    enabled = true,
-                    onCheckedChange = settings::updateAllowMacInvites,
-                    label = stringResource(R.string.screen_mirroring_allow_mac_invites),
-                    description = stringResource(R.string.screen_mirroring_allow_mac_invites_note),
-                    compact = true,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                AutomaticConnectionToggle(
-                    checked = settings.allowRemoteScrcpy,
-                    enabled = true,
-                    onCheckedChange = settings::updateAllowRemoteScrcpy,
-                    label = stringResource(R.string.screen_mirroring_allow_remote_scrcpy),
-                    description = stringResource(R.string.screen_mirroring_allow_remote_scrcpy_note),
-                    compact = true,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                AutomaticConnectionToggle(
-                    checked = settings.notificationsEnabled,
-                    enabled = true,
-                    onCheckedChange = settings::updateNotificationsEnabled,
-                    label = stringResource(R.string.screen_mirroring_notifications_toggle),
-                    description = stringResource(R.string.screen_mirroring_notifications_note),
-                    compact = true,
-                )
             }
         }
     }

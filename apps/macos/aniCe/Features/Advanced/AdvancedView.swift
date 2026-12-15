@@ -11,7 +11,6 @@ struct AdvancedView: View {
 
   @Environment(\.colorScheme) private var colorScheme
   @AppStorage("ui.fontScale") private var fontScale = 1.0
-  @AppStorage(ScreenMirroringNotificationPreferences.storageKey) private var mirroringNotificationsEnabled = true
   @State private var showingWirelessSheet = false
   @State private var showingToolchainOptions = false
   @State private var showingMoreMirrorOptions = false
@@ -37,7 +36,6 @@ struct AdvancedView: View {
             devicesSection
             mirroringOptionsSection
           }
-          accessAndNotificationsSection
           toolchainSection
           footerRow
         }
@@ -282,26 +280,6 @@ struct AdvancedView: View {
           rowDivider
           toggleRow("Physical keyboard mode (UHID)", description: "Simulates a USB keyboard for international layouts.", isOn: $model.options.useUhidKeyboard, verticalPadding: 8)
         }
-      }
-    }
-  }
-
-  // MARK: - Access & Notifications Section
-
-  private var accessAndNotificationsSection: some View {
-    sectionGroup("Access & notifications") {
-      VStack(alignment: .leading, spacing: 0) {
-        toggleRow(
-          "Allow phone to start scrcpy",
-          description: "Lets your paired phone start or stop scrcpy on this Mac from Features → Screen Mirroring.",
-          isOn: $model.allowRemoteScrcpy
-        )
-        rowDivider
-        toggleRow(
-          "Show mirroring notifications",
-          description: "Shows a quiet notification with a Stop button while built-in mirroring or scrcpy is active.",
-          isOn: $mirroringNotificationsEnabled
-        )
       }
     }
   }

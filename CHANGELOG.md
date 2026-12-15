@@ -14,7 +14,7 @@ Shared product changes, repository structure, documentation and development conv
 - Add optional Bluetooth mouse, keyboard, and Android navigation controls to the Mac viewer.
 - Add optional phone playback audio to Screen Mirroring using the Phone Audio capture and output pipeline.
 - Add an opt-in macOS **Advanced** workspace for USB and Wireless ADB `scrcpy` mirroring (with on-demand verified downloads outside the app bundle) and remote start/stop control from paired Android phones over Bluetooth or LAN.
-- Add Command Bar commands for Screen Mirroring (`mirror`, `mirror stop`, `mirror cancel`), `scrcpy` (`scrcpy`, `scrcpy stop`), Audio Sharing (`audio start`, `audio stop`), SMS (`msg`), and direct feature navigation, plus mirroring/`scrcpy` access controls, active-session notifications, and live **Stop** rows on Android Home, Mac Overview, and the Mac menu-bar companion.
+- Add Command Bar commands for Screen Mirroring (`mirror`, `mirror stop`, `mirror cancel`), `scrcpy` (`scrcpy`, `scrcpy stop`), Audio Sharing (`audio start`, `audio stop`), SMS (`msg`), and direct feature navigation, plus active-session mirroring/`scrcpy` notifications and live **Stop** rows on Android Home, Mac Overview, and the Mac menu-bar companion.
 
 ### Changed
 

@@ -219,7 +219,7 @@ class ClipboardSurfaceTests {
             fail("Expected the active window for $packageName, found ${root()?.packageName}")
         }
         try {
-            awaitAction("Favourites")
+            awaitAction("Features")
             if (!alreadyAdded) shell("cmd statusbar add-tile ${tile.flattenToString()}")
             shell("am start -W -a android.settings.SETTINGS")
             awaitWindow("com.android.settings")
