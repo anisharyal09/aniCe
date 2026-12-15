@@ -29,11 +29,12 @@ internal fun NearbySetupStatus(model: NearbyDiscoveryViewModel, onAllow: () -> U
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(model.status, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = if (model.permissionRequired) {
+        FilledTonalButton(onClick = if (model.permissionRequired) {
                 if (model.permissionNeedsSettings) onSettings else onAllow
             } else onRetry,
             shape = MaterialTheme.shapes.small,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            colors = io.github.anisharyal09.anice.ui.aniCeProminentButtonColors(),
             modifier = Modifier.heightIn(min = 48.dp)) {
             Text(if (model.permissionRequired) {
                 if (model.permissionNeedsSettings) "Open app settings"
@@ -67,7 +68,8 @@ internal fun NearbyDiscoveryPrompt(model: NearbyDiscoveryViewModel, manualPair: 
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Button(onClick = { pair(candidate.id) }, shape = MaterialTheme.shapes.small,
+                    FilledTonalButton(onClick = { pair(candidate.id) }, shape = MaterialTheme.shapes.small,
+                        colors = io.github.anisharyal09.anice.ui.aniCeProminentButtonColors(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text("Compare code")
                     }

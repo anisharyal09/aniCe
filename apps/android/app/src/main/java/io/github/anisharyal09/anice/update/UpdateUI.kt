@@ -164,11 +164,13 @@ internal fun UpdateReviewSheet(
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = if (status is UpdateStatus.Downloading) onCancel else onInstall,
+                        val actionEnabled = status != UpdateStatus.Checking && status != UpdateStatus.Installing
+                        FilledTonalButton(onClick = if (status is UpdateStatus.Downloading) onCancel else onInstall,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = MaterialTheme.shapes.small,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            enabled = status != UpdateStatus.Checking && status != UpdateStatus.Installing) {
+                            colors = io.github.anisharyal09.anice.ui.aniCeProminentButtonColors(),
+                            enabled = actionEnabled) {
                             Text(when (status) {
                                 UpdateStatus.PermissionRequired -> "Open Settings"
                                 is UpdateStatus.AwaitingConfirmation -> "Continue installation"

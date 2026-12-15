@@ -91,7 +91,7 @@ class DeskDeckController(
         var requestedOutputCatalogPage: Long? = null
     }
 
-    private val links = mutableMapOf<String, Link>()
+    private val links = mutableStateMapOf<String, Link>()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var visible = false
     private var activeTransport: String? = null
@@ -141,8 +141,12 @@ class DeskDeckController(
 
     init { restoreCachedSnapshot() }
 
-    fun connected(target: DeviceIdentity): Boolean = links.values.any { it.channel.descriptor.peer == target }
-    fun supports(target: DeviceIdentity): Boolean = links.values.any { it.channel.descriptor.peer == target && it.capable }
+    fun connected(target: DeviceIdentity): Boolean = links.values.any {
+        it.channel.descriptor.peer.deviceId == target.deviceId && it.channel.descriptor.peer.fingerprint == target.fingerprint
+    }
+    fun supports(target: DeviceIdentity): Boolean = links.values.any {
+        it.channel.descriptor.peer.deviceId == target.deviceId && it.channel.descriptor.peer.fingerprint == target.fingerprint && it.capable
+    }
     fun usesLegacyShortcuts(target: DeviceIdentity): Boolean = links.values.any {
         it.channel.descriptor.peer == target && it.protocolVersion == 1L && it.capable
     }

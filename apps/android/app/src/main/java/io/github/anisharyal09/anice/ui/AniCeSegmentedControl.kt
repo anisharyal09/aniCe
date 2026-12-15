@@ -10,7 +10,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
@@ -22,11 +21,10 @@ fun <T> AniCeSegmentedControl(
     enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
-    val activeContainer = colors.primary.copy(alpha = 0.22f).compositeOver(colors.secondaryContainer)
     val buttonColors = SegmentedButtonDefaults.colors(
-        activeContainerColor = activeContainer,
-        activeContentColor = colors.onSurface,
-        activeBorderColor = colors.primary.copy(alpha = 0.65f),
+        activeContainerColor = colors.secondaryContainer,
+        activeContentColor = colors.onSecondaryContainer,
+        activeBorderColor = colors.outlineVariant,
         inactiveContainerColor = Color.Transparent,
         inactiveContentColor = colors.onSurfaceVariant,
         inactiveBorderColor = colors.outlineVariant,

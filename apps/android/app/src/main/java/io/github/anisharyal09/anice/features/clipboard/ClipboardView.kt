@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.anisharyal09.anice.R
+import io.github.anisharyal09.anice.ui.AniCeActionButton
 import io.github.anisharyal09.anice.ui.AniCeSegmentedControl
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustRecord
 import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
@@ -120,7 +121,7 @@ fun ClipboardView(owner: ClipboardController, peers: List<PeerTrustRecord>, open
             TextButton(onClick = { more = !more; if (!more) { clearPaste(); reveal = false; owner.clearPreview() } }) { Text(if (more) "More options ▴" else "More options ▾") }
             if (more) {
                 ClipboardTileSetup()
-                OutlinedButton(onClick = owner::inspect, enabled = !owner.busy) { Text("Inspect clipboard") }
+                AniCeActionButton(onClick = owner::inspect, enabled = !owner.busy) { Text("Inspect clipboard") }
                 owner.preview?.let { sample ->
                     Text("${sample.text.toByteArray(Charsets.UTF_8).size} bytes · ${if (sample.sensitive) "Sensitive text" else "Plain text"}", style = MaterialTheme.typography.bodySmall)
                     if (reveal) Text(sample.text)

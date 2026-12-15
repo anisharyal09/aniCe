@@ -49,7 +49,11 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
             title = { Text(androidx.compose.ui.res.stringResource(R.string.find_ringing_title)) },
             text = { Text(androidx.compose.ui.res.stringResource(R.string.find_notification_body, alert.peerName)) },
             confirmButton = {
-                Button(onClick = { session.findDevice.dismiss(alert.identifier) }) {
+                FilledTonalButton(
+                    onClick = { session.findDevice.dismiss(alert.identifier) },
+                    shape = MaterialTheme.shapes.small,
+                    colors = io.github.anisharyal09.anice.ui.aniCeProminentButtonColors(),
+                ) {
                     Text(androidx.compose.ui.res.stringResource(R.string.find_stop_ringing))
                 }
             })

@@ -140,7 +140,12 @@ open class SendToMacActivity : ComponentActivity() {
                 if (state.sharedLink != null && operation == null) {
                     Text("Open this link in your Mac’s default browser, or send it to the Mac clipboard.")
                     Text(app.clipboard.sharePeer?.displayName?.let { "To $it" } ?: "Connect your Mac first")
-                    Button(onClick = state::chooseOpenLink, enabled = state.canOpenLink, shape = MaterialTheme.shapes.small) {
+                    FilledTonalButton(
+                        onClick = state::chooseOpenLink,
+                        enabled = state.canOpenLink,
+                        shape = MaterialTheme.shapes.small,
+                        colors = io.github.anisharyal09.anice.ui.aniCeProminentButtonColors(),
+                    ) {
                         Text("Open in Mac")
                     }
                     OutlinedButton(onClick = state::chooseClipboardSend, enabled = app.clipboard.sharePeer != null,

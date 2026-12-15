@@ -181,7 +181,7 @@ struct AniCeSegmentedControl<Value: Hashable>: View {
           AniCeSegmentFace(
             title: option.title, selected: option.value == selection, fontScale: fontScale, size: size)
         }
-        .buttonStyle(AniCeToggleButtonStyle(prominent: option.value == selection, cornerRadius: 6))
+        .buttonStyle(AniCeToggleButtonStyle(prominent: false, cornerRadius: 6))
         .accessibilityLabel(option.title)
         .accessibilityAddTraits(option.value == selection ? [.isSelected] : [])
       }
@@ -204,12 +204,20 @@ private struct AniCeSegmentFace: View {
   var body: some View {
     Text(title)
       .font(.system(size: (size == .regular ? 13 : 12) * fontScale, weight: selected ? .medium : .regular))
-      .foregroundStyle(selected ? AniCePalette.onAccent(scheme) : AniCePalette.secondaryText(scheme))
+      .foregroundStyle(selected ? AniCePalette.primaryText(scheme) : AniCePalette.secondaryText(scheme))
       .fixedSize(horizontal: true, vertical: false)
       .frame(minWidth: size == .regular ? 68 : nil, minHeight: size == .regular ? 32 : 26)
       .padding(.horizontal, size == .regular ? 12 : 8)
-      .background(AniCePalette.accent(scheme).opacity(selected ? 1 : 0),
-        in: RoundedRectangle(cornerRadius: 6))
+      .background {
+        if selected {
+          RoundedRectangle(cornerRadius: 6).fill(AniCePalette.subtleAccent(scheme))
+        }
+      }
+      .overlay {
+        if selected {
+          RoundedRectangle(cornerRadius: 6).stroke(AniCePalette.separator(scheme), lineWidth: 1)
+        }
+      }
       .contentShape(RoundedRectangle(cornerRadius: 6))
   }
 }
@@ -579,7 +587,7 @@ private struct AniCeButtonFace<Label: View>: View {
     let shape = RoundedRectangle(cornerRadius: 7)
     let core = label
       .font(.system(size: 13 * fontScale, weight: .medium))
-      .foregroundStyle(useGlass ? AniCePalette.primaryText(scheme) : (prominent ? AniCePalette.onAccent(scheme) : AniCePalette.primaryText(scheme)))
+      .foregroundStyle(AniCePalette.primaryText(scheme))
       .padding(.horizontal, quiet ? 0 : (compact ? 6 : 12)).padding(.vertical, compact ? 5 : 7)
       .frame(minWidth: compact ? 32 : nil, minHeight: (quiet || compact) ? 30 : 32)
     Group {
@@ -588,7 +596,7 @@ private struct AniCeButtonFace<Label: View>: View {
           core
             .glassEffect(
               prominent
-                ? .regular.tint(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.28 : 0.22)).interactive()
+                ? .regular.tint(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.14 : 0.12)).interactive()
                 : .regular.interactive(),
               in: shape
             )
@@ -601,7 +609,7 @@ private struct AniCeButtonFace<Label: View>: View {
           core
             .background(
               prominent
-                ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.26 : 0.20)
+                ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.12 : 0.10)
                 : AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.08 : 0.06),
               in: shape
             )
@@ -615,10 +623,16 @@ private struct AniCeButtonFace<Label: View>: View {
         }
       } else {
         core
-          .background(prominent ? AniCePalette.accent(scheme) : (quiet ? .clear : AniCePalette.secondarySurface(scheme)), in: shape)
+          .background {
+            if prominent {
+              shape.fill(AniCePalette.subtleAccent(scheme))
+            } else if !quiet {
+              shape.fill(AniCePalette.secondarySurface(scheme))
+            }
+          }
           .overlay {
             if showFocus {
-              shape.strokeBorder(prominent ? AniCePalette.onAccent(scheme).opacity(0.85) : AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+              shape.strokeBorder(AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
             } else if !quiet {
               shape.stroke(AniCePalette.separator(scheme), lineWidth: 1)
             }
@@ -626,7 +640,7 @@ private struct AniCeButtonFace<Label: View>: View {
       }
     }
     .contentShape(shape)
-    .aniCeControlFeedback(pressed: pressed, prominent: useGlass ? false : prominent, cornerRadius: 7)
+    .aniCeControlFeedback(pressed: pressed, prominent: false, cornerRadius: 7)
     .opacity(enabled ? 1 : 0.45)
   }
 }
