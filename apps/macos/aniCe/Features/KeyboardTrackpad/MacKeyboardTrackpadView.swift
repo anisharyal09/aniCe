@@ -1236,6 +1236,8 @@ private struct MousePadSurface: NSViewRepresentable {
   private var observationGeneration: UInt64 = 0
   private var automaticConnectAttempted = false
   private var menuTracking = false
+  private var lastViewerPointerPoint: NSPoint?
+  private var viewerPointerExited = false
   // Hides the Mac arrow over the picture while the phone pointer is in control.
   private static let hiddenCursor = NSCursor(
     image: NSImage(size: NSSize(width: 1, height: 1), flipped: false) { _ in true }, hotSpot: .zero)
@@ -1464,6 +1466,8 @@ private struct MousePadSurface: NSViewRepresentable {
   private func resetTransientInputState() {
     consumingArmingGesture = false
     blockedTouchSequence = false
+    lastViewerPointerPoint = nil
+    viewerPointerExited = false
   }
 
   func armMirroringControl(modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
@@ -1603,10 +1607,15 @@ private struct MousePadSurface: NSViewRepresentable {
     if mirroredPeer != nil {
       refreshAutomaticControl()
       window?.invalidateCursorRects(for: self)
+      syncViewerPointerOnEntryIfNeeded(with: event)
     }
   }
   override func mouseExited(with event: NSEvent) {
     // The Mac arrow reappears outside the video; motion pauses there but control stays armed.
+    if mirroredPeer != nil {
+      lastViewerPointerPoint = clampedViewerPoint(for: event)
+      viewerPointerExited = true
+    }
     model?.cancelScrollGesture(owner: captureOwner)
   }
   override func mouseDragged(with event: NSEvent) { sendMotion(event) }
@@ -1697,7 +1706,54 @@ private struct MousePadSurface: NSViewRepresentable {
     let eventAllowed = dragging ? (window?.isKeyWindow == true && event.window === window) : isInsidePad(event)
     guard !consumingArmingGesture, (!blockedTouchSequence || dragging), let model, !model.isScrolling,
       model.isControlling(owner: captureOwner), eventAllowed else { return }
+    if mirroredPeer != nil {
+      syncViewerPointerOnEntryIfNeeded(with: event)
+      lastViewerPointerPoint = clampedViewerPoint(for: event)
+    }
     model.pointerMoved(deltaX: event.deltaX, deltaY: model.reverseVerticalPointer ? -event.deltaY : event.deltaY,
       owner: captureOwner)
+  }
+
+  private func clampedViewerPoint(for event: NSEvent) -> NSPoint {
+    let point = convert(event.locationInWindow, from: nil)
+    return NSPoint(
+      x: min(max(point.x, bounds.minX), bounds.maxX),
+      y: min(max(point.y, bounds.minY), bounds.maxY)
+    )
+  }
+
+  private func syncViewerPointerOnEntryIfNeeded(with event: NSEvent) {
+    guard mirroredPeer != nil, viewerPointerExited,
+      !consumingArmingGesture, !blockedTouchSequence,
+      let model, !model.isScrolling,
+      model.isControlling(owner: captureOwner), isInsidePad(event) else { return }
+    viewerPointerExited = false
+    let entry = clampedViewerPoint(for: event)
+    if let previous = lastViewerPointerPoint {
+      let delta = Self.viewerReentryDelta(from: previous, to: entry, in: bounds)
+      if abs(delta.dx) >= 1 || abs(delta.dy) >= 1 {
+        model.pointerMoved(
+          deltaX: delta.dx,
+          deltaY: model.reverseVerticalPointer ? -delta.dy : delta.dy,
+          owner: captureOwner
+        )
+      }
+    }
+    lastViewerPointerPoint = entry
+  }
+
+  nonisolated static func viewerReentryDelta(from previous: NSPoint, to entry: NSPoint, in bounds: NSRect) -> (dx: Double, dy: Double) {
+    let clampedPrev = NSPoint(
+      x: min(max(previous.x, bounds.minX), bounds.maxX),
+      y: min(max(previous.y, bounds.minY), bounds.maxY)
+    )
+    let clampedEntry = NSPoint(
+      x: min(max(entry.x, bounds.minX), bounds.maxX),
+      y: min(max(entry.y, bounds.minY), bounds.maxY)
+    )
+    return (
+      dx: Double(clampedEntry.x - clampedPrev.x),
+      dy: Double(-(clampedEntry.y - clampedPrev.y))
+    )
   }
 }

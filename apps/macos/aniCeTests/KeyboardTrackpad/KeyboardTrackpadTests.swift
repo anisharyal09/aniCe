@@ -2379,6 +2379,37 @@ final class KeyboardTrackpadTests: XCTestCase {
       430
     )
   }
+
+  func testViewerReentryDeltaMapsClampedEntryAndFlipsVerticalAxis() {
+    let bounds = NSRect(x: 0, y: 0, width: 300, height: 600)
+
+    // Exit near top-right (280, 560) and re-enter near bottom-left (20, 40) -> negative dx, positive dy (downward).
+    let cross = MousePadNSView.viewerReentryDelta(
+      from: NSPoint(x: 280, y: 560),
+      to: NSPoint(x: 20, y: 40),
+      in: bounds
+    )
+    XCTAssertEqual(cross.dx, -260)
+    XCTAssertEqual(cross.dy, 520)
+
+    // Out-of-bounds coordinates clamp cleanly to the pad rect.
+    let clamped = MousePadNSView.viewerReentryDelta(
+      from: NSPoint(x: 340, y: 650),
+      to: NSPoint(x: -20, y: -15),
+      in: bounds
+    )
+    XCTAssertEqual(clamped.dx, -300)
+    XCTAssertEqual(clamped.dy, 600)
+
+    // Re-entering at the exact exit point emits zero delta.
+    let same = MousePadNSView.viewerReentryDelta(
+      from: NSPoint(x: 120, y: 240),
+      to: NSPoint(x: 120, y: 240),
+      in: bounds
+    )
+    XCTAssertEqual(same.dx, 0)
+    XCTAssertEqual(same.dy, 0)
+  }
 }
 
 private extension Result where Success: Collection {

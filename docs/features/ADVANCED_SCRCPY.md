@@ -18,7 +18,7 @@
 - Open **Settings → General → Advanced** and enable **Show Advanced tools in sidebar**, or
 - Click **scrcpy (Advanced)** inside **Features → Screen Mirroring**.
 
-When disabled or closed, aniCe starts no `adb` server, runs no background polling, and adds zero idle CPU or memory overhead.
+When disabled or closed, aniCe starts no `adb` server, runs no background polling, and adds zero idle CPU or memory overhead. While **Advanced** or **Features → Screen Mirroring** is open, device detection is event-driven via `adb track-devices` with zero periodic polling.
 
 ## Toolchain delivery (not bundled)
 
@@ -36,10 +36,10 @@ aniCe does **not** bundle `scrcpy` or `adb` inside `aniCe-mac.zip`. Instead:
 
 ## Options and lifecycle
 
-- Persisted graphical controls cover **Forward phone audio** (Android 11+), **Turn phone screen off**, **Always on top**, **Stay awake while plugged in** (USB only), **Resolution** (`Auto (1600p)`, `1080p`, `1600p`, `Native`), **Max frame rate** (`60`, `90`, `120`, `Unlimited`), **Video bitrate** (`8`–`24 Mb/s`), plus **Video codec** (`H.264`, `H.265`), **Borderless window**, **Show touches on phone**, and **Physical keyboard mode (UHID)** under **More options**.
+- Persisted graphical controls cover **Forward phone audio** (default on, Android 11+), **Turn phone screen off**, **Always on top**, **Stay awake while plugged in** (USB only), **Resolution** (`Auto (1600p)`, `1080p`, `1600p`, `Native`), **Max frame rate** (`60`, `90`, `120`, `Unlimited`), **Video bitrate** (`8`–`24 Mb/s`), plus **Video codec** (`H.264`, `H.265`), **Borderless window**, **Show touches on phone**, and **Physical keyboard mode (UHID)** under **More options**.
 - Each launched `scrcpy` process runs with explicit `ADB` and `SCRCPY_SERVER_PATH` bindings (no shell interpolation). All active `scrcpy` windows started from aniCe stop cleanly when you click **Stop**, quit aniCe, or put your Mac to sleep.
 
 ## Starting from Android
 
 - When **Advanced** is enabled on your Mac and `scrcpy` is installed, opening **Features → Screen Mirroring** on your paired Android phone queries Mac on demand over your existing encrypted Bluetooth or LAN connection (`"aniCe remote scrcpy"` v1).
-- If your phone is authorized via USB or Wireless ADB on that Mac, Android shows a **scrcpy on Mac** section with **Start with scrcpy** and **Stop scrcpy** controls (preferring USB if both USB and Wireless ADB are connected). When **Advanced** is disabled on Mac, this section stays hidden and no `adb` process is started.
+- If your phone is authorized via USB or Wireless ADB on that Mac, both Mac and Android **Features → Screen Mirroring** promote **scrcpy** as **Recommended** with **Start with scrcpy** and **Stop scrcpy** controls, and show a **USB / Wireless** selector whenever both transports are ready (preferring USB by default). When **Advanced** is disabled on Mac, this section stays hidden and no `adb` process is started.
