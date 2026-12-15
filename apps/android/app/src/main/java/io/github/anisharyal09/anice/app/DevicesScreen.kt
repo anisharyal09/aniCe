@@ -35,6 +35,7 @@ import io.github.anisharyal09.anice.features.session.*
 import io.github.anisharyal09.anice.features.deviceidentity.DeviceIdentityScreen
 import io.github.anisharyal09.anice.features.deviceidentity.DeviceIdentityViewModel
 import io.github.anisharyal09.anice.infrastructure.connections.CompanionProbe
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,6 +155,67 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                                     if (reverse) session.phoneAudio.stop() else session.audioSharing.stop()
                                 }) {
                                     Text("Stop")
+                                }
+                            }
+                        }
+                        if (session.screenMirroring.active) {
+                            val statusText = session.screenMirroring.peer?.let {
+                                "${it.displayName} · ${session.screenMirroring.status}"
+                            } ?: session.screenMirroring.status
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    Modifier.weight(1f).heightIn(min = 48.dp)
+                                        .clickable { navigation.openFeature(AppFeature.ScreenMirroring) },
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_laptop), contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Screen Mirroring", style = MaterialTheme.typography.titleSmall)
+                                        Text(statusText, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                io.github.anisharyal09.anice.ui.AniCeActionButton(onClick = {
+                                    session.screenMirroring.stop()
+                                }) {
+                                    Text("Stop")
+                                }
+                            }
+                        }
+                        if (session.remoteScrcpy.state == io.github.anisharyal09.anice.features.screenmirroring.RemoteScrcpyState.RUNNING) {
+                            val statusText = "${session.remoteScrcpy.peer?.displayName ?: "Mac"} · Running"
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    Modifier.weight(1f).heightIn(min = 48.dp)
+                                        .clickable { navigation.openFeature(AppFeature.ScreenMirroring) },
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_laptop), contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Screen Mirroring · scrcpy", style = MaterialTheme.typography.titleSmall)
+                                        Text(statusText, style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                io.github.anisharyal09.anice.ui.AniCeActionButton(
+                                    onClick = { session.remoteScrcpy.stop() },
+                                    enabled = !session.remoteScrcpy.busy,
+                                ) {
+                                    Text(if (session.remoteScrcpy.busy) "Stopping…" else "Stop")
                                 }
                             }
                         }

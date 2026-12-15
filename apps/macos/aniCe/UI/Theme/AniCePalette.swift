@@ -598,7 +598,7 @@ private struct AniCeButtonFace<Label: View>: View {
           core
             .glassEffect(
               prominent
-                ? .regular.tint(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.14 : 0.12)).interactive()
+                ? .regular.tint(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.07 : 0.09)).interactive()
                 : .regular.interactive(),
               in: shape
             )
@@ -611,7 +611,7 @@ private struct AniCeButtonFace<Label: View>: View {
           core
             .background(
               prominent
-                ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.12 : 0.10)
+                ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.07 : 0.09)
                 : AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.08 : 0.06),
               in: shape
             )
@@ -629,7 +629,7 @@ private struct AniCeButtonFace<Label: View>: View {
             if prominent {
               shape.fill(AniCePalette.secondarySurface(scheme))
                 .overlay {
-                  shape.fill(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.14 : 0.12))
+                  shape.fill(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.06 : 0.08))
                 }
             } else if !quiet {
               shape.fill(AniCePalette.secondarySurface(scheme))
@@ -641,7 +641,7 @@ private struct AniCeButtonFace<Label: View>: View {
             } else if !quiet {
               shape.stroke(
                 prominent
-                  ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.28 : 0.32)
+                  ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.16 : 0.22)
                   : AniCePalette.separator(scheme),
                 lineWidth: 1
               )

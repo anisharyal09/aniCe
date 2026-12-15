@@ -96,19 +96,11 @@ struct AdvancedView: View {
           .contentShape(Rectangle())
         }
         .buttonStyle(AniCeHoverButtonStyle())
-        if tool == .scrcpy && model.installation != nil {
-          if !model.runningSerials.isEmpty {
-            Button("Stop") {
-              for serial in model.runningSerials {
-                model.stopMirroring(serial: serial)
-              }
-            }
-            .buttonStyle(AniCeButtonStyle(compact: true))
-          } else if let ready = model.devices.first(where: { $0.state == .ready && $0.transport == .usb })
-            ?? model.devices.first(where: { $0.state == .ready }) {
-            Button("Start") { model.startMirroring(device: ready) }
-              .buttonStyle(AniCeButtonStyle(compact: true))
-          }
+        if tool == .scrcpy {
+          Text("scrcpy")
+            .font(.system(size: 11 * fontScale, design: .monospaced))
+            .foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.55))
+            .help("Command Bar: scrcpy")
         }
         Button { onSelectTool?(tool) } label: {
           Image(systemName: "chevron.right")

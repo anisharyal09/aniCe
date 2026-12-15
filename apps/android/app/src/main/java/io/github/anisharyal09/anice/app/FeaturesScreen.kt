@@ -258,9 +258,13 @@ private fun featureStatus(feature: AppFeature, session: io.github.anisharyal09.a
         session.state == ConnectionState.SECURED && it.platform == "macos" && session.phoneInput.connected(it)
     }
     return when (feature) {
-    AppFeature.ScreenMirroring -> if (session.screenMirroring.busy || session.screenMirroring.pendingInvite != null) {
-        session.screenMirroring.status
-    } else "View this phone’s screen on your Mac"
+    AppFeature.ScreenMirroring -> when {
+        session.remoteScrcpy.state == io.github.anisharyal09.anice.features.screenmirroring.RemoteScrcpyState.RUNNING ->
+            "Mirroring with scrcpy"
+        session.screenMirroring.busy || session.screenMirroring.pendingInvite != null ->
+            session.screenMirroring.status
+        else -> "View this phone’s screen on your Mac"
+    }
     AppFeature.AudioSharing -> when {
         session.phoneAudio.busy -> session.phoneAudio.status
         session.audioSharing.busy -> session.audioSharing.status

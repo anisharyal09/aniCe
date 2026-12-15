@@ -9,8 +9,6 @@ import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,11 +22,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,6 +41,7 @@ import io.github.anisharyal09.anice.features.audiosharing.phoneAudioRecordingAll
 import io.github.anisharyal09.anice.features.audiosharing.rememberPhoneAudioPermissionRequest
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
 import io.github.anisharyal09.anice.ui.AniCeActionButton
+import io.github.anisharyal09.anice.ui.AutomaticConnectionToggle
 
 @Composable
 internal fun ScreenMirroringView(
@@ -144,7 +139,7 @@ internal fun ScreenMirroringView(
                     )
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
                     ) {
                         Text(
                             stringResource(R.string.screen_mirroring_beta_badge),
@@ -156,7 +151,7 @@ internal fun ScreenMirroringView(
                     Spacer(Modifier.weight(1f))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
                     ) {
                         Text(
                             stringResource(R.string.screen_mirroring_encrypted_badge),
@@ -253,7 +248,40 @@ internal fun ScreenMirroringView(
         }
 
         if (settings != null) {
-            MirroringAccessCard(settings)
+            Text(
+                stringResource(R.string.screen_mirroring_access_title),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                AutomaticConnectionToggle(
+                    checked = settings.allowMacInvites,
+                    enabled = true,
+                    onCheckedChange = settings::updateAllowMacInvites,
+                    label = stringResource(R.string.screen_mirroring_allow_mac_invites),
+                    description = stringResource(R.string.screen_mirroring_allow_mac_invites_note),
+                    compact = true,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AutomaticConnectionToggle(
+                    checked = settings.allowRemoteScrcpy,
+                    enabled = true,
+                    onCheckedChange = settings::updateAllowRemoteScrcpy,
+                    label = stringResource(R.string.screen_mirroring_allow_remote_scrcpy),
+                    description = stringResource(R.string.screen_mirroring_allow_remote_scrcpy_note),
+                    compact = true,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AutomaticConnectionToggle(
+                    checked = settings.notificationsEnabled,
+                    enabled = true,
+                    onCheckedChange = settings::updateNotificationsEnabled,
+                    label = stringResource(R.string.screen_mirroring_notifications_toggle),
+                    description = stringResource(R.string.screen_mirroring_notifications_note),
+                    compact = true,
+                )
+            }
         }
     }
 }
@@ -383,95 +411,5 @@ private fun RemoteScrcpyCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-private fun MirroringAccessCard(settings: ScreenMirroringSettings) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.screen_mirroring_access_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    if (expanded) "Hide" else "Show",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    MirroringSettingSwitchRow(
-                        title = stringResource(R.string.screen_mirroring_allow_mac_invites),
-                        subtitle = stringResource(R.string.screen_mirroring_allow_mac_invites_note),
-                        checked = settings.allowMacInvites,
-                        onCheckedChange = settings::updateAllowMacInvites,
-                    )
-                    MirroringSettingSwitchRow(
-                        title = stringResource(R.string.screen_mirroring_allow_remote_scrcpy),
-                        subtitle = stringResource(R.string.screen_mirroring_allow_remote_scrcpy_note),
-                        checked = settings.allowRemoteScrcpy,
-                        onCheckedChange = settings::updateAllowRemoteScrcpy,
-                    )
-                    MirroringSettingSwitchRow(
-                        title = stringResource(R.string.screen_mirroring_notifications_toggle),
-                        subtitle = stringResource(R.string.screen_mirroring_notifications_note),
-                        checked = settings.notificationsEnabled,
-                        onCheckedChange = settings::updateNotificationsEnabled,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MirroringSettingSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(checked = checked, onCheckedChange = null)
     }
 }

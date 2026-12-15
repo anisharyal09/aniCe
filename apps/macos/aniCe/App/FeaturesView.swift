@@ -59,8 +59,6 @@ struct FeaturesView: View {
   @Bindable var navigation: ConnectionNavigation
   var advanced: MacAdvancedModel? = nil
   var onOpenAdvancedScrcpy: (() -> Void)? = nil
-  var onToggleFloatingKey: (() -> Void)? = nil
-  var onTogglePasteTray: (() -> Void)? = nil
   @AppStorage("ui.favouriteFeatures") private var favouriteFeatures = AppFeature.defaultFavourites
   @AppStorage("ui.featureOrder") private var featureOrder = ""
   @AppStorage("ui.companionPinnedFeatures") private var companionPinnedFeatures = AppFeature.defaultPinnedToCompanion
@@ -158,7 +156,12 @@ struct FeaturesView: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(AniCeHoverButtonStyle())
-      inlineAction(for: feature)
+      if let hint = commandHint(for: feature) {
+        Text(hint)
+          .font(.system(size: 11 * fontScale, design: .monospaced))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.55))
+          .help("Command Bar: \(hint)")
+      }
       Button { navigation.openFeature(feature) } label: {
         Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
           .foregroundStyle(AniCePalette.secondaryText(colorScheme)).frame(width: 22, height: 40)
@@ -193,69 +196,16 @@ struct FeaturesView: View {
     featureOrder = AppFeature.moved(feature, in: rows, offset: offset)
   }
 
-  @ViewBuilder
-  private func inlineAction(for feature: AppFeature) -> some View {
+  private func commandHint(for feature: AppFeature) -> String? {
     switch feature {
-    case .playback:
-      let current = playback.playback
-      if !current.source.isEmpty && (current.actions & 1) != 0 {
-        Button(current.state == 1 ? "Pause" : "Play") {
-          playback.command(source: current.source, revision: current.revision, action: 1) { _ in }
-        }
-        .buttonStyle(AniCeButtonStyle(compact: true))
-      }
-    case .clipboard:
-      if let onTogglePasteTray {
-        Button("Tray", action: onTogglePasteTray)
-          .buttonStyle(AniCeButtonStyle(compact: true))
-          .help("Toggle Quick Paste Tray")
-          .accessibilityLabel("Toggle Quick Paste Tray")
-      }
-    case .keyboardTrackpad:
-      if keyboardTrackpad.phase != .setupNeeded, let onToggleFloatingKey {
-        Button("Key", action: onToggleFloatingKey)
-          .buttonStyle(AniCeButtonStyle(compact: true))
-          .help("Toggle Floating Key")
-          .accessibilityLabel("Toggle Floating Key")
-      }
-    case .findDevice:
-      if !findDevice.busy, let peer = peers.map(\.peer).first(where: { findDevice.canFind($0) }) {
-        Button("Ring") { findDevice.find(peer) }
-          .buttonStyle(AniCeButtonStyle(compact: true))
-      }
-    case .audioSharing:
-      if audioSharing.busy || phoneAudio.busy {
-        Button("Stop") {
-          if audioSharing.busy { audioSharing.stop() }
-          if phoneAudio.busy { phoneAudio.stop() }
-        }
-        .buttonStyle(AniCeButtonStyle(compact: true))
-      } else if audioSharing.capturePrepared && audioSharing.canStart {
-        Button("Listen") { audioSharing.start() }
-          .buttonStyle(AniCeButtonStyle(compact: true))
-          .help("Start listening on phone")
-      }
-    case .screenMirroring:
-      if screenMirroring.active {
-        Button("Stop") { screenMirroring.stop() }
-          .buttonStyle(AniCeButtonStyle(compact: true))
-      } else if screenMirroring.invitePending {
-        Button("Cancel") { screenMirroring.cancelInvite() }
-          .buttonStyle(AniCeButtonStyle(compact: true))
-      } else if let scrcpyDevice = selectedScrcpyDevice, let advanced {
-        if advanced.runningSerials.contains(scrcpyDevice.serial) {
-          Button("Stop") { advanced.stopMirroring(serial: scrcpyDevice.serial) }
-            .buttonStyle(AniCeButtonStyle(compact: true))
-        } else {
-          Button("Start") { advanced.startMirroring(device: scrcpyDevice) }
-            .buttonStyle(AniCeButtonStyle(compact: true))
-        }
-      } else if screenMirroring.canRequestMirroring {
-        Button("Request") { screenMirroring.requestMirroring() }
-          .buttonStyle(AniCeButtonStyle(compact: true))
-      }
-    case .files, .messages:
-      EmptyView()
+    case .playback: return "play"
+    case .clipboard: return "tray"
+    case .keyboardTrackpad: return "kbd"
+    case .findDevice: return "find"
+    case .audioSharing: return "audio start"
+    case .screenMirroring: return "mirror"
+    case .messages: return "msg"
+    case .files: return nil
     }
   }
 
@@ -295,6 +245,7 @@ struct FeaturesView: View {
       if audioSharing.busy { return audioSharing.status }
       return "Audio between your Mac and phone"
     case .screenMirroring:
+      if advanced?.runningSerials.isEmpty == false { return "Mirroring with scrcpy" }
       return screenMirroring.active || screenMirroring.invitePending ? screenMirroring.status : "View your Android screen on this Mac"
     }
   }
@@ -363,7 +314,7 @@ struct FeaturesView: View {
           .foregroundStyle(AniCePalette.secondaryText(colorScheme))
           .padding(.horizontal, 7)
           .padding(.vertical, 2)
-          .background(AniCePalette.background(colorScheme), in: RoundedRectangle(cornerRadius: 6))
+          .background(AniCePalette.background(colorScheme).opacity(0.45), in: RoundedRectangle(cornerRadius: 6))
         Spacer(minLength: 8)
         Text("Encrypted LAN")
           .font(.system(size: 11 * fontScale, weight: .medium))

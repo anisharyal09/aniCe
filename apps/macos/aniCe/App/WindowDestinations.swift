@@ -360,6 +360,65 @@ extension MainWindowView {
           }.buttonStyle(AniCeButtonStyle(compact: true))
         }
       }
+      if screenMirroring.active {
+        HStack(spacing: 12) {
+          Button { navigation.openFeature(.screenMirroring) } label: {
+            HStack(spacing: 10) {
+              Image(systemName: AppFeature.screenMirroring.symbol)
+                .font(.system(size: 16 * fontScale))
+                .foregroundStyle(AniCePalette.accent(colorScheme))
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Screen Mirroring")
+                  .font(.system(size: 14 * fontScale, weight: .medium))
+                  .foregroundStyle(AniCePalette.primaryText(colorScheme))
+                Text(screenMirroring.peer.map { "\($0.displayName) · \(screenMirroring.status)" } ?? screenMirroring.status)
+                  .font(.callout)
+                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(AniCeHoverButtonStyle())
+          Button("Stop") { screenMirroring.stop() }
+            .buttonStyle(AniCeButtonStyle(compact: true))
+        }
+      }
+      if !advanced.runningSerials.isEmpty {
+        let runningNames = advanced.devices
+          .filter { advanced.runningSerials.contains($0.serial) }
+          .map(\.displayName)
+        let count = advanced.runningSerials.count
+        let subtitle = runningNames.isEmpty
+          ? "Mirroring \(count) \(count == 1 ? "device" : "devices")"
+          : "\(runningNames.joined(separator: ", ")) · Active"
+        HStack(spacing: 12) {
+          Button { navigation.openFeature(.screenMirroring) } label: {
+            HStack(spacing: 10) {
+              Image(systemName: AppFeature.screenMirroring.symbol)
+                .font(.system(size: 16 * fontScale))
+                .foregroundStyle(AniCePalette.accent(colorScheme))
+              VStack(alignment: .leading, spacing: 2) {
+                Text("Screen Mirroring · scrcpy")
+                  .font(.system(size: 14 * fontScale, weight: .medium))
+                  .foregroundStyle(AniCePalette.primaryText(colorScheme))
+                Text(subtitle)
+                  .font(.callout)
+                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(AniCeHoverButtonStyle())
+          Button("Stop") {
+            for serial in advanced.runningSerials {
+              advanced.stopMirroring(serial: serial)
+            }
+          }
+          .buttonStyle(AniCeButtonStyle(compact: true))
+        }
+      }
       if availableWidth >= 720 {
         let showPlayback = playback.showOnMac && playback.compactVisible
         let showFileTransfer = pairing.hasTrustedAndroid && transfer.pendingOffer == nil && !isResult

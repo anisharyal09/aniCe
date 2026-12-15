@@ -27,8 +27,6 @@ struct MainWindowView: View {
   let keyboardTrackpad: MacKeyboardTrackpadModel
   let phoneInput: MacPhoneInputModel
   let smsPreferences: SmsPreferences
-  var onToggleFloatingKey: (() -> Void)? = nil
-  var onTogglePasteTray: (() -> Void)? = nil
   let onInitialRender: () -> Void
   @Bindable var dndSync: MacDndSyncModel
   @Bindable var deskDeck: MacDeskDeckModel
@@ -454,9 +452,7 @@ struct MainWindowView: View {
       onOpenAdvancedScrcpy: {
         advancedToolsEnabled = true
         navigation.openAdvancedTool(.scrcpy)
-      },
-      onToggleFloatingKey: onToggleFloatingKey,
-      onTogglePasteTray: onTogglePasteTray)
+      })
   }
 
   private func updateKeyboardTrackpadTargets() {
