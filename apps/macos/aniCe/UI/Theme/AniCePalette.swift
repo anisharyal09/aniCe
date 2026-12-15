@@ -204,7 +204,9 @@ private struct AniCeSegmentFace: View {
   var body: some View {
     Text(title)
       .font(.system(size: (size == .regular ? 13 : 12) * fontScale, weight: selected ? .medium : .regular))
-      .foregroundStyle(selected ? AniCePalette.primaryText(scheme) : AniCePalette.secondaryText(scheme))
+      .foregroundStyle(selected
+        ? AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.88 : 1.0)
+        : AniCePalette.secondaryText(scheme))
       .fixedSize(horizontal: true, vertical: false)
       .frame(minWidth: size == .regular ? 68 : nil, minHeight: size == .regular ? 32 : 26)
       .padding(.horizontal, size == .regular ? 12 : 8)
@@ -587,7 +589,7 @@ private struct AniCeButtonFace<Label: View>: View {
     let shape = RoundedRectangle(cornerRadius: 7)
     let core = label
       .font(.system(size: 13 * fontScale, weight: .medium))
-      .foregroundStyle(AniCePalette.primaryText(scheme))
+      .foregroundStyle(AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.86 : 1.0))
       .padding(.horizontal, quiet ? 0 : (compact ? 6 : 12)).padding(.vertical, compact ? 5 : 7)
       .frame(minWidth: compact ? 32 : nil, minHeight: (quiet || compact) ? 30 : 32)
     Group {
@@ -625,7 +627,10 @@ private struct AniCeButtonFace<Label: View>: View {
         core
           .background {
             if prominent {
-              shape.fill(AniCePalette.subtleAccent(scheme))
+              shape.fill(AniCePalette.secondarySurface(scheme))
+                .overlay {
+                  shape.fill(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.14 : 0.12))
+                }
             } else if !quiet {
               shape.fill(AniCePalette.secondarySurface(scheme))
             }
@@ -634,7 +639,12 @@ private struct AniCeButtonFace<Label: View>: View {
             if showFocus {
               shape.strokeBorder(AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
             } else if !quiet {
-              shape.stroke(AniCePalette.separator(scheme), lineWidth: 1)
+              shape.stroke(
+                prominent
+                  ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.28 : 0.32)
+                  : AniCePalette.separator(scheme),
+                lineWidth: 1
+              )
             }
           }
       }

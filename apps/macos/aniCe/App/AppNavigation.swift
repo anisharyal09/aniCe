@@ -128,6 +128,21 @@ enum AppFeature: String, CaseIterable, Identifiable {
   }
 }
 
+enum AdvancedTool: String, CaseIterable, Identifiable {
+  case scrcpy
+  var id: Self { self }
+  var title: String {
+    switch self {
+    case .scrcpy: "Screen Mirroring (scrcpy)"
+    }
+  }
+  var symbol: String {
+    switch self {
+    case .scrcpy: "rectangle.on.rectangle"
+    }
+  }
+}
+
 enum WindowAppearance: String, CaseIterable {
   case system = "System", light = "Light", dark = "Dark"
   func colorScheme(system: ColorScheme) -> ColorScheme {
@@ -164,6 +179,7 @@ enum WindowAppearance: String, CaseIterable {
     var focusedPeer: String?
     var featurePanel: AppFeature?
     var featureOrigin: AppDestination = .features
+    var advancedTool: AdvancedTool?
     var guideTopic: GuideTopic?
   }
 
@@ -204,7 +220,18 @@ enum WindowAppearance: String, CaseIterable {
     set { navigate { $0.featurePanel = newValue } }
   }
   var featureOrigin: AppDestination { route.featureOrigin }
+  var advancedTool: AdvancedTool? {
+    get { route.advancedTool }
+    set { navigate { $0.advancedTool = newValue } }
+  }
   var guideTopic: GuideTopic? { route.guideTopic }
+
+  func openAdvancedTool(_ tool: AdvancedTool) {
+    navigate {
+      $0.destination = .advanced
+      $0.advancedTool = tool
+    }
+  }
 
   func openGuide(_ topic: GuideTopic? = nil) {
     navigate {
@@ -248,6 +275,7 @@ enum WindowAppearance: String, CaseIterable {
     navigate {
       $0.destination = destination
       if destination == .features { $0.featurePanel = nil }
+      if destination == .advanced { $0.advancedTool = nil }
       if destination == .devices { $0.deviceRoute = .overview }
     }
     details = false

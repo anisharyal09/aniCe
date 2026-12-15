@@ -697,15 +697,15 @@ final class ClipboardTests: XCTestCase {
     history.record(ClipboardSample(text: "disabled"), origin: "mac")
     XCTAssertFalse(FileManager.default.fileExists(atPath: file.url.path))
     history.setEnabled(true); try await until { history.enabled }
-    for i in 0..<25 { history.record(ClipboardSample(text: "item-\(i)"), origin: i % 2 == 0 ? "phone" : "mac", credential: i % 2 == 0 ? "peer" : nil) }
-    try await until { history.entries.first?.text == "item-24" }; XCTAssertEqual(history.entries.count, 20)
-    history.record(ClipboardSample(text: "item-24"), origin: "phone", credential: "peer")
+    for i in 0..<55 { history.record(ClipboardSample(text: "item-\(i)"), origin: i % 2 == 0 ? "phone" : "mac", credential: i % 2 == 0 ? "peer" : nil) }
+    try await until { history.entries.first?.text == "item-54" }; XCTAssertEqual(history.entries.count, 50)
+    history.record(ClipboardSample(text: "item-54"), origin: "phone", credential: "peer")
     history.record(ClipboardSample(text: "secret", sensitive: true), origin: "mac")
     history.record(ClipboardSample(text: "generated", excluded: true), origin: "mac")
     history.record(ClipboardSample(text: String(repeating: "é", count: 32769)), origin: "mac")
-    history.delete(history.entries.last!.id); try await until { history.entries.count == 19 }
+    history.delete(history.entries.last!.id); try await until { history.entries.count == 49 }
     let reload = ClipboardHistory(storage: file); try await until { reload.enabled }
-    XCTAssertEqual(reload.entries.count, 19); XCTAssertEqual(reload.entries.first?.text, "item-24")
+    XCTAssertEqual(reload.entries.count, 49); XCTAssertEqual(reload.entries.first?.text, "item-54")
     XCTAssertFalse(reload.entries.contains { $0.text == "secret" || $0.text == "generated" })
     let saved = history.entries
     history.setEnabled(false)

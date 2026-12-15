@@ -102,7 +102,7 @@ fun PhoneInputView(
     var fullScreenEditor by remember { mutableStateOf<PhoneInputEditor?>(null) }
     var localStatus by remember { mutableStateOf("") }
     val typingPreferences = remember(context) { context.getSharedPreferences("phone_input", Context.MODE_PRIVATE) }
-    var liveTyping by remember(typingPreferences) { mutableStateOf(typingPreferences.getBoolean("live_typing", false)) }
+    var liveTyping by remember(typingPreferences) { mutableStateOf(typingPreferences.getBoolean("live_typing", true)) }
     var fullTrackpad by remember { mutableStateOf(false) }
     var openKeyboardAfterStart by remember { mutableStateOf(false) }
     var previouslyActive by remember { mutableStateOf(false) }
