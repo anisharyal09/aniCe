@@ -5,9 +5,11 @@ package io.github.anisharyal09.anice.infrastructure.connections
 // The registry monitor serializes producer releases; the connection owner dispatches policy callbacks on Main.
 internal class ConnectionWorkLeases(private val changed: () -> Unit) {
     private val owners = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Any, Boolean>())
-    private val jobs = mutableMapOf<java.util.UUID, Any>()
+    private data class Work(val owner: Any, val tag: String)
+    private val jobs = mutableMapOf<java.util.UUID, Work>()
     val count get() = synchronized(this) { jobs.size }
     val held get() = synchronized(this) { jobs.isNotEmpty() }
+    @Synchronized fun holds(tag: String) = jobs.values.any { it.tag == tag }
 
     inner class Lease internal constructor(private val id: java.util.UUID, val tag: String) : AutoCloseable {
         override fun close() { release(id) }
@@ -19,7 +21,7 @@ internal class ConnectionWorkLeases(private val changed: () -> Unit) {
     fun updateOwner(owner: Any, eligible: Boolean) {
         if (eligible) owners.add(owner) else {
             owners.remove(owner)
-            val removed = jobs.entries.removeAll { it.value === owner }
+            val removed = jobs.entries.removeAll { it.value.owner === owner }
             if (removed) changed()
         }
     }
@@ -29,7 +31,7 @@ internal class ConnectionWorkLeases(private val changed: () -> Unit) {
         require(tag.isNotEmpty() && tag.length <= 64)
         check(jobs.size < 128) { "Too many active work leases" }
         val id = java.util.UUID.randomUUID()
-        jobs[id] = owner
+        jobs[id] = Work(owner, tag)
         changed()
         return Lease(id, tag)
     }

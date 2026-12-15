@@ -493,6 +493,12 @@ extension MacTransferModel {
           preparedOffset += chunkSize
           totalTransferred += Int64(chunkSize)
 
+          let spacing = mediaChunkSpacingNanoseconds
+          if spacing > 0, fileBytesSent < file.size {
+            try await Task.sleep(nanoseconds: spacing)
+            guard operation == epoch, !Task.isCancelled else { await source.close(); return }
+          }
+
           let now = ProcessInfo.processInfo.systemUptime
           if now - lastUiUpdate >= 0.1 || fileBytesSent == file.size {
             lastUiUpdate = now

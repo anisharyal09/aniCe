@@ -4,6 +4,7 @@ import AppKit
 import Foundation
 @preconcurrency import Network
 import Observation
+import os
 import OSLog
 
 @Observable @MainActor final class MacLanSessionModel {
@@ -208,6 +209,9 @@ import OSLog
     guard channelToken == token else { throw SessionFailure.cancelled }
   }
   private var connection: SessionConnection?
+  @ObservationIgnored private var lastMaintenanceRevision: Int64 = -1
+  @ObservationIgnored private let sessionChangedQueued = OSAllocatedUnfairLock(initialState: false)
+  @ObservationIgnored private let transportChangedQueued = OSAllocatedUnfairLock(initialState: false)
   private var admission = SessionAdmissionWindow()
   private var generation = 0
   private var candidate = 0
@@ -498,6 +502,9 @@ import OSLog
     status = "Authenticating your trusted Android…"
     handshakeDeadline = ProcessInfo.processInfo.systemUptime + 30
     let attempt = candidate
+    lastMaintenanceRevision = -1
+    sessionChangedQueued.withLock { $0 = false }
+    transportChangedQueued.withLock { $0 = false }
     let tcp = LanTcpTransport(socket, profile: .lanTransfer512)
     transport = tcp
     work = Task { [self] in
@@ -518,15 +525,26 @@ import OSLog
           data: { [weak self] bytes in await self?.received(bytes, op, attempt) },
           secured: { [weak self] in await self?.secured(op, attempt) }, controls: true,
           renew: true,
-          changed: { [weak self] in Task { @MainActor in
-            guard let self, op == self.generation, attempt == self.candidate else { return }
-            if let snapshot = await self.connection?.maintenanceSnapshot,
-              op == self.generation, attempt == self.candidate {
-                if snapshot.sinceMillis != nil { self.clearConnectionCheck() }
-                self.channelMaintenanceChanged(snapshot)
+          changed: { [weak self] in
+            guard let self else { return }
+            let shouldSchedule = self.sessionChangedQueued.withLock { queued -> Bool in
+              if queued { return false }
+              queued = true
+              return true
+            }
+            guard shouldSchedule else { return }
+            Task { @MainActor in
+              self.sessionChangedQueued.withLock { $0 = false }
+              guard op == self.generation, attempt == self.candidate else { return }
+              if let connection = self.connection,
+                 connection.maintenanceRevision.withLock({ $0 }) != self.lastMaintenanceRevision {
+                let snapshot = await connection.maintenanceSnapshot
+                guard op == self.generation, attempt == self.candidate else { return }
+                self.publishMaintenanceSnapshot(snapshot)
               }
-            self.maintain(); self.channelCapacityChanged()
-          } }, profile: .lanTransfer512, drain: { [weak self] in await self?.drainApplication(op, attempt) },
+              self.maintain(); self.channelCapacityChanged()
+            }
+          }, profile: .lanTransfer512, drain: { [weak self] in await self?.drainApplication(op, attempt) },
           renewalHandshake: { [identity] in
             try await SessionHandshakeEngine.responder(identity: identity, trust: trust, selectedPeer: target)
           }, pingAfterMillis: 10000, pongWithinMillis: 10000)
@@ -544,8 +562,16 @@ import OSLog
               self.failCandidate(error)
             }
           }, drained: { [weak self] in await self?.drainApplication(op, attempt) }, changed: { [weak self] in
+            guard let self else { return }
+            let shouldSchedule = self.transportChangedQueued.withLock { queued -> Bool in
+              if queued { return false }
+              queued = true
+              return true
+            }
+            guard shouldSchedule else { return }
             Task { @MainActor in
-              guard let self, op == self.generation, attempt == self.candidate else { return }
+              self.transportChangedQueued.withLock { $0 = false }
+              guard op == self.generation, attempt == self.candidate else { return }
               await self.connection?.capacityAvailable()
               self.channelCapacityChanged()
               self.maintain()
@@ -620,8 +646,20 @@ import OSLog
         status = "Local-network check confirmed."
       }
     } else {
+      // Renewal notifications can reach Main after the first DATA under the fresh keys.
+      // Publish the ordered snapshot before handing that DATA to features.
+      if let connection, connection.maintenanceRevision.withLock({ $0 }) != lastMaintenanceRevision {
+        let snapshot = await connection.maintenanceSnapshot
+        guard op == generation, attempt == candidate else { return }
+        publishMaintenanceSnapshot(snapshot)
+      }
       _ = await applicationDataReceived(bytes)
     }
+  }
+  private func publishMaintenanceSnapshot(_ snapshot: SessionMaintenanceSnapshot) {
+    lastMaintenanceRevision = snapshot.revision
+    if snapshot.sinceMillis != nil { clearConnectionCheck() }
+    channelMaintenanceChanged(snapshot)
   }
   private func maintain() {
     guard allowing else { return }

@@ -285,7 +285,6 @@ actor LanTcpTransport {
         try await finishReceiving()
         return
       }
-      changed?()
       receive()
     } catch { fail(error) }
   }

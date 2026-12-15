@@ -27,6 +27,7 @@ Contracts define required behavior.
 | **In-flight LAN renewal** | `1` | Implemented | [`lan/RENEWAL.md`](lan/RENEWAL.md) | Authenticated drain barriers and fresh EDHOC over a retained socket |
 | **Audio Sharing (Mac → Android)** | `1` | Native integration | [Mac-to-Android audio contract](audio-sharing/README.md) | Bounded PCM over secured LAN with stream-bound readiness and maintenance |
 | **Phone Audio** | `1` | Native integration | [`audio-sharing/PHONE_AUDIO.md`](audio-sharing/PHONE_AUDIO.md) | Explicit Android-to-Mac playback-capture PCM over secured LAN with mutual exclusion |
+| **Screen Mirroring** | `1` | Native integration | [`screen-mirroring/README.md`](screen-mirroring/README.md) | Android-to-Mac H.264 video and optional timestamped PCM over secured LAN profile 4 |
 | **Clipboard** | `1` | Implemented | [`clipboard/README.md`](clipboard/README.md) | Native text delivery, per-peer consent and bounded cross-transport retries |
 | **SMS Relay** | `3` | Implemented | [`sms/README.md`](sms/README.md) | Provider thread/history/search reads, live SMS events, optional SIM choice and replies inside secured DATA |
 | **Notification Mirroring** | `1` | Implemented | [`notifications/README.md`](notifications/README.md) | Selected Android app alerts and bounded source icons, native Mac actions and synchronized dismissal inside secured DATA |

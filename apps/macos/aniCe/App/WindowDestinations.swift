@@ -728,6 +728,24 @@ extension MainWindowView {
                     .toggleStyle(AniCePreferenceToggleStyle(description: "Enable on both devices to use Wi-Fi."))
                     .padding(.vertical, 10)
                 }
+                preferenceSection("Advanced", id: "advanced") {
+                  VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Show Advanced tools in sidebar", isOn: $advancedToolsEnabled)
+                      .toggleStyle(AniCePreferenceToggleStyle(description: "USB and Wireless ADB tools, including a graphical scrcpy launcher."))
+                    if advancedToolsEnabled {
+                      HStack {
+                        Spacer()
+                        Button { navigation.select(.advanced) } label: {
+                          Text("Open Advanced")
+                            .foregroundStyle(AniCePalette.accent(colorScheme))
+                        }
+                        .buttonStyle(AniCeButtonStyle(quiet: true))
+                      }
+                    }
+                  }
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  .padding(.vertical, 10)
+                }
                 preferenceSection("This device", id: "this-device") {
                   Button { showingLocalIdentity = true } label: {
                     HStack(spacing: 10) {

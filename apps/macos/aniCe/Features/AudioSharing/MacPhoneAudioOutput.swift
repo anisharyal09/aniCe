@@ -16,6 +16,11 @@ internal final class PhoneAudioPlaybackCounter: @unchecked Sendable {
   }
 
   private let lock = OSAllocatedUnfairLock(initialState: State())
+  private let rebufferThresholdNanos: UInt64
+
+  init(rebufferThresholdNanos: UInt64 = 40_000_000) {
+    self.rebufferThresholdNanos = rebufferThresholdNanos
+  }
 
   var epoch: Int { lock.withLock { $0.epoch } }
   var pending: Int { lock.withLock { $0.pending } }
@@ -23,7 +28,7 @@ internal final class PhoneAudioPlaybackCounter: @unchecked Sendable {
   func backlog(at now: UInt64 = DispatchTime.now().uptimeNanoseconds) -> (pending: Int, shouldRebuffer: Bool) {
     lock.withLock { state in
       // A brief render-queue drain can refill without pausing for another prefill.
-      let shouldRebuffer = state.emptiedAt.map { now >= $0 && now - $0 >= 40_000_000 } ?? false
+      let shouldRebuffer = state.emptiedAt.map { now >= $0 && now - $0 >= rebufferThresholdNanos } ?? false
       return (state.pending, shouldRebuffer)
     }
   }
@@ -117,7 +122,7 @@ actor MacPhoneAudioOutput: PhoneAudioOutput {
   private static let fadeFrames = 240
   private let engine = AVAudioEngine()
   private let player = AVAudioPlayerNode()
-  private let counter = PhoneAudioPlaybackCounter()
+  private let counter: PhoneAudioPlaybackCounter
   private var configurationGeneration = 0
   private var priming = false
   private var prefillTask: Task<Void, Never>?
@@ -129,7 +134,10 @@ actor MacPhoneAudioOutput: PhoneAudioOutput {
   private let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
   private var diagnosticStartedAt: UInt64?
 
-  init(diagnosticsEnabled: Bool = false) { self.diagnosticsEnabled = diagnosticsEnabled }
+  init(diagnosticsEnabled: Bool = false, rebufferThresholdNanos: UInt64 = 40_000_000) {
+    self.diagnosticsEnabled = diagnosticsEnabled
+    self.counter = PhoneAudioPlaybackCounter(rebufferThresholdNanos: rebufferThresholdNanos)
+  }
 
   func prepare() throws {
     stop()
@@ -181,7 +189,7 @@ actor MacPhoneAudioOutput: PhoneAudioOutput {
       priming = true
     }
     buffer.frameLength = 960
-    let fade = afterGap || (priming && pending == 0)
+    let fade = afterGap || pending == 0
     pcm.withUnsafeBytes { raw in
       let bytes = raw.bindMemory(to: UInt8.self)
       for frame in 0..<960 {

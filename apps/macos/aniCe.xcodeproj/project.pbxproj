@@ -7,6 +7,24 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EA0100000000000000000001 /* ScreenMirroringWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0100000000000000000002; };
+		EA0100000000000000000003 /* ScreenMirroringWireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0100000000000000000004; };
+		EA0100000000000000000005 /* screen-mirroring-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = EA0100000000000000000006; };
+		EA0100000000000000000007 /* ScreenMirroringDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0100000000000000000008; };
+		EA0100000000000000000009 /* ScreenMirroringMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA010000000000000000000A; };
+		EA010000000000000000000B /* ScreenMirroringWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA010000000000000000000C; };
+		EA010000000000000000000D /* MacScreenMirroringModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA010000000000000000000E; };
+		EA010000000000000000000F /* MacScreenMirroringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0100000000000000000010; };
+		EA0100000000000000000011 /* ScreenMirroringPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0100000000000000000012; };
+		EA0200000000000000000001 /* AdbProcessRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000002; };
+		EA0200000000000000000003 /* AdbToolchain.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000004; };
+		EA0200000000000000000005 /* AdbDeviceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000006; };
+		EA0200000000000000000007 /* ScrcpyOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000008; };
+		EA0200000000000000000009 /* ScrcpyLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA020000000000000000000A; };
+		EA020000000000000000000B /* MacAdvancedModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA020000000000000000000C; };
+		EA020000000000000000000D /* AdvancedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA020000000000000000000E; };
+		EA0200000000000000000011 /* RemoteScrcpyWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000012; };
+		EA020000000000000000000F /* AdvancedScrcpyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000010; };
 		E90800000000000000000001 /* MacPhoneAudioDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90800000000000000000002; };
 		E90800000000000000000003 /* MacPhoneAudioDiagnosticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90800000000000000000004; };
 		E90700000000000000000001 /* PhoneAudioWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90700000000000000000002; };
@@ -235,6 +253,24 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		EA0100000000000000000002 /* ScreenMirroringWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/ScreenMirroring/ScreenMirroringWire.swift"; sourceTree = SOURCE_ROOT; };
+		EA0100000000000000000004 /* ScreenMirroringWireTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/ScreenMirroring/ScreenMirroringWireTests.swift"; sourceTree = SOURCE_ROOT; };
+		EA0100000000000000000006 /* screen-mirroring-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/screen-mirroring/screen-mirroring-vectors.json"; sourceTree = SOURCE_ROOT; };
+		EA0100000000000000000008 /* ScreenMirroringDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/ScreenMirroring/ScreenMirroringDecoder.swift"; sourceTree = SOURCE_ROOT; };
+		EA010000000000000000000A /* ScreenMirroringMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/ScreenMirroring/ScreenMirroringMetalView.swift"; sourceTree = SOURCE_ROOT; };
+		EA010000000000000000000C /* ScreenMirroringWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/ScreenMirroring/ScreenMirroringWindowController.swift"; sourceTree = SOURCE_ROOT; };
+		EA010000000000000000000E /* MacScreenMirroringModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/ScreenMirroring/MacScreenMirroringModel.swift"; sourceTree = SOURCE_ROOT; };
+		EA0100000000000000000010 /* MacScreenMirroringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/ScreenMirroring/MacScreenMirroringTests.swift"; sourceTree = SOURCE_ROOT; };
+		EA0100000000000000000012 /* ScreenMirroringPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/ScreenMirroring/ScreenMirroringPlayback.swift"; sourceTree = SOURCE_ROOT; };
+		EA0200000000000000000002 /* AdbProcessRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Infrastructure/ADB/AdbProcessRunner.swift"; sourceTree = SOURCE_ROOT; };
+		EA0200000000000000000004 /* AdbToolchain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Infrastructure/ADB/AdbToolchain.swift"; sourceTree = SOURCE_ROOT; };
+		EA0200000000000000000006 /* AdbDeviceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Infrastructure/ADB/AdbDeviceMonitor.swift"; sourceTree = SOURCE_ROOT; };
+		EA0200000000000000000008 /* ScrcpyOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Advanced/ScrcpyOptions.swift"; sourceTree = SOURCE_ROOT; };
+		EA020000000000000000000A /* ScrcpyLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Advanced/ScrcpyLauncher.swift"; sourceTree = SOURCE_ROOT; };
+		EA020000000000000000000C /* MacAdvancedModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Advanced/MacAdvancedModel.swift"; sourceTree = SOURCE_ROOT; };
+		EA020000000000000000000E /* AdvancedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Advanced/AdvancedView.swift"; sourceTree = SOURCE_ROOT; };
+		EA0200000000000000000012 /* RemoteScrcpyWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/Advanced/RemoteScrcpyWire.swift"; sourceTree = SOURCE_ROOT; };
+		EA0200000000000000000010 /* AdvancedScrcpyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/Advanced/AdvancedScrcpyTests.swift"; sourceTree = SOURCE_ROOT; };
 		E90800000000000000000002 /* MacPhoneAudioDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/AudioSharing/MacPhoneAudioDiagnostics.swift"; sourceTree = SOURCE_ROOT; };
 		E90800000000000000000004 /* MacPhoneAudioDiagnosticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/AudioSharing/MacPhoneAudioDiagnosticsTests.swift"; sourceTree = SOURCE_ROOT; };
 		E90700000000000000000002 /* PhoneAudioWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/AudioSharing/PhoneAudioWire.swift"; sourceTree = SOURCE_ROOT; };
@@ -600,6 +636,10 @@
 				E9070000000000000000000A /* PhoneAudioReceiverTests.swift */,
 				E90700000000000000000010 /* MacPhoneAudioModelTests.swift */,
 				E90800000000000000000004 /* MacPhoneAudioDiagnosticsTests.swift */,
+				EA0100000000000000000004 /* ScreenMirroringWireTests.swift */,
+				EA0100000000000000000006 /* screen-mirroring-vectors.json */,
+				EA0100000000000000000010 /* MacScreenMirroringTests.swift */,
+				EA0200000000000000000010 /* AdvancedScrcpyTests.swift */,
 				D10000000000000000000012 /* KeyboardTrackpadTests */,
 				AC0100000000000000000004 /* ../../protocol/test-vectors/session/control-vectors.json */,
 				0B60CA9C769D5F9AC88A702A /* ../../protocol/test-vectors/session/record-vectors.json */,
@@ -667,6 +707,9 @@
 				DD2F0B3395D712E249CA4061 /* aniCe/Infrastructure/Session/SessionHandshakeEngine.swift */,
 				BEF837DC52D1A22954F8A0CC /* aniCe/Infrastructure/Session/SessionCrypto.swift */,
 				A86925D0FAED5AE1246512FB /* aniCe/Infrastructure/Session/SessionCbor.swift */,
+				EA0200000000000000000002 /* AdbProcessRunner.swift */,
+				EA0200000000000000000004 /* AdbToolchain.swift */,
+				EA0200000000000000000006 /* AdbDeviceMonitor.swift */,
 				000000000000000000000302 /* Identity */,
 				000000000000000000000460 /* Bluetooth */,
 			);
@@ -695,6 +738,17 @@
 				E90700000000000000000008 /* PhoneAudioReceiver.swift */,
 				E9070000000000000000000E /* MacPhoneAudioModel.swift */,
 				E90800000000000000000002 /* MacPhoneAudioDiagnostics.swift */,
+				EA0100000000000000000002 /* ScreenMirroringWire.swift */,
+				EA0100000000000000000008 /* ScreenMirroringDecoder.swift */,
+				EA010000000000000000000A /* ScreenMirroringMetalView.swift */,
+				EA0100000000000000000012 /* ScreenMirroringPlayback.swift */,
+				EA010000000000000000000C /* ScreenMirroringWindowController.swift */,
+				EA010000000000000000000E /* MacScreenMirroringModel.swift */,
+				EA0200000000000000000008 /* ScrcpyOptions.swift */,
+				EA020000000000000000000A /* ScrcpyLauncher.swift */,
+				EA020000000000000000000C /* MacAdvancedModel.swift */,
+				EA020000000000000000000E /* AdvancedView.swift */,
+				EA0200000000000000000012 /* RemoteScrcpyWire.swift */,
 				D1000000000000000000000A /* KeyboardTrackpad */,
 				D50000000000000000000003 /* DeskDeck */,
                 D70000000000000000000007 /* DndSync */,
@@ -932,6 +986,7 @@
 				D30000000000000000000005 /* phone-input-vectors.json in Resources */,
 				E90100000000000000000005 /* vectors.json in Resources */,
 				E9070000000000000000000B /* phone-audio-vectors.json in Resources */,
+				EA0100000000000000000005 /* screen-mirroring-vectors.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1086,6 +1141,20 @@
 				E90700000000000000000007 /* PhoneAudioReceiver.swift in Sources */,
 				E9070000000000000000000D /* MacPhoneAudioModel.swift in Sources */,
 				E90800000000000000000001 /* MacPhoneAudioDiagnostics.swift in Sources */,
+				EA0100000000000000000001 /* ScreenMirroringWire.swift in Sources */,
+				EA0100000000000000000007 /* ScreenMirroringDecoder.swift in Sources */,
+				EA0100000000000000000009 /* ScreenMirroringMetalView.swift in Sources */,
+				EA0100000000000000000011 /* ScreenMirroringPlayback.swift in Sources */,
+				EA010000000000000000000B /* ScreenMirroringWindowController.swift in Sources */,
+				EA010000000000000000000D /* MacScreenMirroringModel.swift in Sources */,
+				EA0200000000000000000001 /* AdbProcessRunner.swift in Sources */,
+				EA0200000000000000000003 /* AdbToolchain.swift in Sources */,
+				EA0200000000000000000005 /* AdbDeviceMonitor.swift in Sources */,
+				EA0200000000000000000007 /* ScrcpyOptions.swift in Sources */,
+				EA0200000000000000000009 /* ScrcpyLauncher.swift in Sources */,
+				EA020000000000000000000B /* MacAdvancedModel.swift in Sources */,
+				EA020000000000000000000D /* AdvancedView.swift in Sources */,
+				EA0200000000000000000011 /* RemoteScrcpyWire.swift in Sources */,
 				E90200000000000000000001 /* MacAudioTapEngine.swift in Sources */,
 				E90200000000000000000003 /* AudioSharingRing.c in Sources */,
 				E90200000000000000000005 /* AudioSharingPacketizer.swift in Sources */,
@@ -1152,6 +1221,9 @@
 				E90700000000000000000009 /* PhoneAudioReceiverTests.swift in Sources */,
 				E9070000000000000000000F /* MacPhoneAudioModelTests.swift in Sources */,
 				E90800000000000000000003 /* MacPhoneAudioDiagnosticsTests.swift in Sources */,
+				EA0100000000000000000003 /* ScreenMirroringWireTests.swift in Sources */,
+				EA010000000000000000000F /* MacScreenMirroringTests.swift in Sources */,
+				EA020000000000000000000F /* AdvancedScrcpyTests.swift in Sources */,
 				E90200000000000000000009 /* AudioSharingCaptureTests.swift in Sources */,
 				E90300000000000000000005 /* MacAudioSharingTests.swift in Sources */,
 				D40000000000000000000003 /* MacPhoneInputTests.swift in Sources */,

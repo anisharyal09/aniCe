@@ -220,52 +220,78 @@ enum TransferEvent: Equatable {
   var peerMaxChunkBytes: Int64 = 3072
   var peerMaxWindow: Int64 = 64
   var sendWindow: TransferSendWindow?
-  private var lowLatencyMedia = false
+  enum LowLatencyMediaOwner { case audioSharing, screenMirroring }
+  private var lowLatencyMediaOwners: Set<LowLatencyMediaOwner> = []
   private var listeningPacing = ListeningTransferPacing()
   private var listeningHealthAt: TimeInterval?
   @ObservationIgnored nonisolated(unsafe) private var listeningHealthTask: Task<Void, Never>?
   private(set) var mediaPacingRevision = 0
-  private var pacedLan: Bool { lowLatencyMedia && activeChannel?.descriptor.transport == "lan" }
+  private var listeningActive: Bool { lowLatencyMediaOwners.contains(.audioSharing) }
+  private var mirroringActive: Bool { lowLatencyMediaOwners.contains(.screenMirroring) }
+  private var pacedLan: Bool {
+    activeChannel?.descriptor.transport == "lan" && (listeningActive || mirroringActive)
+  }
+  private var mediaCreditBytes: Int64 {
+    min(mirroringActive ? 131072 : .max, listeningActive ? listeningPacing.creditBytes : .max)
+  }
+  private var mediaChunkBytes: Int64 {
+    min(mirroringActive ? 65536 : .max, listeningActive ? max(65536, listeningPacing.creditBytes / 8) : .max)
+  }
   var senderChunkBytes: Int64 {
     let chunk = sendWindow?.chunkBytes ?? peerMaxChunkBytes
-    return pacedLan ? min(chunk, max(65536, listeningPacing.creditBytes / 8)) : chunk
+    return pacedLan ? min(chunk, mediaChunkBytes) : chunk
   }
   var sendCreditBytes: Int64 {
     let credit = sendWindow?.creditBytes ?? (peerMaxChunkBytes * peerMaxWindow)
-    return pacedLan ? min(credit, min(listeningPacing.creditBytes, senderChunkBytes * peerMaxWindow)) : credit
+    return pacedLan ? min(credit, min(mediaCreditBytes, senderChunkBytes * peerMaxWindow)) : credit
+  }
+  var mediaChunkSpacingNanoseconds: UInt64 {
+    activeChannel?.descriptor.transport == "lan" && mirroringActive ? 20_000_000 : 0
   }
   var lowLatencyBacklogReady: Bool {
     activeChannel?.descriptor.transport != "lan" || receiving || sendingFile == nil ||
       sentBytes - acknowledgedBytes <= 131072
   }
-  func setLowLatencyMediaActive(_ active: Bool) {
-    guard lowLatencyMedia != active else { return }
-    lowLatencyMedia = active
-    listeningPacing = ListeningTransferPacing()
-    listeningHealthAt = nil
-    listeningHealthTask?.cancel(); listeningHealthTask = nil
+  func setLowLatencyMediaActive(_ active: Bool, for owner: LowLatencyMediaOwner) {
+    guard lowLatencyMediaOwners.contains(owner) != active else { return }
+    if active { lowLatencyMediaOwners.insert(owner) }
+    else { lowLatencyMediaOwners.remove(owner) }
+    if owner == .audioSharing {
+      listeningPacing = ListeningTransferPacing()
+      listeningHealthAt = nil
+      listeningHealthTask?.cancel()
+      listeningHealthTask = nil
+    }
     mediaPacingRevision += 1
     let resume = creditResume
     creditResume = nil
     resume?()
   }
   func reportListeningHealth(_ healthy: Bool, sequence: Int64, underruns: Int64) {
-    guard lowLatencyMedia else { return }
+    guard listeningActive else { return }
     listeningHealthAt = ProcessInfo.processInfo.systemUptime
-    let previous = listeningPacing.creditBytes
+    let previousCredit = mediaCreditBytes
+    let previousChunk = mediaChunkBytes
     listeningPacing.report(healthy: healthy, sequence: sequence, underruns: underruns,
       now: ProcessInfo.processInfo.systemUptime)
-    if listeningPacing.creditBytes != previous { mediaPacingRevision += 1; resumeCredit() }
+    if mediaCreditBytes != previousCredit || mediaChunkBytes != previousChunk {
+      mediaPacingRevision += 1
+      resumeCredit()
+    }
     if listeningPacing.creditBytes > 131072 && listeningHealthTask == nil {
       listeningHealthTask = Task { [weak self] in
         while !Task.isCancelled {
           do { try await Task.sleep(for: .seconds(1)) } catch { return }
-          guard let self, lowLatencyMedia else { return }
+          guard let self, listeningActive else { return }
           if let last = listeningHealthAt, ProcessInfo.processInfo.systemUptime - last > 2.5,
             listeningPacing.creditBytes > 131072 {
+            let previousCredit = mediaCreditBytes
+            let previousChunk = mediaChunkBytes
             listeningPacing = ListeningTransferPacing()
-            mediaPacingRevision += 1
-            resumeCredit()
+            if mediaCreditBytes != previousCredit || mediaChunkBytes != previousChunk {
+              mediaPacingRevision += 1
+              resumeCredit()
+            }
           }
           if listeningPacing.creditBytes == 131072 { listeningHealthTask = nil; return }
         }
@@ -564,20 +590,30 @@ enum TransferEvent: Equatable {
     let operation = epoch
     let limit = chunkLimit(descriptor)
     let message: TransferMessage
-    // Only the FIFO worker decodes chunks; mutable transfer state stays on MainActor.
-    let decode = Task.detached(priority: .userInitiated) {
-      try Task.checkCancellation()
-      let decoded = try TransferMessage.decode(bytes, maximumChunkBytes: limit)
-      try Task.checkCancellation()
-      return decoded
+    // Small control/ACK records decode inline so LAN delivery does not stall on a thread hop per ACK.
+    if bytes.count <= SessionProfile.standard.maximumPlaintext {
+      do {
+        guard let decoded = try TransferMessage.decode(bytes, maximumChunkBytes: limit) else { return .unrecognized }
+        message = decoded
+      }
+      catch is TransferWireError { return .discarded }
+      catch { return .unrecognized }
+    } else {
+      // Only large records offload decoding off MainActor.
+      let decode = Task.detached(priority: .userInitiated) {
+        try Task.checkCancellation()
+        let decoded = try TransferMessage.decode(bytes, maximumChunkBytes: limit)
+        try Task.checkCancellation()
+        return decoded
+      }
+      do {
+        guard let decoded = try await withTaskCancellationHandler(operation: { try await decode.value }, onCancel: { decode.cancel() }) else { return .unrecognized }
+        message = decoded
+      }
+      catch is CancellationError { return .discarded }
+      catch is TransferWireError { return .discarded }
+      catch { return .unrecognized }
     }
-    do {
-      guard let decoded = try await withTaskCancellationHandler(operation: { try await decode.value }, onCancel: { decode.cancel() }) else { return .unrecognized }
-      message = decoded
-    }
-    catch is CancellationError { return .discarded }
-    catch is TransferWireError { return .discarded }
-    catch { return .unrecognized }
     guard !Task.isCancelled, operation == epoch, channels[descriptor.transport]?.descriptor == descriptor else { return .discarded }
     if message.kind == 1 {
       capabilities[descriptor.transport] = message

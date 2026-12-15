@@ -10,6 +10,8 @@ import io.github.anisharyal09.anice.infrastructure.identity.AndroidIdentityKeys
 import io.github.anisharyal09.anice.infrastructure.identity.AndroidIdentityMetadata
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityService
 import io.github.anisharyal09.anice.features.sms.SmsTrace
+import io.github.anisharyal09.anice.features.transfer.TransferController
+import io.github.anisharyal09.anice.features.transfer.TransferController.LowLatencyMediaOwner
 
 class AniCeApplication : Application() {
     internal val updates by lazy { io.github.anisharyal09.anice.update.AndroidUpdateManager(this) }
@@ -121,8 +123,9 @@ class AniCeApplication : Application() {
         val wasForeground = resumedActivities > 0
         resumedActivities = maxOf(0, resumedActivities + change)
         val foreground = resumedActivities > 0
-        if (foreground != wasForeground && phoneAudioOwner.isInitialized()) {
-            phoneAudioOwner.value.foregroundChanged(foreground)
+        if (foreground != wasForeground) {
+            if (phoneAudioOwner.isInitialized()) phoneAudioOwner.value.foregroundChanged(foreground)
+            if (screenMirroringOwner.isInitialized()) screenMirroringOwner.value.foregroundChanged(foreground)
         }
     }
 
@@ -213,13 +216,14 @@ class AniCeApplication : Application() {
                 }
             }
             listening.ownershipChanged = { active ->
-                transfer.setLowLatencyMediaActive(active)
+                transfer.setLowLatencyMediaActive(LowLatencyMediaOwner.AUDIO_SHARING, active)
                 mediaNotification.listeningOwnershipChanged()
             }
             listening.transferReady = ::listeningTransferReady
             listening.transferHealth = transfer::reportListeningHealth
             listening.reverseActive = {
-                phoneAudioOwner.isInitialized() && phoneAudioOwner.value.busy
+                (phoneAudioOwner.isInitialized() && phoneAudioOwner.value.busy) ||
+                    (screenMirroringOwner.isInitialized() && screenMirroringOwner.value.audioBusy)
             }
             listening.onLanRequired = { lanSessionController.requestAutomaticConnection() }
         }
@@ -242,6 +246,10 @@ class AniCeApplication : Application() {
             }
             reverse.forwardActive = {
                 listeningOwner.isInitialized() && listeningOwner.value.busy
+            }
+            reverse.projectionConflict = {
+                screenMirroringOwner.isInitialized() &&
+                    (screenMirroringOwner.value.busy || screenMirroringOwner.value.consentPending)
             }
             reverse.onLanRequired = { lanSessionController.requestAutomaticConnection() }
             reverse.startService = { request, authorization ->
@@ -273,6 +281,56 @@ class AniCeApplication : Application() {
     }
     private val phoneAudioWorkLeases = java.util.IdentityHashMap<Any, AutoCloseable>()
     val phoneAudio get() = phoneAudioOwner.value
+    private val screenMirroringOwner: Lazy<io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringController> = lazy {
+        io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringController().also { mirroring ->
+            mirroring.foregroundChanged(resumedActivities > 0)
+            mirroring.projectionConflict = {
+                phoneAudioOwner.isInitialized() &&
+                    (phoneAudioOwner.value.busy || phoneAudioOwner.value.consentPending)
+            }
+            mirroring.audioConflict = { listeningOwner.isInitialized() && listeningOwner.value.busy }
+            mirroring.activeChanged = { active ->
+                transfer.setLowLatencyMediaActive(LowLatencyMediaOwner.SCREEN_MIRRORING, active)
+            }
+            mirroring.onLanRequired = { lanSessionController.requestAutomaticConnection() }
+            mirroring.startService = { request, authorization ->
+                val projection = authorization.consume() as? android.content.Intent
+                    ?: throw SecurityException("Projection grant was already consumed")
+                startService(
+                    android.content.Intent(
+                        this,
+                        io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService::class.java,
+                    )
+                        .putExtra(io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService.STREAM, request.id)
+                        .putExtra(io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService.INSTANCE, request.descriptor.instance)
+                        .putExtra(io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService.RESULT_CODE, authorization.resultCode)
+                        .putExtra(io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService.RESULT_DATA, projection),
+                )
+            }
+            mirroring.stopService = {
+                stopService(
+                    android.content.Intent(
+                        this,
+                        io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringService::class.java,
+                    ),
+                )
+            }
+            mirroring.serviceOwnershipChanged = { _, owner, eligible ->
+                lanSessionController.updateWorkOwner(owner, eligible)
+                if (eligible) {
+                    if (!screenMirroringWorkLeases.containsKey(owner)) {
+                        screenMirroringWorkLeases[owner] = lanSessionController.acquireWorkLease("screen-mirroring", owner)
+                    }
+                } else {
+                    screenMirroringWorkLeases.remove(owner)?.close()
+                }
+            }
+        }
+    }
+    private val screenMirroringWorkLeases = java.util.IdentityHashMap<Any, AutoCloseable>()
+    val screenMirroring get() = screenMirroringOwner.value
+    private val remoteScrcpyOwner = lazy { io.github.anisharyal09.anice.features.screenmirroring.RemoteScrcpyController() }
+    val remoteScrcpy get() = remoteScrcpyOwner.value
     internal val listeningOwned get() = listeningOwner.isInitialized() && listeningOwner.value.active
     internal fun listeningMediaStateChanged() = mediaNotification.update()
     internal fun listeningMediaToken() = mediaNotification.listeningToken()
@@ -299,7 +357,7 @@ class AniCeApplication : Application() {
     val findDeviceNotification by lazy { io.github.anisharyal09.anice.features.finddevice.FindDeviceNotification(this) }
     val findDevice by lazy { io.github.anisharyal09.anice.features.finddevice.FindDeviceController(findDeviceNotification) }
     val nowPlaying = io.github.anisharyal09.anice.features.nowplaying.MediaController()
-    val transfer = io.github.anisharyal09.anice.features.transfer.TransferController(this)
+    val transfer = TransferController(this)
     private val transferNotification by lazy {
         io.github.anisharyal09.anice.features.transfer.TransferNotification(this, transfer) {
             (lanOwner.isInitialized() && lanOwner.value.foreground) || (bleOwner.isInitialized() && bleOwner.value.foreground)
@@ -316,6 +374,8 @@ class AniCeApplication : Application() {
                     if (!pauseNotice) lanSessionController.onApplicationActivity(descriptor, bytes)
                 }
             }
+            it.register(screenMirroring)
+            it.register(remoteScrcpy)
             it.register(lanSessionController.rendezvous)
             it.register(companionSetup)
             it.register(peerNames)
@@ -349,6 +409,12 @@ class AniCeApplication : Application() {
         }
         if (phoneAudioOwner.isInitialized()) {
             android.os.Handler(android.os.Looper.getMainLooper()).post { phoneAudio.invalidate() }
+        }
+        if (screenMirroringOwner.isInitialized()) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { screenMirroring.invalidate() }
+        }
+        if (remoteScrcpyOwner.isInitialized()) {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { remoteScrcpy.invalidate() }
         }
         android.os.Handler(android.os.Looper.getMainLooper()).post { peerNames.invalidate() }
         if (connectionPauseOwner.isInitialized()) {

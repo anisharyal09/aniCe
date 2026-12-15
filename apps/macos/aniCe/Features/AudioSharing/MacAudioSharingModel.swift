@@ -73,7 +73,9 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
   private(set) var capturePrepared = false
   private(set) var status = "Connect LAN and enable receiving on your phone."
   private(set) var state: Int64 = 0
-  private(set) var reverseBusy = false
+  private var phoneAudioActive = false
+  var mirroringAudioActive = false
+  var reverseBusy: Bool { phoneAudioActive || mirroringAudioActive }
   private(set) var alsoPlayThroughMacSpeakers: Bool
   var pacingChanged: (Bool) -> Void = { _ in }
   var transferReady: () -> Bool = { true }
@@ -214,7 +216,7 @@ extension MacAudioTapEngine: AudioSharingCapturing {}
   }
 
   /// Reverse receiving is mutually exclusive with forwarding to prevent a feedback capture loop.
-  func setReverseActive(_ active: Bool) { reverseBusy = active }
+  func setReverseActive(_ active: Bool) { phoneAudioActive = active }
 
   func setAlsoPlayThroughMacSpeakers(_ enabled: Bool) {
     alsoPlayThroughMacSpeakers = enabled

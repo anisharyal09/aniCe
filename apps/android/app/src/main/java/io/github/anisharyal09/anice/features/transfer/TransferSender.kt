@@ -439,6 +439,12 @@ internal suspend fun TransferController.streamBatchFrom(
                         preparedOffset += chunkSize
                         totalTransferred += chunkSize
 
+                        val spacing = mediaChunkSpacingMillis
+                        if (spacing > 0L && fileBytesSent < file.size) {
+                            delay(spacing)
+                            if (operation != epoch || !coroutineContext.isActive) return
+                        }
+
                         val now = clock()
                         if (now - lastUiUpdate >= 100L || fileBytesSent == file.size) {
                             lastUiUpdate = now

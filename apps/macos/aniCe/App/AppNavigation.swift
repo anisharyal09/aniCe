@@ -5,7 +5,7 @@ import SwiftUI
 import Observation
 
 enum AppDestination: String, CaseIterable, Identifiable {
-  case home = "Overview", devices = "Devices", features = "Features", favourites = "Favourites", settings = "Settings", about = "About", guide = "Guide"
+  case home = "Overview", devices = "Devices", features = "Features", favourites = "Favourites", advanced = "Advanced", settings = "Settings", about = "About", guide = "Guide"
   static let primary: [Self] = [.home, .devices, .features, .favourites, .settings, .about]
   var id: Self { self }
   var symbol: String {
@@ -14,6 +14,7 @@ enum AppDestination: String, CaseIterable, Identifiable {
     case .devices: "laptopcomputer.and.iphone"
     case .features: "square.grid.2x2"
     case .favourites: "star"
+    case .advanced: "wrench.and.screwdriver"
     case .about: "info.circle"
     case .settings: "gearshape"
     case .guide: "questionmark.circle"
@@ -40,6 +41,8 @@ enum GuideTopic: String, CaseIterable, Identifiable {
   case macDeskDeck
   case nowPlayingAndAudio
   case audioSharing
+  case screenMirroring
+  case advancedScrcpy
   case messagesAndSms
   case notificationsAndCalls
   case dndSync
@@ -53,7 +56,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
     switch self {
     case .pairingAndConnection, .permissions: .connect
     case .openLinkInMac, .filesAndEdgeDrop, .clipboardAndQuickSend, .pasteTrayAndPins: .shareAndFiles
-    case .controlMac, .controlAndroidAndFloatingKey, .macDeskDeck, .nowPlayingAndAudio, .audioSharing: .control
+    case .controlMac, .controlAndroidAndFloatingKey, .macDeskDeck, .nowPlayingAndAudio, .audioSharing, .screenMirroring, .advancedScrcpy: .control
     case .messagesAndSms, .notificationsAndCalls, .dndSync, .findDeviceAndPing, .commandBar, .companionAndShortcuts: .syncAndAlerts
     }
   }
@@ -64,7 +67,7 @@ enum MacSettingsCategory: String, CaseIterable {
 
   static func category(for section: String) -> Self {
     switch section {
-    case "appearance", "updates", "startup", "connection", "this-device", "guide": .general
+    case "appearance", "updates", "startup", "connection", "advanced", "this-device", "guide": .general
     case "permissions": .permissions
     case "shortcuts": .shortcuts
     default: .features
@@ -76,12 +79,13 @@ enum AppFeature: String, CaseIterable, Identifiable {
   case keyboardTrackpad, messages, files, clipboard, findDevice
   case audioSharing = "privateListening"
   case playback
+  case screenMirroring
   static let defaultFavourites = "keyboardTrackpad,clipboard,privateListening"
   static let defaultPinnedToCompanion = "keyboardTrackpad,messages,privateListening"
   static let defaultPinnedToSidebar = "messages,keyboardTrackpad"
   var id: Self { self }
-  var title: String { switch self { case .keyboardTrackpad: "Control Android"; case .messages: "Messages"; case .files: "Send files"; case .clipboard: "Clipboard"; case .findDevice: "Find Device"; case .playback: "Now Playing"; case .audioSharing: "Audio Sharing" } }
-  var symbol: String { switch self { case .keyboardTrackpad: "keyboard"; case .messages: "message"; case .files: "arrow.up.doc"; case .clipboard: "doc.on.clipboard"; case .findDevice: "bell"; case .playback: "music.note"; case .audioSharing: "headphones" } }
+  var title: String { switch self { case .keyboardTrackpad: "Control Android"; case .messages: "Messages"; case .files: "Send files"; case .clipboard: "Clipboard"; case .findDevice: "Find Device"; case .playback: "Now Playing"; case .audioSharing: "Audio Sharing"; case .screenMirroring: "Screen Mirroring" } }
+  var symbol: String { switch self { case .keyboardTrackpad: "keyboard"; case .messages: "message"; case .files: "arrow.up.doc"; case .clipboard: "doc.on.clipboard"; case .findDevice: "bell"; case .playback: "music.note"; case .audioSharing: "headphones"; case .screenMirroring: "rectangle.on.rectangle" } }
   static func favourites(in value: String) -> [Self] {
     uniqueFeatures(in: value)
   }

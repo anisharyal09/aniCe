@@ -52,15 +52,20 @@ struct FeaturesView: View {
   let edgeDrop: MacEdgeDropController
   let audioSharing: MacAudioSharingModel
   let phoneAudio: MacPhoneAudioModel
+  let screenMirroring: MacScreenMirroringModel
   let lan: MacLanSessionModel
   let selectedPhone: DeviceIdentity?
   let connectionPause: MacConnectionPauseModel
   @Bindable var navigation: ConnectionNavigation
   var favouritesOnly = false
+  var advanced: MacAdvancedModel? = nil
+  var onOpenAdvancedScrcpy: (() -> Void)? = nil
   @AppStorage("ui.favouriteFeatures") private var favouriteFeatures = AppFeature.defaultFavourites
   @AppStorage("ui.featureOrder") private var featureOrder = ""
   @AppStorage("ui.companionPinnedFeatures") private var companionPinnedFeatures = AppFeature.defaultPinnedToCompanion
   @AppStorage("ui.sidebarPinnedFeatures") private var sidebarPinnedFeatures = AppFeature.defaultPinnedToSidebar
+  @AppStorage("ui.advancedToolsEnabled") private var advancedToolsEnabled = false
+  @State private var preferredScrcpyTransport: AdbTransportKind = .usb
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @Environment(\.colorScheme) private var colorScheme
   private var displayedFeatures: [AppFeature] {
@@ -108,6 +113,8 @@ struct FeaturesView: View {
             AudioSharingView(model: audioSharing, phoneAudio: phoneAudio, lan: lan,
               targetPhone: target, peerPause: target.flatMap { connectionPause.status(for: $0) },
               openDevices: { navigation.show(.devices) })
+          case .screenMirroring:
+            screenMirroringPanel
           }
         } else {
           Text(favouritesOnly ? "Favourites" : "Features").font(.system(size: 20 * fontScale, weight: .medium))
@@ -236,6 +243,199 @@ struct FeaturesView: View {
       if phoneAudio.busy { return phoneAudio.status }
       if audioSharing.busy { return audioSharing.status }
       return "Audio between your Mac and phone"
+    case .screenMirroring:
+      return screenMirroring.active || screenMirroring.invitePending ? screenMirroring.status : "View your Android screen on this Mac"
+    }
+  }
+
+  private var readyScrcpyDevices: (usb: AdbDevice?, wireless: AdbDevice?) {
+    guard advancedToolsEnabled, let advanced, advanced.installation != nil else { return (nil, nil) }
+    let ready = advanced.devices.filter { $0.state == .ready }
+    let modelName = screenMirroring.peer?.deviceName ?? selectedPhone?.deviceName
+    let matched = modelName.map { name in ready.filter { $0.matchesAndroidModel(name) } } ?? []
+    let pool = matched.isEmpty ? ready : matched
+    return (
+      usb: pool.first(where: { $0.transport == .usb }),
+      wireless: pool.first(where: { $0.transport == .wireless })
+    )
+  }
+
+  private var selectedScrcpyDevice: AdbDevice? {
+    let pair = readyScrcpyDevices
+    if let advanced {
+      if let usb = pair.usb, advanced.runningSerials.contains(usb.serial) { return usb }
+      if let wireless = pair.wireless, advanced.runningSerials.contains(wireless.serial) { return wireless }
+    }
+    if let usb = pair.usb, let wireless = pair.wireless {
+      return preferredScrcpyTransport == .wireless ? wireless : usb
+    }
+    return pair.usb ?? pair.wireless
+  }
+
+  private var screenMirroringPanel: some View {
+    let pair = readyScrcpyDevices
+    let hasBothTransports = pair.usb != nil && pair.wireless != nil
+    let scrcpyDevice = selectedScrcpyDevice
+    let scrcpyRecommendedFirst = scrcpyDevice != nil && !screenMirroring.active && !screenMirroring.invitePending
+    return VStack(alignment: .leading, spacing: 12) {
+      if scrcpyRecommendedFirst, let scrcpyDevice {
+        scrcpyMirroringCard(device: scrcpyDevice, hasBothTransports: hasBothTransports, recommended: true)
+        builtInMirroringCard(prominentPrimary: false)
+      } else {
+        builtInMirroringCard(prominentPrimary: true)
+        if onOpenAdvancedScrcpy != nil || scrcpyDevice != nil {
+          scrcpyMirroringCard(device: scrcpyDevice, hasBothTransports: hasBothTransports, recommended: false)
+        }
+      }
+    }
+    .frame(maxWidth: 680, alignment: .leading)
+    .onAppear { advanced?.setMirroringPanelVisible(true) }
+    .onDisappear { advanced?.setMirroringPanelVisible(false) }
+    .task(id: advancedToolsEnabled) {
+      guard advancedToolsEnabled, let advanced else { return }
+      advanced.setMirroringPanelVisible(true)
+      await advanced.ensureToolchainChecked()
+      if advanced.installation != nil {
+        await advanced.refreshDevices(silent: true)
+      }
+    }
+  }
+
+  private func builtInMirroringCard(prominentPrimary: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 8) {
+        Text("Built-in")
+          .font(.system(size: 14 * fontScale, weight: .semibold))
+          .foregroundStyle(AniCePalette.primaryText(colorScheme))
+        Spacer(minLength: 8)
+        Text("Encrypted LAN")
+          .font(.system(size: 11 * fontScale, weight: .medium))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .padding(.horizontal, 7)
+          .padding(.vertical, 2)
+          .background(AniCePalette.background(colorScheme), in: RoundedRectangle(cornerRadius: 6))
+      }
+
+      Text(screenMirroring.peer.map { "\($0.displayName) · \(screenMirroring.status)" } ?? screenMirroring.status)
+        .font(.system(size: 13 * fontScale))
+        .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+        .fixedSize(horizontal: false, vertical: true)
+      if let notice = screenMirroring.audioNotice {
+        Text(notice)
+          .font(.system(size: 12 * fontScale))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .fixedSize(horizontal: false, vertical: true)
+      }
+
+      HStack(spacing: 8) {
+        if screenMirroring.active {
+          Button("Stop mirroring") { screenMirroring.stop() }
+            .buttonStyle(AniCeButtonStyle())
+        } else if screenMirroring.invitePending {
+          Button("Cancel request") { screenMirroring.cancelInvite() }
+            .buttonStyle(AniCeButtonStyle())
+        } else if screenMirroring.peer == nil {
+          Button("Open Devices") { navigation.show(.devices) }
+            .buttonStyle(AniCeButtonStyle(prominent: prominentPrimary))
+        } else {
+          Button("Request mirroring") { screenMirroring.requestMirroring() }
+            .buttonStyle(AniCeButtonStyle(prominent: prominentPrimary))
+            .disabled(!screenMirroring.canRequestMirroring)
+        }
+      }
+      .padding(.top, 2)
+
+      Text("End-to-end encrypted over local Wi-Fi · no USB debugging.")
+        .font(.system(size: 11.5 * fontScale))
+        .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(AniCePalette.surface(colorScheme), in: RoundedRectangle(cornerRadius: 12))
+    .overlay {
+      RoundedRectangle(cornerRadius: 12).stroke(AniCePalette.separator(colorScheme), lineWidth: 0.5)
+    }
+  }
+
+  private func scrcpyMirroringCard(device: AdbDevice?, hasBothTransports: Bool, recommended: Bool) -> some View {
+    let isRunning = device.map { advanced?.runningSerials.contains($0.serial) == true } ?? false
+    return VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 8) {
+        Text("scrcpy")
+          .font(.system(size: 14 * fontScale, weight: .semibold))
+          .foregroundStyle(AniCePalette.primaryText(colorScheme))
+        Spacer(minLength: 8)
+        if recommended {
+          Text("Recommended")
+            .font(.system(size: 11 * fontScale, weight: .medium))
+            .foregroundStyle(AniCePalette.accent(colorScheme))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(AniCePalette.subtleAccent(colorScheme), in: RoundedRectangle(cornerRadius: 6))
+        }
+      }
+
+      if let device, let advanced {
+        let transport = device.transport == .usb ? "USB" : "Wireless"
+        HStack(spacing: 10) {
+          Text("\(isRunning ? "Active" : "Ready") · \(device.displayName) (\(transport))")
+            .font(.system(size: 13 * fontScale, weight: .medium))
+            .foregroundStyle(isRunning ? AniCePalette.success(colorScheme) : AniCePalette.primaryText(colorScheme))
+          Spacer(minLength: 8)
+          if hasBothTransports && !isRunning {
+            AniCeSegmentedControl(
+              options: [(.usb, "USB"), (.wireless, "Wireless")],
+              selection: $preferredScrcpyTransport,
+              fontScale: fontScale,
+              size: .small,
+              accessibilityLabel: "Connection"
+            )
+          }
+        }
+
+        HStack(spacing: 8) {
+          if isRunning {
+            Button("Stop scrcpy") { advanced.stopMirroring(serial: device.serial) }
+              .buttonStyle(AniCeButtonStyle())
+          } else {
+            Button("Start with scrcpy") { advanced.startMirroring(device: device) }
+              .buttonStyle(AniCeButtonStyle(prominent: true))
+          }
+          if let onOpenAdvancedScrcpy {
+            Button("Advanced…", action: onOpenAdvancedScrcpy)
+              .buttonStyle(AniCeButtonStyle())
+          }
+        }
+        .padding(.top, 2)
+
+        if let err = advanced.launchError {
+          Text(err)
+            .font(.system(size: 12 * fontScale))
+            .foregroundStyle(AniCePalette.error(colorScheme))
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
+        Text("ADB transport · smoother video, scrolling, and 1:1 control.")
+          .font(.system(size: 11.5 * fontScale))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+      } else {
+        Text("For smoother video and 1:1 mouse and keyboard control, set up scrcpy over USB or Wireless ADB.")
+          .font(.system(size: 13 * fontScale))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .fixedSize(horizontal: false, vertical: true)
+        if let onOpenAdvancedScrcpy {
+          let installed = advancedToolsEnabled && advanced?.installation != nil
+          Button(installed ? "Open Advanced…" : "Set up scrcpy…", action: onOpenAdvancedScrcpy)
+            .buttonStyle(AniCeButtonStyle())
+            .padding(.top, 2)
+        }
+      }
+    }
+    .padding(14)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(AniCePalette.surface(colorScheme), in: RoundedRectangle(cornerRadius: 12))
+    .overlay {
+      RoundedRectangle(cornerRadius: 12).stroke(AniCePalette.separator(colorScheme), lineWidth: 0.5)
     }
   }
 

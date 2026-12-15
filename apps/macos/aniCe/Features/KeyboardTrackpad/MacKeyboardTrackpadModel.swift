@@ -107,6 +107,14 @@ struct KeyboardTrackpadCaptureOwner: Equatable, Sendable {
   let presentationID: UUID
   let inputID: UUID
   let surface: KeyboardTrackpadSurface
+  let mirroredPeer: DeviceIdentity?
+
+  init(presentationID: UUID, inputID: UUID, surface: KeyboardTrackpadSurface, mirroredPeer: DeviceIdentity? = nil) {
+    self.presentationID = presentationID
+    self.inputID = inputID
+    self.surface = surface
+    self.mirroredPeer = mirroredPeer
+  }
 }
 
 enum KeyboardTrackpadSpeed: String, CaseIterable, Identifiable {
@@ -205,6 +213,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
     enum Stage: Equatable { case pressPending, holding, releasePending, releaseWhenPressed }
     let id: UInt64
     let usage: UInt16
+    let owner: KeyboardTrackpadCaptureOwner?
+    var resumeOwner: KeyboardTrackpadCaptureOwner? = nil
     var stage: Stage = .pressPending
   }
 
@@ -219,6 +229,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
     let id: UInt64
     let steps: [KeyboardStep]
     let clipboard: Bool
+    let owner: KeyboardTrackpadCaptureOwner?
+    var resumeOwner: KeyboardTrackpadCaptureOwner? = nil
     var index = 0
     var waiting = false
   }
@@ -231,6 +243,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
   @ObservationIgnored private var sleepObserver: NSObjectProtocol?
   @ObservationIgnored private var typingTimer: Task<Void, Never>?
   @ObservationIgnored private var motionTimer: Task<Void, Never>?
+  @ObservationIgnored private var motionTimerDeadline: ContinuousClock.Instant?
   @ObservationIgnored private var navigationTimer: Task<Void, Never>?
   @ObservationIgnored private var pendingDisconnect = false
   @ObservationIgnored private var disconnectStarted = false
@@ -262,6 +275,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
   private(set) var isTypingClipboard = false
   private(set) var typingProgress = 0
   private(set) var typingLength = 0
+  private(set) var inputInterrupted = false
   var reverseVerticalPointer = false {
     didSet { preferences.set(reverseVerticalPointer, forKey: "keyboardTrackpad.reverseVerticalPointer") }
   }
@@ -301,7 +315,10 @@ enum ClipboardTypingValidationError: Error, Equatable {
   private var verticalMomentumAllowed = false
   private var scrollX = 0.0
   private var scrollY = 0.0
+  private var scrollHorizontalRecentSpeed = 0.0
+  private var scrollHorizontalLastMotion: ContinuousClock.Instant?
   private var scrollDragging = false
+  private var preciseViewerScrollActive = false
 
   init(
     transport: any KeyboardTrackpadTransport = ClassicHIDTransport(),
@@ -353,7 +370,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
   var isControlling: Bool { phase == .controlling && activeSurface != nil }
   var currentSurface: KeyboardTrackpadSurface? { activeSurface }
   func isControlling(owner: KeyboardTrackpadCaptureOwner) -> Bool {
-    isControlling && activeOwner == owner
+    isControlling && activeOwner == owner && isEligible(owner)
   }
   func isPending(owner: KeyboardTrackpadCaptureOwner) -> Bool { pendingOwner == owner }
   var isScrolling: Bool { scrollAxis != nil }
@@ -365,6 +382,36 @@ enum ClipboardTypingValidationError: Error, Equatable {
   var canTypeClipboard: Bool { canSendShortcut }
   var canSendShortcut: Bool {
     (phase == .connectedIdle || phase == .controlling) && !isShuttingDown && typingJob == nil && navigationJob == nil
+  }
+
+  func canSendShortcut(for owner: KeyboardTrackpadCaptureOwner) -> Bool {
+    canSendShortcut && pendingOwner == nil && isEligible(owner) && (activeOwner == nil || activeOwner == owner)
+  }
+
+  func targetsMirroredPeer(_ peer: DeviceIdentity) -> Bool {
+    guard let targetPeer else { return false }
+    return Self.sameCredential(targetPeer, peer)
+  }
+
+  func selectMirroredPeer(_ peer: DeviceIdentity) {
+    guard let trusted = trustedPeers.first(where: { Self.sameCredential($0, peer) }) else { return }
+    selectTarget(trusted)
+  }
+
+  private static func sameCredential(_ lhs: DeviceIdentity, _ rhs: DeviceIdentity) -> Bool {
+    lhs.deviceId == rhs.deviceId && lhs.fingerprint == rhs.fingerprint && lhs.publicKey == rhs.publicKey &&
+      lhs.platform == rhs.platform && lhs.algorithm == rhs.algorithm && lhs.identitySchemaVersion == rhs.identitySchemaVersion
+  }
+
+  private func isEligible(_ owner: KeyboardTrackpadCaptureOwner) -> Bool {
+    guard panelRegistrations[owner.presentationID] != nil || owner.presentationID == Self.legacyPresentationID else {
+      return false
+    }
+    return owner.mirroredPeer.map { targetsMirroredPeer($0) } ?? true
+  }
+
+  private var acceptsKeyboard: Bool {
+    activeSurface == .keyboard || (activeSurface == .pad && (combinedInput || activeOwner?.mirroredPeer != nil))
   }
 
   var stateTitle: String {
@@ -526,7 +573,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
         if self.isReady || self.phase == .connecting { self.disconnect() }
       }
       if let owner = self.pendingOwner, self.pendingCaptureSurface == nil {
-        if self.canConnect {
+        if self.canConnect && self.isEligible(owner) {
           self.connect(arming: owner.surface)
         } else {
           self.pendingOwner = nil
@@ -585,8 +632,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   func requestControl(owner: KeyboardTrackpadCaptureOwner) {
-    guard !isShuttingDown, typingJob == nil, navigationJob == nil,
-          panelRegistrations[owner.presentationID] != nil || owner.presentationID == Self.legacyPresentationID else { return }
+    guard !isShuttingDown, typingJob == nil, navigationJob == nil, isEligible(owner) else { return }
+    inputInterrupted = false
     if activeOwner != nil && activeOwner != owner { finishCapture() }
     if phase == .connecting {
       pendingCaptureSurface = owner.surface
@@ -618,12 +665,20 @@ enum ClipboardTypingValidationError: Error, Equatable {
 
   func stopControl(owner: KeyboardTrackpadCaptureOwner) {
     if pendingOwner == owner { pendingOwner = nil; pendingCaptureSurface = nil }
+    if navigationJob?.resumeOwner == owner { navigationJob?.resumeOwner = nil }
+    if typingJob?.resumeOwner == owner { typingJob?.resumeOwner = nil }
+    if navigationJob?.owner == owner { cancelNavigation() }
+    if typingJob?.owner == owner { cancelTyping(interrupted: true) }
     guard activeOwner == owner else { return }
     cancelTyping(interrupted: true)
     finishCapture()
   }
 
   func stopControl(presentationID: UUID) {
+    if navigationJob?.resumeOwner?.presentationID == presentationID { navigationJob?.resumeOwner = nil }
+    if typingJob?.resumeOwner?.presentationID == presentationID { typingJob?.resumeOwner = nil }
+    if navigationJob?.owner?.presentationID == presentationID { cancelNavigation() }
+    if typingJob?.owner?.presentationID == presentationID { cancelTyping(interrupted: true) }
     if let pendingOwner, pendingOwner.presentationID == presentationID { stopControl(owner: pendingOwner) }
     if let activeOwner, activeOwner.presentationID == presentationID { stopControl(owner: activeOwner) }
   }
@@ -633,15 +688,11 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   func surfaceLost(owner: KeyboardTrackpadCaptureOwner) {
-    if pendingOwner == owner { pendingOwner = nil; pendingCaptureSurface = nil }
-    if activeOwner == owner {
-      cancelTyping(interrupted: true)
-      finishCapture()
-    }
+    stopControl(owner: owner)
   }
 
   func keyDown(usage: UInt8, modifiers: UInt8, owner: KeyboardTrackpadCaptureOwner? = nil) {
-    guard phase == .controlling, activeSurface == .keyboard || combinedInput && activeSurface == .pad, owner == nil || activeOwner == owner,
+    guard phase == .controlling, acceptsKeyboard, owner.map({ isControlling(owner: $0) }) != false,
           usage > 0, typingJob == nil else { return }
     heldModifiers = modifiers
     if heldUsages.contains(usage) { return }
@@ -654,7 +705,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   func keyUp(usage: UInt8, modifiers: UInt8, owner: KeyboardTrackpadCaptureOwner? = nil) {
-    guard phase == .controlling, activeSurface == .keyboard || combinedInput && activeSurface == .pad, owner == nil || activeOwner == owner,
+    guard phase == .controlling, acceptsKeyboard, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil else { return }
     heldModifiers = modifiers
     heldUsages.removeAll { $0 == usage }
@@ -662,7 +713,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   func modifiersChanged(_ modifiers: UInt8, owner: KeyboardTrackpadCaptureOwner? = nil) {
-    guard phase == .controlling, activeSurface == .keyboard || combinedInput && activeSurface == .pad, owner == nil || activeOwner == owner,
+    guard phase == .controlling, acceptsKeyboard, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil,
           heldModifiers != modifiers else { return }
     heldModifiers = modifiers
@@ -670,46 +721,100 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   func pointerButtonDown(secondary: Bool = false, owner: KeyboardTrackpadCaptureOwner? = nil) {
-    guard phase == .controlling, activeSurface == .pad, owner == nil || activeOwner == owner,
+    guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil else { return }
     verticalMomentumAllowed = false
-    heldButtons = secondary ? 2 : 1
+    clearQueuedWheelRemainder()
+    let bit: UInt8 = secondary ? 2 : 1
+    heldButtons |= bit
     enqueue(.mouse(heldButtons, 0, 0, 0))
   }
 
-  func pointerButtonUp(owner: KeyboardTrackpadCaptureOwner? = nil) {
-    guard phase == .controlling, activeSurface == .pad, owner == nil || activeOwner == owner,
+  func pointerButtonUp(secondary: Bool? = nil, owner: KeyboardTrackpadCaptureOwner? = nil) {
+    guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil else { return }
-    heldButtons = 0
-    enqueue(.mouse(0, 0, 0, 0))
+    if let secondary {
+      let bit: UInt8 = secondary ? 2 : 1
+      heldButtons &= ~bit
+    } else {
+      heldButtons = 0
+    }
+    enqueue(.mouse(heldButtons, 0, 0, 0))
+  }
+
+  /// Viewer deltas are already macOS-accelerated and will be accelerated again by Android.
+  nonisolated static func viewerPointerScale(dragging: Bool) -> Double {
+    dragging ? 1.15 : 0.85
+  }
+
+  nonisolated static let viewerHorizontalSwipeScale = 2.8
+
+  private var viewerPrecisePointsPerTick: Double {
+    switch scrollSpeed {
+    case .extraSlow: 48.0
+    case .gentle: 32.0
+    case .standard: 22.0
+    case .fast: 14.0
+    }
   }
 
   func pointerMoved(deltaX: Double, deltaY: Double, owner: KeyboardTrackpadCaptureOwner? = nil) {
-    guard phase == .controlling, activeSurface == .pad, owner == nil || activeOwner == owner,
+    guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil,
           deltaX.isFinite, deltaY.isFinite, deltaX != 0 || deltaY != 0 else { return }
-    enqueueMotion(buttons: heldButtons, x: deltaX * pointerSpeed.scale, y: deltaY * pointerSpeed.scale, wheel: 0)
+    let viewerControl = activeOwner?.mirroredPeer != nil
+    if verticalMomentumAllowed {
+      verticalMomentumAllowed = false
+      if viewerControl { clearQueuedWheelRemainder() }
+    }
+    let viewerScale = viewerControl ? Self.viewerPointerScale(dragging: heldButtons != 0) : 1.0
+    let scale = pointerSpeed.scale * viewerScale
+    enqueueMotion(buttons: heldButtons, x: deltaX * scale, y: deltaY * scale, wheel: 0)
   }
 
   func scroll(deltaY: Double, precise: Bool, owner: KeyboardTrackpadCaptureOwner? = nil) {
-    guard phase == .controlling, activeSurface == .pad, owner == nil || activeOwner == owner,
+    guard phase == .controlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           typingJob == nil,
           reportProtocol, deltaY.isFinite, deltaY != 0 else { return }
-    let wheel = (precise ? deltaY / 12.0 : deltaY) * scrollSpeed.scale
+    let viewerControl = activeOwner?.mirroredPeer != nil
+    let wheel: Double
+    if viewerControl && precise {
+      wheel = deltaY / viewerPrecisePointsPerTick
+    } else {
+      wheel = (precise ? deltaY / 12.0 : deltaY) * scrollSpeed.scale
+    }
+    preciseViewerScrollActive = precise && viewerControl
+    clearOppositeQueuedWheelRemainder(for: wheel)
     enqueueMotion(buttons: heldButtons, x: 0, y: 0, wheel: wheel)
   }
 
   func scrollGesture(deltaX: Double, deltaY: Double, phase: NSEvent.Phase, precise: Bool, momentum: Bool,
-    owner: KeyboardTrackpadCaptureOwner? = nil) {
-    guard isControlling, activeSurface == .pad, owner == nil || activeOwner == owner,
+    momentumPhase: NSEvent.Phase = [], owner: KeyboardTrackpadCaptureOwner? = nil) {
+    guard isControlling, activeSurface == .pad, owner.map({ isControlling(owner: $0) }) != false,
           deltaX.isFinite, deltaY.isFinite, heldButtons == 0 || scrollDragging else { return }
+    let viewerControl = activeOwner?.mirroredPeer != nil
     if momentum {
+      if momentumPhase.contains(.ended) || momentumPhase.contains(.cancelled) {
+        cancelScrollGesture(owner: owner)
+        return
+      }
       if verticalMomentumAllowed && heldButtons == 0 {
-        scroll(deltaY: deltaY, precise: precise, owner: owner)
+        if viewerControl {
+          // Stop subtle momentum creep cleanly so lists settle where the user lifted their fingers.
+          guard abs(deltaY) >= 4.0 else {
+            verticalMomentumAllowed = false
+            clearQueuedWheelRemainder()
+            return
+          }
+          scroll(deltaY: deltaY * 0.18, precise: precise, owner: owner)
+        } else {
+          scroll(deltaY: deltaY, precise: precise, owner: owner)
+        }
       } else { cancelScrollGesture(owner: owner) }
       return
     }
     if phase.contains(.cancelled) { cancelScrollGesture(owner: owner); return }
+    if phase.contains(.mayBegin) { cancelScrollGesture(owner: owner); return }
     if phase.isEmpty {
       if scrollAxis == nil { scroll(deltaY: deltaY, precise: precise, owner: owner) }
       return
@@ -721,62 +826,123 @@ enum ClipboardTypingValidationError: Error, Equatable {
     guard let axis = scrollAxis else { return }
     scrollX += deltaX; scrollY += deltaY
     var x = deltaX, y = deltaY
-    if axis == .undecided, max(abs(scrollX), abs(scrollY)) >= 6 {
-      scrollAxis = abs(scrollX) > abs(scrollY) ? .horizontal : .vertical
+    let axisThreshold = viewerControl ? 4.0 : 6.0
+    if axis == .undecided, max(abs(scrollX), abs(scrollY)) >= axisThreshold {
+      // In the viewer, require clear horizontal intent so diagonal vertical scrolls don't trigger a click-drag.
+      let horizontal = viewerControl ? abs(scrollX) > abs(scrollY) * 1.15 : abs(scrollX) > abs(scrollY)
+      scrollAxis = horizontal ? .horizontal : .vertical
       x = scrollX; y = scrollY
     }
     if scrollAxis == .vertical {
       verticalMomentumAllowed = true
       scroll(deltaY: y, precise: precise, owner: owner)
     } else if scrollAxis == .horizontal {
-      if !scrollDragging, abs(scrollX) >= 12 {
+      if deltaX != 0 {
+        if scrollHorizontalRecentSpeed == 0 || (deltaX > 0) == (scrollHorizontalRecentSpeed > 0) {
+          scrollHorizontalRecentSpeed = scrollHorizontalRecentSpeed == 0
+            ? deltaX : (scrollHorizontalRecentSpeed * 0.4 + deltaX * 0.6)
+        } else {
+          scrollHorizontalRecentSpeed = deltaX
+        }
+        scrollHorizontalLastMotion = ContinuousClock.now
+      } else if phase.contains(.changed) {
+        scrollHorizontalRecentSpeed *= 0.4
+      }
+      let dragThreshold = viewerControl ? 6.0 : 12.0
+      if !scrollDragging, abs(scrollX) >= dragThreshold {
         pointerButtonDown(owner: owner)
         scrollDragging = true
         x = scrollX
       }
-      if scrollDragging { pointerMoved(deltaX: x, deltaY: 0, owner: owner) }
+      if scrollDragging && x != 0 {
+        if viewerControl {
+          enqueueMotion(buttons: heldButtons, x: x * Self.viewerHorizontalSwipeScale, y: 0, wheel: 0)
+        } else {
+          pointerMoved(deltaX: x, deltaY: 0, owner: owner)
+        }
+      }
     }
     if phase.contains(.ended) {
+      if viewerControl && scrollAxis == .horizontal && scrollDragging {
+        let recent = scrollHorizontalLastMotion.map { ContinuousClock.now - $0 <= .milliseconds(80) } ?? false
+        if recent, (scrollHorizontalRecentSpeed > 0) == (scrollX > 0),
+          abs(scrollHorizontalRecentSpeed) >= 5.0, abs(scrollX) >= 16.0 {
+          let fling = Self.bounded(scrollHorizontalRecentSpeed * Self.viewerHorizontalSwipeScale * 1.1, -96, 96)
+          enqueueMotion(buttons: heldButtons, x: fling, y: 0, wheel: 0)
+        }
+      }
       let allowMomentum = scrollAxis == .vertical
-      cancelScrollGesture(owner: owner)
+      cancelScrollGesture(owner: owner, clearWheelRemainder: viewerControl || !allowMomentum)
       verticalMomentumAllowed = allowMomentum
     }
   }
 
-  func cancelScrollGesture(owner: KeyboardTrackpadCaptureOwner? = nil) {
+  func cancelScrollGesture(owner: KeyboardTrackpadCaptureOwner? = nil, clearWheelRemainder: Bool = true) {
     guard owner == nil || activeOwner == owner else { return }
     if scrollDragging { pointerButtonUp(owner: owner) }
+    if clearWheelRemainder && (scrollAxis != nil || scrollDragging || verticalMomentumAllowed || preciseViewerScrollActive) {
+      clearQueuedWheelRemainder()
+    }
     scrollDragging = false
+    preciseViewerScrollActive = false
     scrollAxis = nil
     verticalMomentumAllowed = false
     scrollX = 0; scrollY = 0
+    scrollHorizontalRecentSpeed = 0
+    scrollHorizontalLastMotion = nil
   }
 
-  func sendTap(usage: UInt8) {
+  private func clearQueuedWheelRemainder() {
+    outputQueue = outputQueue.compactMap { entry in
+      guard case .motion(let buttons, let x, let y, let wheel) = entry.payload, wheel != 0 else { return entry }
+      if x == 0 && y == 0 { return nil }
+      var updated = entry
+      updated.payload = .motion(buttons, x, y, 0)
+      return updated
+    }
+  }
+
+  private func clearOppositeQueuedWheelRemainder(for incomingWheel: Double) {
+    guard incomingWheel != 0 else { return }
+    outputQueue = outputQueue.compactMap { entry in
+      guard case .motion(let buttons, let x, let y, let wheel) = entry.payload,
+        wheel != 0, (wheel > 0) != (incomingWheel > 0) else { return entry }
+      if x == 0 && y == 0 { return nil }
+      var updated = entry
+      updated.payload = .motion(buttons, x, y, 0)
+      return updated
+    }
+  }
+
+  func sendTap(usage: UInt8, resumeActiveControl: Bool = false) {
     guard canSendShortcut, usage > 0 else { return }
-    startTypingJob([KeyboardTrackpadKeyStroke(usage: usage, modifiers: 0)], clipboard: false)
+    let resumeOwner = resumeActiveControl && phase == .controlling ? activeOwner : nil
+    startTypingJob([KeyboardTrackpadKeyStroke(usage: usage, modifiers: 0)], clipboard: false, resumeOwner: resumeOwner)
   }
 
-  func sendRecentApps() {
-    guard canSendShortcut else { return }
+  func sendRecentApps(owner: KeyboardTrackpadCaptureOwner? = nil, resumeActiveControl: Bool = false) {
+    guard canSendShortcut, owner.map({ canSendShortcut(for: $0) }) != false else { return }
+    let resumeOwner = resumeActiveControl && phase == .controlling ? activeOwner : nil
     startKeyboardSequence([
       KeyboardStep(modifiers: 0, usages: [], delay: .zero),
       KeyboardStep(modifiers: 8, usages: [], delay: .milliseconds(35)),
       KeyboardStep(modifiers: 8, usages: [0x2B], delay: .milliseconds(50)),
       KeyboardStep(modifiers: 8, usages: [], delay: .milliseconds(20)),
       KeyboardStep(modifiers: 0, usages: [], delay: .zero)
-    ], clipboard: false, characterCount: 0)
+    ], clipboard: false, characterCount: 0, owner: owner, resumeOwner: resumeOwner)
   }
 
-  func sendNavigation(usage: UInt16) {
+  func sendNavigation(usage: UInt16, owner: KeyboardTrackpadCaptureOwner? = nil, resumeActiveControl: Bool = false) {
+    guard owner.map({ canSendShortcut(for: $0) }) != false else { return }
     guard canSendShortcut, reportProtocol else {
       notice = reportProtocol ? "Connect the selected phone before using navigation." : "Phone navigation needs HID report protocol."
       return
     }
+    let resumeOwner = resumeActiveControl && phase == .controlling ? activeOwner : nil
     finishCapture()
     nextNavigationID &+= 1
     let jobID = nextNavigationID
-    navigationJob = NavigationJob(id: jobID, usage: usage)
+    navigationJob = NavigationJob(id: jobID, usage: usage, owner: owner, resumeOwner: resumeOwner)
     enqueueIdle(.navigation(usage, true), completion: { [weak self] result in
       self?.navigationPressCompleted(jobID: jobID, result: result)
     })
@@ -832,13 +998,18 @@ enum ClipboardTypingValidationError: Error, Equatable {
 
   func leavePanel(id presentationID: UUID) {
     panelRegistrations.removeValue(forKey: presentationID)
-    if pendingOwner?.presentationID == presentationID { pendingOwner = nil; pendingCaptureSurface = nil }
-    if activeOwner?.presentationID == presentationID { finishCapture() }
+    stopControl(presentationID: presentationID)
   }
 
   func applicationWasInterrupted() {
+    inputInterrupted = true
+    navigationJob?.resumeOwner = nil
     cancelTyping(interrupted: true)
     finishCapture()
+  }
+
+  func clearInputInterruption() {
+    inputInterrupted = false
   }
 
   func systemWillSleep() {
@@ -951,7 +1122,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
         self.failureMessage = nil
         if let surface = self.pendingCaptureSurface,
            let owner = self.pendingOwner,
-           self.panelRegistrations[owner.presentationID] != nil || owner.presentationID == Self.legacyPresentationID {
+           self.isEligible(owner) {
           self.pendingCaptureSurface = nil
           self.pendingOwner = nil
           self.captureEpoch &+= 1
@@ -988,15 +1159,19 @@ enum ClipboardTypingValidationError: Error, Equatable {
     pendingOwner = nil
     guard hadCapture else { return }
     let endedSurface = activeSurface
-    motionTimer?.cancel(); motionTimer = nil
+    let endedMirroringControl = activeOwner?.mirroredPeer != nil
+    motionTimer?.cancel(); motionTimer = nil; motionTimerDeadline = nil
     lastMotionWrite = nil
     activeSurface = nil
     activeOwner = nil
     captureEpoch &+= 1
-    let needsKeyboardRelease = endedSurface == .keyboard || !heldUsages.isEmpty || heldModifiers != 0 || typeKeyDown
+    // A queued key-up can be discarded here after the corresponding press was already sent.
+    let needsKeyboardRelease = endedSurface == .keyboard || endedMirroringControl ||
+      !heldUsages.isEmpty || heldModifiers != 0 || typeKeyDown
     let needsMouseRelease = endedSurface == .pad || heldButtons != 0
     heldUsages.removeAll(keepingCapacity: true)
-    scrollDragging = false; scrollAxis = nil; scrollX = 0; scrollY = 0; verticalMomentumAllowed = false
+    scrollDragging = false; preciseViewerScrollActive = false; scrollAxis = nil; scrollX = 0; scrollY = 0
+    scrollHorizontalRecentSpeed = 0; scrollHorizontalLastMotion = nil; verticalMomentumAllowed = false
     heldModifiers = 0
     heldButtons = 0
     outputQueue.removeAll { !$0.release }
@@ -1033,15 +1208,20 @@ enum ClipboardTypingValidationError: Error, Equatable {
   }
 
   private func enqueueMotion(buttons: UInt8, x: Double, y: Double, wheel: Double) {
+    let moveLimit: Double = 512
+    let wheelLimit: Double = (activeOwner?.mirroredPeer != nil && preciseViewerScrollActive) ? 1.5
+      : (activeOwner?.mirroredPeer != nil ? 3 : 32)
     if let last = outputQueue.indices.last,
        case .motion(let existingButtons, let oldX, let oldY, let oldWheel) = outputQueue[last].payload,
        existingButtons == buttons, outputQueue[last].generation == connectionGeneration,
        outputQueue[last].captureEpoch == captureEpoch {
-      outputQueue[last].payload = .motion(buttons, Self.bounded(oldX + x, -512, 512), Self.bounded(oldY + y, -512, 512), Self.bounded(oldWheel + wheel, -32, 32))
+      outputQueue[last].payload = .motion(buttons, Self.bounded(oldX + x, -moveLimit, moveLimit),
+        Self.bounded(oldY + y, -moveLimit, moveLimit), Self.bounded(oldWheel + wheel, -wheelLimit, wheelLimit))
     } else {
       guard outputQueue.count < 128 else { stopForOverflow(); return }
       outputQueue.append(Output(generation: connectionGeneration, captureEpoch: captureEpoch,
-        payload: .motion(buttons, Self.bounded(x, -512, 512), Self.bounded(y, -512, 512), Self.bounded(wheel, -32, 32))))
+        payload: .motion(buttons, Self.bounded(x, -moveLimit, moveLimit),
+          Self.bounded(y, -moveLimit, moveLimit), Self.bounded(wheel, -wheelLimit, wheelLimit))))
     }
     drainOutput()
   }
@@ -1060,25 +1240,45 @@ enum ClipboardTypingValidationError: Error, Equatable {
         continue
       }
       if case .motion(let buttons, let x, let y, let wheel) = first.payload {
-        let dx = Self.reportDelta(x, limit: 127), dy = Self.reportDelta(y, limit: 127), wh = Self.reportDelta(wheel, limit: 8)
+        let viewerControl = activeOwner?.mirroredPeer != nil
+        let wheelReportLimit = (viewerControl && preciseViewerScrollActive) ? 1 : 8
+        let dx = Self.reportDelta(x, limit: 127), dy = Self.reportDelta(y, limit: 127), wh = Self.reportDelta(wheel, limit: wheelReportLimit)
         if dx == 0 && dy == 0 && wh == 0 {
           guard outputQueue.count > 1 else { return }
           outputQueue.removeFirst()
           continue
         }
         let now = ContinuousClock.now
-        if let lastMotionWrite {
-          let earliest = lastMotionWrite + .nanoseconds(1_000_000_000 / 60)
+        let hasTransition = outputQueue.count > 1
+        let exceedsSingleReport = viewerControl && (abs(x) >= 127 || abs(y) >= 127)
+        let wheelOnly = viewerControl && preciseViewerScrollActive && dx == 0 && dy == 0 && wh != 0
+        // Pace single-tick precise viewer scrolling smoothly (~25 ticks/s, or ~35 ticks/s on Fast) without slowing 60 Hz pointer motion.
+        let wheelInterval: Duration = scrollSpeed == .fast ? .milliseconds(28) : .milliseconds(40)
+        let motionInterval: Duration = wheelOnly ? wheelInterval : .nanoseconds(1_000_000_000 / 60)
+        // Drain multi-report bursts and queued button/key transitions without waiting for the motion timer.
+        if hasTransition || exceedsSingleReport {
+          motionTimer?.cancel()
+          motionTimer = nil
+          motionTimerDeadline = nil
+        } else if let lastMotionWrite {
+          let earliest = lastMotionWrite + motionInterval
           if now < earliest {
-            guard motionTimer == nil else { return }
-            motionTimer = Task { [weak self] in
-              try? await Task.sleep(until: earliest, clock: .continuous)
-              guard let self, !Task.isCancelled else { return }
-              self.motionTimer = nil
-              self.drainOutput()
+            if motionTimer == nil || motionTimerDeadline.map({ earliest < $0 }) == true {
+              motionTimer?.cancel()
+              motionTimerDeadline = earliest
+              motionTimer = Task { [weak self] in
+                try? await Task.sleep(until: earliest, clock: .continuous)
+                guard let self, !Task.isCancelled else { return }
+                self.motionTimer = nil
+                self.motionTimerDeadline = nil
+                self.drainOutput()
+              }
             }
             return
           }
+          motionTimer?.cancel()
+          motionTimer = nil
+          motionTimerDeadline = nil
         }
         let remainderX = x - Double(dx), remainderY = y - Double(dy), remainderWheel = wheel - Double(wh)
         outputQueue.removeFirst()
@@ -1161,19 +1361,21 @@ enum ClipboardTypingValidationError: Error, Equatable {
     }
   }
 
-  private func startTypingJob(_ keys: [KeyboardTrackpadKeyStroke], clipboard: Bool) {
+  private func startTypingJob(_ keys: [KeyboardTrackpadKeyStroke], clipboard: Bool,
+    resumeOwner: KeyboardTrackpadCaptureOwner? = nil) {
     let steps = keys.enumerated().flatMap { index, key in
       [KeyboardStep(modifiers: key.modifiers, usages: [key.usage], delay: .milliseconds(50)),
        KeyboardStep(modifiers: 0, usages: [], delay: .milliseconds(50), completedCharacters: index + 1)]
     }
-    startKeyboardSequence(steps, clipboard: clipboard, characterCount: keys.count)
+    startKeyboardSequence(steps, clipboard: clipboard, characterCount: keys.count, resumeOwner: resumeOwner)
   }
 
-  private func startKeyboardSequence(_ steps: [KeyboardStep], clipboard: Bool, characterCount: Int) {
+  private func startKeyboardSequence(_ steps: [KeyboardStep], clipboard: Bool, characterCount: Int,
+    owner: KeyboardTrackpadCaptureOwner? = nil, resumeOwner: KeyboardTrackpadCaptureOwner? = nil) {
     guard !steps.isEmpty, (phase == .connectedIdle || phase == .controlling), typingJob == nil, navigationJob == nil else { return }
     finishCapture()
     nextTypingID &+= 1
-    typingJob = TypingJob(id: nextTypingID, steps: steps, clipboard: clipboard)
+    typingJob = TypingJob(id: nextTypingID, steps: steps, clipboard: clipboard, owner: owner, resumeOwner: resumeOwner)
     isTypingClipboard = clipboard
     typingProgress = 0
     typingLength = characterCount
@@ -1217,9 +1419,13 @@ enum ClipboardTypingValidationError: Error, Equatable {
       generation: connectionGeneration, captureEpoch: captureEpoch,
       payload: .navigation(job.usage, false), idleAllowed: true, release: true,
       completion: { [weak self] _ in
-        guard let self, self.navigationJob?.id == jobID else { return }
+        guard let self, let completed = self.navigationJob, completed.id == jobID else { return }
         self.navigationJob = nil
         self.drainOutput()
+        if let owner = completed.resumeOwner, !self.isShuttingDown, !self.inputInterrupted,
+           self.phase == .connectedIdle, self.isEligible(owner) {
+          self.requestControl(owner: owner)
+        }
       }
     ), at: 0)
     drainOutput()
@@ -1227,10 +1433,16 @@ enum ClipboardTypingValidationError: Error, Equatable {
 
   private func cancelNavigation() {
     guard var job = navigationJob else { return }
+    job.resumeOwner = nil
     navigationTimer?.cancel()
     navigationTimer = nil
     switch job.stage {
     case .pressPending:
+      if let queued = outputQueue.firstIndex(where: { $0.payload == .navigation(job.usage, true) }) {
+        outputQueue.remove(at: queued)
+        navigationJob = nil
+        return
+      }
       job.stage = .releaseWhenPressed
       navigationJob = job
     case .holding:
@@ -1247,6 +1459,10 @@ enum ClipboardTypingValidationError: Error, Equatable {
       isTypingClipboard = false
       typingProgress = typingLength
       notice = job.clipboard ? "Clipboard text submitted. Check the phone to confirm it appeared." : nil
+      if let owner = job.resumeOwner, !isShuttingDown, !inputInterrupted,
+         phase == .connectedIdle, isEligible(owner) {
+        requestControl(owner: owner)
+      }
       return
     }
     let step = job.steps[job.index], jobID = job.id
@@ -1298,7 +1514,7 @@ enum ClipboardTypingValidationError: Error, Equatable {
     outputQueue.removeAll()
     typingTimer?.cancel(); typingTimer = nil
     navigationTimer?.cancel(); navigationTimer = nil
-    motionTimer?.cancel(); motionTimer = nil
+    motionTimer?.cancel(); motionTimer = nil; motionTimerDeadline = nil
     lastMotionWrite = nil
     typingJob = nil
     navigationJob = nil
@@ -1308,7 +1524,8 @@ enum ClipboardTypingValidationError: Error, Equatable {
     activeOwner = nil
     pendingOwner = nil
     heldUsages.removeAll(); heldModifiers = 0; heldButtons = 0; typeKeyDown = false
-    scrollDragging = false; scrollAxis = nil; scrollX = 0; scrollY = 0; verticalMomentumAllowed = false
+    scrollDragging = false; preciseViewerScrollActive = false; scrollAxis = nil; scrollX = 0; scrollY = 0
+    scrollHorizontalRecentSpeed = 0; scrollHorizontalLastMotion = nil; verticalMomentumAllowed = false
   }
 
   private func transportChanged(_ event: KeyboardTrackpadTransportEvent) {
@@ -1406,6 +1623,11 @@ enum ClipboardTypingValidationError: Error, Equatable {
     ) { [weak self] _ in MainActor.assumeIsolated { self?.systemWillSleep() } }
     observers.append(center.addObserver(
       forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
-    ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshPairedDevices() } })
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        self?.clearInputInterruption()
+        self?.refreshPairedDevices()
+      }
+    })
   }
 }

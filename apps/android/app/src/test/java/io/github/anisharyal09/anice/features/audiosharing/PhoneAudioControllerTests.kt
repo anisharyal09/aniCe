@@ -158,6 +158,25 @@ class PhoneAudioControllerTests {
         assertEquals("Stop listening to this Mac before sending phone audio.", h.owner.status)
     }
 
+    @Test fun mirroringBlocksPhoneAudioBeforeConsentAndWhenAnOldResultReturns() = runBlocking {
+        val h = Harness()
+        h.enable()
+        var mirroringOwnsProjection = true
+        h.owner.projectionConflict = { mirroringOwnsProjection }
+        assertFalse(h.owner.canStart)
+        assertNull(h.owner.requestConsent())
+
+        mirroringOwnsProjection = false
+        val consent = requireNotNull(h.owner.requestConsent())
+        mirroringOwnsProjection = true
+        val grant = PhoneAudioGrant(-1, Any())
+        h.owner.completeConsent(consent, grant)
+        assertFalse(grant.unused)
+        assertNull(h.request)
+        assertTrue(h.channel.sent.isEmpty())
+        assertEquals("Stop screen mirroring before sending phone audio.", h.owner.status)
+    }
+
     @Test fun captureRevocationStopsAndNotifiesTheMac() = runBlocking {
         val h = Harness()
         h.enable()

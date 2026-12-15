@@ -1,0 +1,124 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Defines bounded Android-to-Mac H.264 screen mirroring envelopes inside authenticated LAN profile 4 DATA.
+
+screen-mirroring =
+  ["aniCe screen mirroring", 1, 0, capability] /
+  ["aniCe screen mirroring", 1, 1, invite] /
+  ["aniCe screen mirroring", 1, 2, start] /
+  ["aniCe screen mirroring", 1, 3, start-result] /
+  ["aniCe screen mirroring", 1, 4, codec-config] /
+  ["aniCe screen mirroring", 1, 5, frame] /
+  ["aniCe screen mirroring", 1, 6, feedback] /
+  ["aniCe screen mirroring", 1, 7, stop] /
+  ["aniCe screen mirroring audio", 1, 8, audio-capability] /
+  ["aniCe screen mirroring audio", 1, 9, audio-state] /
+  ["aniCe screen mirroring audio", 1, 10, audio-packet] /
+  ["aniCe remote scrcpy", 1, 0, scrcpy-capability] /
+  ["aniCe remote scrcpy", 1, 1, scrcpy-query] /
+  ["aniCe remote scrcpy", 1, 2, scrcpy-status] /
+  ["aniCe remote scrcpy", 1, 3, scrcpy-command]
+
+capability = [
+  max-long-edge: long-edge,
+  max-fps: fps,
+  max-frame-bytes: 16384..262144,
+  enabled: bool
+]
+
+invite = [
+  stream-id: uuid,
+  max-long-edge: long-edge,
+  max-fps: fps
+]
+
+start = [
+  stream-id: uuid,
+  codec: 1,
+  width: dimension,
+  height: dimension,
+  rotation: rotation,
+  max-fps: fps
+]
+
+start-result = [
+  stream-id: uuid,
+  result: 0..9
+]
+
+codec-config = [
+  stream-id: uuid,
+  generation: generation,
+  width: dimension,
+  height: dimension,
+  rotation: rotation,
+  sps: bstr .size (1..1024),
+  pps: bstr .size (1..1024)
+]
+
+frame = [
+  stream-id: uuid,
+  generation: generation,
+  sequence: sequence,
+  pts-us: uint63,
+  flags: 0..3,
+  payload: bstr .size (1..261888)
+]
+
+feedback = [
+  stream-id: uuid,
+  generation: generation,
+  ack-sequence: uint63,
+  flags: 0..3
+]
+
+stop = [
+  stream-id: uuid,
+  reason: 0..8
+]
+
+audio-capability = [
+  enabled: bool
+]
+
+audio-state = [
+  stream-id: uuid,
+  available: bool
+]
+
+audio-packet = [
+  stream-id: uuid,
+  generation: generation,
+  pts-us: uint63,
+  pcm: bstr .size 3840
+]
+
+scrcpy-capability = [
+  enabled: bool
+]
+
+scrcpy-query = [
+  device-model: tstr .size (0..128)
+]
+
+scrcpy-status = [
+  state: 0..4,
+  transport: 0..2,
+  detail: tstr .size (0..256),
+  ? available-transports: 0..3
+]
+
+scrcpy-command = [
+  action: 0..1,
+  device-model: tstr .size (0..128),
+  ? preferred-transport: 0..2
+]
+
+; Even integer constraints (value % 2 == 0) are enforced semantically alongside these bounds.
+long-edge = 320..3840
+dimension = 160..3840
+fps = 15..60
+rotation = 0 / 90 / 180 / 270
+generation = 1..2147483647
+sequence = 1..9223372036854775807
+uint63 = 0..9223372036854775807
+uuid = tstr .regexp "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"

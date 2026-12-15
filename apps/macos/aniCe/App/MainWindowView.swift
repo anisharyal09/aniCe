@@ -14,6 +14,8 @@ struct MainWindowView: View {
   let lan: MacLanSessionModel
   let audioSharing: MacAudioSharingModel
   let phoneAudio: MacPhoneAudioModel
+  let screenMirroring: MacScreenMirroringModel
+  let advanced: MacAdvancedModel
   let connectionPause: MacConnectionPauseModel
   let playback: MacPlaybackModel
   let transfer: MacTransferModel
@@ -58,6 +60,7 @@ struct MainWindowView: View {
   @AppStorage("ui.nativeGlass") var nativeGlass = true
   @AppStorage("ui.nativeGlassStyle") private var nativeGlassStyle = NativeGlassStyle.standard.rawValue
   @AppStorage("ui.sidebarPinnedFeatures") private var sidebarPinnedFeatures = AppFeature.defaultPinnedToSidebar
+  @AppStorage("ui.advancedToolsEnabled") var advancedToolsEnabled = false
   private var pinnedFeatures: [AppFeature] { AppFeature.favourites(in: sidebarPinnedFeatures) }
   @Environment(\.accessibilityReduceTransparency) var reduceTransparency
 
@@ -74,6 +77,12 @@ struct MainWindowView: View {
       }
       .onChange(of: navigation.featurePanel) { _, _ in presentPlayback() }
       .onChange(of: playback.showOnMac) { _, _ in presentPlayback() }
+      .onChange(of: advancedToolsEnabled) { _, enabled in
+        if !enabled && navigation.destination == .advanced {
+          navigation.select(.features)
+        }
+        advanced.notifyEnabledPreferenceChanged()
+      }
       .onDisappear {
         playback.presented("main", false)
         updates.windowClosed()
@@ -214,6 +223,9 @@ struct MainWindowView: View {
         }
       }
       Spacer(minLength: 24)
+      if advancedToolsEnabled {
+        sidebarItem(.advanced)
+      }
       sidebarItem(.settings)
       sidebarItem(.about)
     }
@@ -319,6 +331,11 @@ struct MainWindowView: View {
     case .devices: devicesContent
     case .features: featureDestination(favouritesOnly: false)
     case .favourites: featureDestination(favouritesOnly: true)
+    case .advanced:
+      AdvancedView(
+        model: advanced,
+        onOpenBuiltInMirroring: { navigation.openFeature(.screenMirroring) }
+      )
     case .about: aboutContent
     case .settings: settingsContent
     case .guide: GuideView(initialTopic: navigation.guideTopic).id(navigation.guideTopic)
@@ -371,10 +388,12 @@ struct MainWindowView: View {
       case .findDevice: return .findDeviceAndPing
       case .playback: return .nowPlayingAndAudio
       case .audioSharing: return .audioSharing
+      case .screenMirroring: return .screenMirroring
       }
     }
     switch navigation.destination {
     case .home, .features, .favourites, .about, .guide: return nil
+    case .advanced: return .advancedScrcpy
     case .devices: return .pairingAndConnection
     case .settings:
       if navigation.settingsRoute == .about { return nil }
@@ -393,6 +412,7 @@ struct MainWindowView: View {
       case "now-playing": return .nowPlayingAndAudio
       case "desk-deck": return .macDeskDeck
       case "connection": return .pairingAndConnection
+      case "advanced": return .advancedScrcpy
       default: return nil
       }
     }
@@ -404,10 +424,16 @@ struct MainWindowView: View {
       findNotifier: findNotifier, peers: pairing.peers, edgeDrop: edgeDrop,
       audioSharing: audioSharing,
       phoneAudio: phoneAudio,
+      screenMirroring: screenMirroring,
       lan: lan,
       selectedPhone: session.authenticatedPeer ?? lan.selectedPeer ?? session.selectedPeer,
       connectionPause: connectionPause,
-      navigation: navigation, favouritesOnly: favouritesOnly)
+      navigation: navigation, favouritesOnly: favouritesOnly,
+      advanced: advanced,
+      onOpenAdvancedScrcpy: {
+        advancedToolsEnabled = true
+        navigation.select(.advanced)
+      })
   }
 
   private func updateKeyboardTrackpadTargets() {

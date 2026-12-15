@@ -19,6 +19,8 @@
 - [Messages](docs/features/SMS.md) — SMS relay, history, replies and SIM selection.
 - [Now Playing](docs/features/NOW_PLAYING.md) — Playback, artwork and player/output volume.
 - [Audio Sharing](docs/features/AUDIO_SHARING.md) — Mac-to-phone and phone-to-Mac audio over LAN, output choices and platform limits.
+- [Screen Mirroring](docs/features/SCREEN_MIRRORING.md) — Android-to-Mac video, optional phone audio, and viewer controls.
+- [Advanced: scrcpy (macOS)](docs/features/ADVANCED_SCRCPY.md) — Opt-in USB and Wireless ADB mirroring via graphical `scrcpy` launcher.
 - [Do Not Disturb](docs/features/DND_SYNC.md) — Android-to-Mac sync through selected Shortcuts.
 - [Find Device](docs/features/FIND_DEVICE.md) — Native peer alerts and Android ringing.
 
@@ -31,6 +33,7 @@
 - [Protocol index](protocol/README.md) — Wire contracts, schemas and shared fixtures.
 - [LAN rendezvous](protocol/lan/AUTOMATIC.md) — Authenticated BLE endpoint hints and bounded discovery.
 - [LAN renewal](protocol/lan/RENEWAL.md) — Drain barriers and fresh sessions on the retained socket.
+- [Third-party notices](THIRD_PARTY_NOTICES.md) — Summary of third-party crates, adapted files, reference vectors, and optional runtime tools.
 - [Architecture decisions](docs/decisions/README.md) — Decision rationale and superseded behavior.
 
 ## Development

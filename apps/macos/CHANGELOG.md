@@ -4,6 +4,24 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ## [Unreleased]
 
+### Added
+
+- Receive Screen Mirroring from a paired Android phone in a resizable VideoToolbox and Metal viewer.
+- Show a waiting message in the Screen Mirroring viewer until the first frame is displayed.
+- Control the mirrored phone with its existing Control Android link, including Back, Home, Recents, hardware mouse navigation buttons, and a Control options menu (Type clipboard, Pointer speed, Scroll speed, Reverse vertical pointer) from the viewer.
+- Add Back, Home, and Recents buttons to the full-screen trackpad header and support hardware mouse navigation buttons in Control Android.
+- Play optional phone audio in the Screen Mirroring viewer through Phone Audio's `AVAudioEngine` output; playback enables automatically when the stream advertises audio (unless another audio session is active), with a viewer speaker toggle to mute or unmute.
+- Add an opt-in **Advanced** sidebar workspace (toggled under **Settings → General → Advanced** and linked from **Features → Screen Mirroring**) with a graphical **scrcpy** launcher for USB and Wireless ADB mirroring in a separate native window (audio forwarding on by default), event-driven `adb track-devices` updates, on-demand SHA-256-verified downloads of the latest official `Genymobile/scrcpy` macOS release into Application Support (not bundled in `aniCe-mac.zip`), one-click USB-to-Wireless upgrade, and passive mDNS discovery for Android 11+ Wireless Debugging.
+- Allow paired Android phones to query on-demand ADB readiness and start/stop Mac's opt-in `scrcpy` window over Bluetooth or LAN (`"aniCe remote scrcpy"` v1) when Advanced is enabled on Mac and the same phone is authorized via USB or Wireless ADB, with a **USB / Wireless** transport selector and **Recommended** promotion in **Features → Screen Mirroring** when ready.
+
+### Changed
+
+- Slim the Screen Mirroring viewer toolbar to 30 pt with a minimal borderless control/Pause button, keep phone control active automatically while the viewer window has focus, bridge exit-to-entry pointer deltas on re-entry, hide the Mac pointer over the video, isolate Mac Command shortcuts from Android, and preserve control across toolbar navigation and video reconfigurations (`⌘⇧Esc` or Pause stops control).
+- Keep active Control Android surface control armed across UI Back, Home, Recents, and shortcut button taps (while remaining idle when clicked from idle) and flush queued motion ahead of clicks.
+- Keep video rendering and steady-state VideoToolbox decoding off the input and LAN receive threads with zero-copy NV12 Metal presentation, periodic texture cache flushing, coalesced LAN session updates, closed-loop post-decode feedback ACKs, underrun-fade audio recovery, and 64 KiB / 128 KiB LAN file-transfer pacing with 20 ms inter-chunk spacing and inline small-record transfer ACK decoding during mirroring.
+- Use a native `NSMenu` for the viewer's Control options menu (`⋯`), balanced viewer pointer/drag scaling with cursor-rect tracking, smooth paced single-tick viewer trackpad scrolling with immediate direction-reversal response, and responsive two-finger horizontal swipe with fling release.
+- Keep the video’s aspect ratio when resizing the Screen Mirroring window.
+
 ## [v1.1.0]
 
 Application release v1.1.0, build 1010099.

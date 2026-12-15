@@ -119,6 +119,18 @@ and the repository can summarize them without audio; these add no envelope field
 and their local clocks and queue states do not attribute a root cause. See
 [Phone Audio v1](protocol/audio-sharing/PHONE_AUDIO.md).
 
+## Screen Mirroring
+
+Android uses one locally granted `MediaProjection`, one virtual display, and a hardware H.264 encoder. Mac decodes one ordered stream with VideoToolbox and submits the latest frame to Metal off the input thread. Feature ownership binds the authenticated LAN profile 4 channel, peer credential and stream ID; configuration, frames and feedback also use a codec generation. A retained-socket renewal discards obsolete video and resumes with fresh configuration and an IDR. A retired connection requires a new request and consent.
+
+The Mac viewer automatically arms the existing Control Android HID owner for a linked mirrored peer while the viewer window has focus, hiding the Mac cursor over the video and keeping control active across toolbar navigation and video reconfigurations until paused or focus is lost.
+
+Android's capture service holds eligible LAN work and excludes standalone Phone Audio. If selected on the phone, the service reuses Phone Audio's `AudioPlaybackCapture` capture and bounded send window on the same projection, while the Mac viewer starts muted and plays audio through `MacPhoneAudioOutput` without delaying Metal presentation. Video-only mirroring can coexist with Mac-to-phone Audio Sharing; transfer pacing tracks those owners independently. See the [feature guide](docs/features/SCREEN_MIRRORING.md) and [wire contract](protocol/screen-mirroring/README.md).
+
+### Optional Advanced ADB (`scrcpy`) on macOS
+
+An opt-in macOS **Advanced** workspace (`Infrastructure/ADB/` and `Features/Advanced/`) provides USB and Wireless ADB device management and a graphical `scrcpy` launcher. `scrcpy` and `adb` are never bundled in `aniCe-mac.zip`; the user can download the latest official `Genymobile/scrcpy` macOS release (verified via `SHA256SUMS.txt`) into Application Support or reuse an existing local install. Polling and passive mDNS `_adb-tls-*` discovery stay strictly scoped to open Advanced surfaces, and launched `scrcpy` child processes terminate cleanly on stop, Mac sleep, and app quit. When Advanced is enabled on Mac, paired Android phones can also query on-demand ADB readiness and trigger or stop `scrcpy` over existing authenticated Bluetooth or LAN channels using `"aniCe remote scrcpy"` v1 envelopes without adding any separate networking stack. See [Advanced scrcpy](docs/features/ADVANCED_SCRCPY.md).
+
 ## Application DATA and source organization
 
 - **Offline Guide:** Native presentation content in each app (`GuideView` / `GuideScreen`). Its contextual topic, category filters and disclosures do not own feature state, request permissions or start connections. Feature guides under `docs/features/` describe behavior; `protocol/` remains authoritative for communication contracts.

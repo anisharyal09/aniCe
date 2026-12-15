@@ -1631,6 +1631,7 @@ final class SmsModelTests: XCTestCase {
           edgeDrop: edgeDrop,
           audioSharing: MacAudioSharingModel(preferences: nil),
           phoneAudio: MacPhoneAudioModel(preferences: nil),
+          screenMirroring: MacScreenMirroringModel(),
           lan: MacLanSessionModel(identity: IdentityService(storage: PairingMemoryIdentity(),
             deviceName: "Fixture Mac", tagPrefix: "test-sms"),
             peers: SessionPeerReservation(), store: { throw SessionFailure.cancelled }),

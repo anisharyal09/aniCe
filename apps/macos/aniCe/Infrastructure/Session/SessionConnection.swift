@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Owns authenticated envelope ordering and deadline-driven transport-independent session maintenance.
 import Foundation
+import os
 
 // Only admission waiters are retained here; callers keep plaintext and SecureSession owns sealing.
 actor SessionDataAdmission {
@@ -98,7 +99,13 @@ actor SessionConnection {
   private var sendingRenewalControl = false
   private var renewalBlocked = false
   private var switchWaiter: CheckedContinuation<Void, Error>?
-  private(set) var maintenanceSnapshot = SessionMaintenanceSnapshot()
+  private(set) var maintenanceSnapshot = SessionMaintenanceSnapshot() {
+    didSet {
+      let revision = maintenanceSnapshot.revision
+      maintenanceRevision.withLock { $0 = revision }
+    }
+  }
+  nonisolated let maintenanceRevision = OSAllocatedUnfairLock<Int64>(initialState: 0)
   var isRenewing: Bool { renewalPhase != .none }
   private var mutualRenewal: Bool { renewalHandshake != nil && advertisedRenewal && peerRenewal }
   private let drain: @Sendable () async -> Void

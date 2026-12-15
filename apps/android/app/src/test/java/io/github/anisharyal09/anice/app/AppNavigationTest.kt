@@ -227,7 +227,7 @@ class AppNavigationTest {
         assertEquals("Audio Sharing", AppFeature.favourites("PrivateListening").single().label)
         assertEquals("Playback", AppFeature.Files.toggled("Files,unknown,Playback"))
         assertEquals("Files,DeskDeck", AppFeature.DeskDeck.toggled("Files,Files"))
-        assertEquals(7, AppFeature.entries.size)
+        assertEquals(8, AppFeature.entries.size)
         AppFeature.entries.forEach { feature ->
             assertEquals(listOf(feature), AppFeature.favourites(feature.toggled("")))
             assertEquals("", feature.toggled(feature.toggled("")))

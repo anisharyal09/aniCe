@@ -444,7 +444,7 @@ extension SessionTests {
     XCTAssertTrue(AppFeature.favourites(in: "typeToMac").isEmpty)
     XCTAssertEqual(AppFeature.files.toggled(in: "files,unknown,playback"), "playback")
     XCTAssertEqual(AppFeature.findDevice.toggled(in: "files,files"), "files,findDevice")
-    XCTAssertEqual(AppFeature.allCases.count, 7)
+    XCTAssertEqual(AppFeature.allCases.count, 8)
     for feature in AppFeature.allCases {
       XCTAssertEqual(AppFeature.favourites(in: feature.toggled(in: "")), [feature])
       XCTAssertEqual(feature.toggled(in: feature.toggled(in: "")), "")
@@ -1680,6 +1680,7 @@ final class BetaUpdatePreferenceTests: XCTestCase {
           edgeDrop: edgeDrop,
           audioSharing: MacAudioSharingModel(preferences: nil),
           phoneAudio: MacPhoneAudioModel(preferences: nil),
+          screenMirroring: MacScreenMirroringModel(),
           lan: MacLanSessionModel(identity: IdentityService(storage: PairingMemoryIdentity(),
             deviceName: "Fixture Mac", tagPrefix: "test-nav"),
             peers: SessionPeerReservation(), store: { throw SessionFailure.cancelled }),

@@ -56,7 +56,7 @@ final class TransferModelTests: XCTestCase {
       sha256: Data(repeating: 0, count: 32), localURL: nil)
     model.sentBytes = 1048576
     model.acknowledgedBytes = 0
-    model.setLowLatencyMediaActive(true)
+    model.setLowLatencyMediaActive(true, for: .audioSharing)
     XCTAssertEqual(model.senderChunkBytes, 65536)
     XCTAssertEqual(model.sendCreditBytes, 131072)
     XCTAssertFalse(model.lowLatencyBacklogReady)
@@ -64,11 +64,57 @@ final class TransferModelTests: XCTestCase {
     XCTAssertTrue(model.lowLatencyBacklogReady)
     model.activeChannel = MockSecuredChannel(transport: "ble")
     XCTAssertEqual(model.senderChunkBytes, 524288)
-    model.setLowLatencyMediaActive(false)
+    model.setLowLatencyMediaActive(false, for: .audioSharing)
     model.activeChannel = MockSecuredChannel()
     XCTAssertEqual(model.senderChunkBytes, 524288)
     XCTAssertEqual(model.sendCreditBytes, 4194304)
     model.invalidate()
+  }
+
+  func testEndingOneMediaOwnerKeepsTheOtherOwnersLanPacing() {
+    let model = MacTransferModel()
+    model.activeChannel = MockSecuredChannel()
+    model.peerMaxChunkBytes = 524288
+    model.peerMaxWindow = 8
+    model.setLowLatencyMediaActive(true, for: .audioSharing)
+    model.setLowLatencyMediaActive(true, for: .screenMirroring)
+    XCTAssertEqual(model.senderChunkBytes, 65536)
+    XCTAssertEqual(model.sendCreditBytes, 131072)
+    model.setLowLatencyMediaActive(false, for: .screenMirroring)
+    XCTAssertEqual(model.sendCreditBytes, 131072)
+    model.setLowLatencyMediaActive(true, for: .screenMirroring)
+    model.setLowLatencyMediaActive(false, for: .audioSharing)
+    XCTAssertEqual(model.sendCreditBytes, 131072)
+    model.setLowLatencyMediaActive(false, for: .screenMirroring)
+    XCTAssertEqual(model.sendCreditBytes, 4194304)
+  }
+
+  func testMirroringPacingPreservesAudioAndNegotiatedTransferLimits() {
+    let model = MacTransferModel()
+    model.activeChannel = MockSecuredChannel()
+    model.peerMaxChunkBytes = 524288
+    model.peerMaxWindow = 8
+    model.setLowLatencyMediaActive(true, for: .screenMirroring)
+    XCTAssertEqual(model.senderChunkBytes, 65536)
+    XCTAssertEqual(model.sendCreditBytes, 131072)
+    XCTAssertEqual(model.mediaChunkSpacingNanoseconds, 20_000_000)
+
+    model.peerMaxWindow = 1
+    XCTAssertEqual(model.sendCreditBytes, 65536)
+    model.peerMaxWindow = 8
+
+    model.setLowLatencyMediaActive(true, for: .audioSharing)
+    XCTAssertEqual(model.senderChunkBytes, 65536)
+    XCTAssertEqual(model.sendCreditBytes, 131072)
+    model.setLowLatencyMediaActive(false, for: .audioSharing)
+    XCTAssertEqual(model.sendCreditBytes, 131072)
+
+    model.activeChannel = MockSecuredChannel(transport: "ble")
+    model.peerMaxChunkBytes = 3072
+    model.peerMaxWindow = 4
+    XCTAssertEqual(model.senderChunkBytes, 3072)
+    XCTAssertEqual(model.sendCreditBytes, 12288)
+    XCTAssertEqual(model.mediaChunkSpacingNanoseconds, 0)
   }
 
   func testTerminalTransferCountersCannotBlockNewListeningWithoutAnOwnedSender() {

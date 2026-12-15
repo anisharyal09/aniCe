@@ -68,6 +68,7 @@ VECTOR_CHECKS = (
     ("Connection pause vectors", "connection-pause/generate.py", ()),
     ("Audio Sharing vectors", "audio-sharing/generate_audio_sharing_vectors.py", ()),
     ("Phone Audio vectors", "phone-audio/generate.py", ()),
+    ("Screen Mirroring vectors", "screen-mirroring/generate_screen_mirroring_vectors.py", ()),
     ("Clipboard vectors", "clipboard/generate_clipboard_vectors.py", ()),
     ("Transfer vectors", "transfer/generate_transfer_vectors.py", ()),
     ("Media vectors", "media/generate.py", ()),
