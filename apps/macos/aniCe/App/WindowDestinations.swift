@@ -334,55 +334,25 @@ extension MainWindowView {
 
   @ViewBuilder private func homeActivities(isResult: Bool, availableWidth: CGFloat) -> some View {
     VStack(alignment: .leading, spacing: 20) {
+      // Surface active audio, built-in mirroring, and scrcpy sessions with inline Stop controls on Overview.
       if audioSharing.active || phoneAudio.active {
         let reverse = phoneAudio.active
-        HStack(spacing: 12) {
-          Button { navigation.openFeature(.audioSharing) } label: {
-            HStack(spacing: 10) {
-              Image(systemName: AppFeature.audioSharing.symbol)
-                .font(.system(size: 16 * fontScale))
-                .foregroundStyle(AniCePalette.accent(colorScheme))
-              VStack(alignment: .leading, spacing: 2) {
-                Text(reverse ? "Audio Sharing · Phone → Mac" : "Audio Sharing · Mac → Phone")
-                  .font(.system(size: 14 * fontScale, weight: .medium))
-                  .foregroundStyle(AniCePalette.primaryText(colorScheme))
-                Text(reverse ? phoneAudio.status : audioSharing.status)
-                  .font(.callout)
-                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-              }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(AniCeHoverButtonStyle())
-          Button("Stop") {
-            if reverse { phoneAudio.stop() } else { audioSharing.stop() }
-          }.buttonStyle(AniCeButtonStyle(compact: true))
-        }
+        homeLiveActivityRow(
+          symbol: AppFeature.audioSharing.symbol,
+          title: reverse ? "Audio Sharing · Phone → Mac" : "Audio Sharing · Mac → Phone",
+          subtitle: reverse ? phoneAudio.status : audioSharing.status,
+          open: { navigation.openFeature(.audioSharing) },
+          stop: { if reverse { phoneAudio.stop() } else { audioSharing.stop() } }
+        )
       }
       if screenMirroring.active {
-        HStack(spacing: 12) {
-          Button { navigation.openFeature(.screenMirroring) } label: {
-            HStack(spacing: 10) {
-              Image(systemName: AppFeature.screenMirroring.symbol)
-                .font(.system(size: 16 * fontScale))
-                .foregroundStyle(AniCePalette.accent(colorScheme))
-              VStack(alignment: .leading, spacing: 2) {
-                Text("Screen Mirroring")
-                  .font(.system(size: 14 * fontScale, weight: .medium))
-                  .foregroundStyle(AniCePalette.primaryText(colorScheme))
-                Text(screenMirroring.peer.map { "\($0.displayName) · \(screenMirroring.status)" } ?? screenMirroring.status)
-                  .font(.callout)
-                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-              }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(AniCeHoverButtonStyle())
-          Button("Stop") { screenMirroring.stop() }
-            .buttonStyle(AniCeButtonStyle(compact: true))
-        }
+        homeLiveActivityRow(
+          symbol: AppFeature.screenMirroring.symbol,
+          title: "Screen Mirroring",
+          subtitle: screenMirroring.peer.map { "\($0.displayName) · \(screenMirroring.status)" } ?? screenMirroring.status,
+          open: { navigation.openFeature(.screenMirroring) },
+          stop: { screenMirroring.stop() }
+        )
       }
       if !advanced.runningSerials.isEmpty {
         let runningNames = advanced.devices
@@ -392,32 +362,17 @@ extension MainWindowView {
         let subtitle = runningNames.isEmpty
           ? "Mirroring \(count) \(count == 1 ? "device" : "devices")"
           : "\(runningNames.joined(separator: ", ")) · Active"
-        HStack(spacing: 12) {
-          Button { navigation.openFeature(.screenMirroring) } label: {
-            HStack(spacing: 10) {
-              Image(systemName: AppFeature.screenMirroring.symbol)
-                .font(.system(size: 16 * fontScale))
-                .foregroundStyle(AniCePalette.accent(colorScheme))
-              VStack(alignment: .leading, spacing: 2) {
-                Text("Screen Mirroring · scrcpy")
-                  .font(.system(size: 14 * fontScale, weight: .medium))
-                  .foregroundStyle(AniCePalette.primaryText(colorScheme))
-                Text(subtitle)
-                  .font(.callout)
-                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-              }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(AniCeHoverButtonStyle())
-          Button("Stop") {
+        homeLiveActivityRow(
+          symbol: AppFeature.screenMirroring.symbol,
+          title: "Screen Mirroring · scrcpy",
+          subtitle: subtitle,
+          open: { navigation.openFeature(.screenMirroring) },
+          stop: {
             for serial in advanced.runningSerials {
               advanced.stopMirroring(serial: serial)
             }
           }
-          .buttonStyle(AniCeButtonStyle(compact: true))
-        }
+        )
       }
       if availableWidth >= 720 {
         let showPlayback = playback.showOnMac && playback.compactVisible
@@ -451,6 +406,37 @@ extension MainWindowView {
         }
       }
       if isResult { TransferView(model: transfer, peers: pairing.peers, overview: true, open: { navigation.openFeature(.files) }) }
+    }
+  }
+
+  private func homeLiveActivityRow(
+    symbol: String,
+    title: String,
+    subtitle: String,
+    open: @escaping () -> Void,
+    stop: @escaping () -> Void
+  ) -> some View {
+    HStack(spacing: 12) {
+      Button(action: open) {
+        HStack(spacing: 10) {
+          Image(systemName: symbol)
+            .font(.system(size: 16 * fontScale))
+            .foregroundStyle(AniCePalette.accent(colorScheme))
+          VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+              .font(.system(size: 14 * fontScale, weight: .medium))
+              .foregroundStyle(AniCePalette.primaryText(colorScheme))
+            Text(subtitle)
+              .font(.callout)
+              .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(AniCeHoverButtonStyle())
+      Button("Stop", action: stop)
+        .buttonStyle(AniCeButtonStyle(compact: true))
     }
   }
 

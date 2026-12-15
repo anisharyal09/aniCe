@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Screen Mirroring
 
-View one Android screen in a resizable Mac window. Requires Android 10+, an Apple Silicon Mac running macOS 14.2+, and Screen Mirroring support in both aniCe apps. The devices connect over authenticated LAN.
+View one Android screen in a resizable Mac window. Built-in Screen Mirroring is labeled **Beta** (zero-ADB over authenticated LAN), alongside the **Recommended** [`scrcpy`](ADVANCED_SCRCPY.md) option when **Advanced** is enabled. Built-in mirroring requires Android 10+, an Apple Silicon Mac running macOS 14.2+, and Screen Mirroring support in both aniCe apps.
 
 ## Start and stop
 
@@ -9,7 +9,7 @@ View one Android screen in a resizable Mac window. Requires Android 10+, an Appl
 2. Open **Features → Screen Mirroring** on Android. Tap **Start mirroring**, or choose **Request mirroring** on the Mac and accept the request in the Android panel.
 3. Approve Android’s screen-capture prompt. When Android offers single-app sharing, you can choose one app instead of the entire screen. The viewer follows changes in capture size and keeps the video’s aspect ratio when you resize the window. Full screen and very narrow captures may still need margins.
 
-Choose **Stop mirroring** on either device, use the Android notification or system capture control, use the macOS notification's **Stop mirroring** button (or the **Command Bar** `mirror` / `mirror stop` commands), or close the Mac viewer. Disconnecting LAN, removing trust, or putting the Mac to sleep ends the stream. Starting again requires fresh Android consent. A successful LAN renewal on the same connection resumes the stream without another prompt.
+Choose **Stop mirroring** on either device, use the live **Stop** row on Mac **Overview** / **Menu Bar** or Android **Home**, use the Android notification or system capture control, use the macOS notification's **Stop mirroring** button (or the **Command Bar** `mirror` / `mirror stop` commands), or close the Mac viewer. Disconnecting LAN, removing trust, or putting the Mac to sleep ends the stream. Starting again requires fresh Android consent. A successful LAN renewal on the same connection resumes the stream without another prompt.
 
 ## Access controls & notifications
 
@@ -31,7 +31,7 @@ Scroll, swipe left or right with two fingers, click, or type while the viewer ha
 - Viewer input requires the separate Bluetooth HID link.
 - Android’s capture rules apply to protected content. aniCe does not save video or audio.
 - Standalone **Phone Audio** cannot run while mirroring. Mac-to-phone **Audio Sharing** can coexist with video-only mirroring.
-- For 1:1 absolute touch, smooth trackpad scrolling, USB mirroring, or turning the phone screen off while mirroring, use the opt-in **[Advanced (`scrcpy`)](ADVANCED_SCRCPY.md)** launcher on macOS (accessible directly from **Features → Screen Mirroring** or **Settings → General → Advanced**).
+- For 1:1 absolute touch, smooth trackpad scrolling, USB mirroring, or turning the phone screen off while mirroring, use the opt-in **[Advanced (`scrcpy`)](ADVANCED_SCRCPY.md)** launcher on macOS (accessible directly from **Features → Screen Mirroring** or **Settings → Features → Advanced**).
 
 ## Technical details
 

@@ -45,15 +45,13 @@ class ScreenMirroringNotification(
 
     @SuppressLint("NotificationPermission")
     fun updateInvite(invite: ScreenMirroringInvite?) {
+        // High-priority invitation alert is cancelled whenever no invite is pending or notifications are disabled.
         if (invite == null || !settings.notificationsEnabled) {
-            if (lastInviteId != null) {
-                manager.cancel(INVITE_NOTIFICATION_ID)
-                lastInviteId = null
-            } else {
-                manager.cancel(INVITE_NOTIFICATION_ID)
-            }
+            manager.cancel(INVITE_NOTIFICATION_ID)
+            lastInviteId = null
             return
         }
+        // Deduplicate identical stream invitations so repeated state emissions don't re-alert.
         if (lastInviteId == invite.streamId) return
         lastInviteId = invite.streamId
         val notice = NotificationCompat.Builder(context, INVITE_CHANNEL_ID)
@@ -75,6 +73,7 @@ class ScreenMirroringNotification(
 
     @SuppressLint("NotificationPermission")
     fun updateScrcpy(state: RemoteScrcpyState, peerName: String?, transport: RemoteScrcpyTransport) {
+        // Silent ongoing notification while remote scrcpy is active, offering a quick Stop action.
         if (state != RemoteScrcpyState.RUNNING || !settings.notificationsEnabled) {
             manager.cancel(SCRCPY_NOTIFICATION_ID)
             return

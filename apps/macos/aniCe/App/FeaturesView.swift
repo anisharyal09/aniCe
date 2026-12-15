@@ -196,6 +196,7 @@ struct FeaturesView: View {
     featureOrder = AppFeature.moved(feature, in: rows, offset: offset)
   }
 
+  // Subtle Command Bar verb shown on feature rows so users can discover keyboard triggers without inline action buttons.
   private func commandHint(for feature: AppFeature) -> String? {
     switch feature {
     case .playback: return "play"
@@ -278,6 +279,7 @@ struct FeaturesView: View {
     let pair = readyScrcpyDevices
     let hasBothTransports = pair.usb != nil && pair.wireless != nil
     let scrcpyDevice = selectedScrcpyDevice
+    // Promote scrcpy above Built-in (Beta) when an ADB device is ready and built-in mirroring is idle.
     let scrcpyRecommendedFirst = scrcpyDevice != nil && !screenMirroring.active && !screenMirroring.invitePending
     return VStack(alignment: .leading, spacing: 12) {
       if scrcpyRecommendedFirst, let scrcpyDevice {

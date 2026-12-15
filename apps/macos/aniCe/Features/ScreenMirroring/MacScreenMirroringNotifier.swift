@@ -48,6 +48,7 @@ extension UNUserNotificationCenter: ScreenMirroringNotificationCenter {
 
   private let preferences: ScreenMirroringNotificationPreferences
   private let center: any ScreenMirroringNotificationCenter
+  // Tracks delivered per-serial scrcpy notification IDs so clearScrcpy(serial: nil) can dismiss all of them.
   private var postedScrcpyIdentifiers = Set<String>()
 
   var onStopBuiltIn: @MainActor () -> Void = {}
@@ -135,6 +136,7 @@ extension UNUserNotificationCenter: ScreenMirroringNotificationCenter {
     center.removeDeliveredNotifications(withIdentifiers: ids)
   }
 
+  /// Routes notification Stop actions and default tap-to-open callbacks back to the app models.
   func handleAction(category: String, action: String, identifier: String, scrcpySerial: String? = nil) {
     if category == Self.builtInCategory {
       if action == Self.stopBuiltInAction {

@@ -585,6 +585,7 @@ private struct AniCeButtonFace<Label: View>: View {
 
   var body: some View {
     let showFocus = enabled && focused && KeyboardFocusVisibility.shared.isActive
+    // Native Glass is restricted to menu-bar companion controls; main-window buttons stay matte.
     let useGlass = glassButtons && nativeGlass && !reduceTransparency && !quiet
     let shape = RoundedRectangle(cornerRadius: 7)
     let core = label

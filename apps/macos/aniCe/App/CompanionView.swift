@@ -218,6 +218,7 @@ struct CompanionView: View {
     }
   }
 
+  // Shows active audio sharing, built-in mirroring, scrcpy, transfer, or playback rows in the menu-bar popover.
   private var hasLiveActivity: Bool {
     audioSharing.active || phoneAudio?.active == true || screenMirroring?.active == true || (advanced?.runningSerials.isEmpty == false) || transfer.preparing || transfer.state != .idle || (playback.showOnMac && playback.compactVisible)
   }

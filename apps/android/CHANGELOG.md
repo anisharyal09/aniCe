@@ -9,10 +9,11 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 - Capture video for Screen Mirroring with Android's system consent and foreground service (targeting up to 1,600 px, 60 fps, 6 Mb/s, 5-second keyframe interval, single-pass AVCC framing on a display-priority encoder thread, and a 4-in-flight / 2-pending send window with worker-thread feedback ACKs and inter-chunk LAN file-transfer pacing). Screen Mirroring and Phone Audio take turns using screen capture; Mac-to-phone Audio Sharing can run alongside video.
 - When selected on the phone (default on), capture eligible app audio with the same Screen Mirroring permission session using Phone Audio's capture and send window, prioritizing audio ahead of video over LAN.
 - Show an optional **scrcpy on Mac** card (promoted as **Recommended** when ready, with a **USB / Wireless** selector when both ADB transports are available) inside **Features → Screen Mirroring** when the paired Mac has Advanced enabled, allowing one-tap **Start with scrcpy** and **Stop scrcpy** over Bluetooth or LAN, plus an offline **Advanced (scrcpy)** Guide topic.
+- Add **Access & notifications** toggles in **Features → Screen Mirroring**, high-priority Mac mirroring request notifications with **Decline**, silent ongoing `scrcpy` notifications with **Stop**, and live **Screen Mirroring** / **scrcpy** Stop rows on **Home**.
 
 ### Changed
 
-- Streamline bottom navigation to four tabs (**Home**, **Features**, **Devices**, **Settings**), remove **Favourites** and inline feature-row star buttons, manage **Quick access** via long-press menus with tighter vertical row spacing, and upgrade segmented controls across Clipboard, Desk Deck, and Screen Mirroring to Material 3 outlined style.
+- Streamline bottom navigation to four tabs (**Home**, **Features**, **Devices**, **Settings**), remove **Favourites** and inline feature-row star buttons, manage **Quick access** via long-press menus with tighter vertical row spacing, upgrade segmented controls across Clipboard, Desk Deck, and Screen Mirroring to Material 3 outlined style, and preserve existing saved clipboard history capacities on update while keeping the 20-item default for new installs.
 
 ## [v1.1.0]
 
