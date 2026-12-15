@@ -230,7 +230,10 @@ struct TransferNotificationContent {
   init(model: MacTransferModel, openMainWindow: @escaping () -> Void,
     center: any TransferNotificationCenter = UNUserNotificationCenter.current(),
     applicationIsActive: @escaping () -> Bool = { NSApp.isActive },
-    revealReceivedFolder: @escaping (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
+    revealReceivedFolder: @escaping (URL) -> Void = { folder in
+      NSWorkspace.shared.open(folder)
+      NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate()
+    },
     scheduleAction: @escaping (@escaping @MainActor () async -> Void) -> Void = { action in
       Task { @MainActor in await action() }
     }) {

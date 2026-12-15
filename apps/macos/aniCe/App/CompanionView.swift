@@ -73,6 +73,7 @@ struct CompanionView: View {
     .frame(maxHeight: Self.maximumHeight)
     .fixedSize(horizontal: false, vertical: true)
     .background(CompanionMaterialBackground())
+    .environment(\.aniCeGlassButtons, true)
     .tint(AniCePalette.primaryText(colorScheme))
     .aniCeAppearance()
     .task {

@@ -307,22 +307,13 @@ private fun RemoteScrcpyCard(controller: RemoteScrcpyController, recommended: Bo
                     RemoteScrcpyTransport.USB to stringResource(R.string.screen_mirroring_scrcpy_usb),
                     RemoteScrcpyTransport.WIRELESS to stringResource(R.string.screen_mirroring_scrcpy_wireless),
                 )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    options.forEachIndexed { index, (option, label) ->
-                        SegmentedButton(
-                            selected = selectedTransport == option,
-                            onClick = { selectedTransportCode = option.code },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = options.size,
-                                baseShape = MaterialTheme.shapes.small,
-                            ),
-                            enabled = !controller.busy,
-                        ) {
-                            Text(label)
-                        }
-                    }
-                }
+                io.github.anisharyal09.anice.ui.AniCeSegmentedControl(
+                    options = options,
+                    selected = selectedTransport,
+                    onSelected = { selectedTransportCode = it.code },
+                    enabled = !controller.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (controller.state) {

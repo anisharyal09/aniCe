@@ -548,6 +548,17 @@ private struct AniCeButtonVisualStyle: ButtonStyle {
   }
 }
 
+private struct AniCeGlassButtonsKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  var aniCeGlassButtons: Bool {
+    get { self[AniCeGlassButtonsKey.self] }
+    set { self[AniCeGlassButtonsKey.self] = newValue }
+  }
+}
+
 private struct AniCeButtonFace<Label: View>: View {
   let label: Label
   let pressed: Bool
@@ -556,28 +567,67 @@ private struct AniCeButtonFace<Label: View>: View {
   let compact: Bool
   let focused: Bool
   @AppStorage("ui.fontScale") private var fontScale = 1.0
+  @AppStorage("ui.nativeGlass") private var nativeGlass = true
+  @Environment(\.aniCeGlassButtons) private var glassButtons
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorScheme) private var scheme
   @Environment(\.isEnabled) private var enabled
 
   var body: some View {
     let showFocus = enabled && focused && KeyboardFocusVisibility.shared.isActive
-    label
+    let useGlass = glassButtons && nativeGlass && !reduceTransparency && !quiet
+    let shape = RoundedRectangle(cornerRadius: 7)
+    let core = label
       .font(.system(size: 13 * fontScale, weight: .medium))
-      .foregroundStyle(prominent ? AniCePalette.onAccent(scheme) : AniCePalette.primaryText(scheme))
+      .foregroundStyle(useGlass ? AniCePalette.primaryText(scheme) : (prominent ? AniCePalette.onAccent(scheme) : AniCePalette.primaryText(scheme)))
       .padding(.horizontal, quiet ? 0 : (compact ? 6 : 12)).padding(.vertical, compact ? 5 : 7)
       .frame(minWidth: compact ? 32 : nil, minHeight: (quiet || compact) ? 30 : 32)
-      .background(prominent ? AniCePalette.accent(scheme) : (quiet ? .clear : AniCePalette.secondarySurface(scheme)), in: RoundedRectangle(cornerRadius: 7))
-      .overlay {
-        if showFocus {
-          RoundedRectangle(cornerRadius: 7)
-            .strokeBorder(prominent ? AniCePalette.onAccent(scheme).opacity(0.85) : AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
-        } else if !quiet {
-          RoundedRectangle(cornerRadius: 7).stroke(AniCePalette.separator(scheme), lineWidth: 1)
+    Group {
+      if useGlass {
+        if #available(macOS 26.0, *) {
+          core
+            .glassEffect(
+              prominent
+                ? .regular.tint(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.28 : 0.22)).interactive()
+                : .regular.interactive(),
+              in: shape
+            )
+            .overlay {
+              if showFocus {
+                shape.strokeBorder(AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+              }
+            }
+        } else {
+          core
+            .background(
+              prominent
+                ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.26 : 0.20)
+                : AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.08 : 0.06),
+              in: shape
+            )
+            .overlay {
+              if showFocus {
+                shape.strokeBorder(AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+              } else {
+                shape.stroke(AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.16 : 0.14), lineWidth: 0.75)
+              }
+            }
         }
+      } else {
+        core
+          .background(prominent ? AniCePalette.accent(scheme) : (quiet ? .clear : AniCePalette.secondarySurface(scheme)), in: shape)
+          .overlay {
+            if showFocus {
+              shape.strokeBorder(prominent ? AniCePalette.onAccent(scheme).opacity(0.85) : AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+            } else if !quiet {
+              shape.stroke(AniCePalette.separator(scheme), lineWidth: 1)
+            }
+          }
       }
-      .contentShape(RoundedRectangle(cornerRadius: 7))
-      .aniCeControlFeedback(pressed: pressed, prominent: prominent, cornerRadius: 7)
-      .opacity(enabled ? 1 : 0.45)
+    }
+    .contentShape(shape)
+    .aniCeControlFeedback(pressed: pressed, prominent: useGlass ? false : prominent, cornerRadius: 7)
+    .opacity(enabled ? 1 : 0.45)
   }
 }
 

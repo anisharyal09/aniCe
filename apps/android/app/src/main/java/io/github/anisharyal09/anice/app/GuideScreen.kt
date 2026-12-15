@@ -159,16 +159,16 @@ private object GuideCatalog {
         ),
         GuideTopicEntry(
             topic = GuideTopic.CompanionAndShortcuts,
-            title = "Menu bar, Favourites & Settings",
+            title = "Menu bar, Quick access & Settings",
             summary = if (BuildConfig.IN_APP_UPDATES_ENABLED)
-                "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, themes, and updates."
+                "Quick access, sidebar/menu-bar pins, global shortcuts, themes, and updates."
             else
-                "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, and themes.",
-            iconRes = R.drawable.ic_star,
+                "Quick access, sidebar/menu-bar pins, global shortcuts, and themes.",
+            iconRes = R.drawable.ic_features,
             body = if (BuildConfig.IN_APP_UPDATES_ENABLED)
-                "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. On Mac, Settings → General → Startup offers an opt-in Open aniCe at login toggle. In Settings → Updates, What’s new shows offline highlights for the installed build when available. You can also check manually, choose automatic checks or opt into betas. Review release notes before installing."
+                "Long-press a tool on the phone or right-click on Mac to add it to Quick access or reorder the list. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. On Mac, Settings → General → Startup offers an opt-in Open aniCe at login toggle. In Settings → Updates, What’s new shows offline highlights for the installed build when available. You can also check manually, choose automatic checks or opt into betas. Review release notes before installing."
             else
-                "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. On Mac, Settings → General → Startup offers an opt-in Open aniCe at login toggle. Android store builds update through your app store. When available, Settings → Updates → What’s new shows offline highlights for the installed build. On Mac, Settings → Updates also lets you check manually, choose automatic checks or opt into betas.",
+                "Long-press a tool on the phone or right-click on Mac to add it to Quick access or reorder the list. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. On Mac, Settings → General → Startup offers an opt-in Open aniCe at login toggle. Android store builds update through your app store. When available, Settings → Updates → What’s new shows offline highlights for the installed build. On Mac, Settings → Updates also lets you check manually, choose automatic checks or opt into betas.",
         ),
     )
 }

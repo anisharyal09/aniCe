@@ -10,6 +10,10 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 - When selected on the phone (default on), capture eligible app audio with the same Screen Mirroring permission session using Phone Audio's capture and send window, prioritizing audio ahead of video over LAN.
 - Show an optional **scrcpy on Mac** card (promoted as **Recommended** when ready, with a **USB / Wireless** selector when both ADB transports are available) inside **Features → Screen Mirroring** when the paired Mac has Advanced enabled, allowing one-tap **Start with scrcpy** and **Stop scrcpy** over Bluetooth or LAN, plus an offline **Advanced (scrcpy)** Guide topic.
 
+### Changed
+
+- Streamline bottom navigation to four tabs (**Home**, **Features**, **Devices**, **Settings**), remove **Favourites** and inline feature-row star buttons, manage **Quick access** via long-press menus with tighter vertical row spacing, and upgrade segmented controls across Clipboard, Desk Deck, and Screen Mirroring to Material 3 outlined style.
+
 ## [v1.1.0]
 
 Application release v1.1.0, build 1010099.

@@ -15,7 +15,7 @@
 
 ## Opting in
 
-- Open **Settings → General → Advanced** and enable **Show Advanced tools in sidebar**, or
+- Open **Settings → Features** and enable **Advanced**, or
 - Click **scrcpy (Advanced)** inside **Features → Screen Mirroring**.
 
 When disabled or closed, aniCe starts no `adb` server, runs no background polling, and adds zero idle CPU or memory overhead. While **Advanced** or **Features → Screen Mirroring** is open, device detection is event-driven via `adb track-devices` with zero periodic polling.

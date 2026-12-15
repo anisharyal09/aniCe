@@ -15,6 +15,10 @@ Shared product changes, repository structure, documentation and development conv
 - Add optional phone playback audio to Screen Mirroring using the Phone Audio capture and output pipeline.
 - Add an opt-in macOS **Advanced** workspace for USB and Wireless ADB `scrcpy` mirroring (with on-demand verified downloads outside the app bundle) and remote start/stop control from paired Android phones over Bluetooth or LAN.
 
+### Changed
+
+- Streamline navigation across Android and macOS by removing **Favourites**, ordering Android's bottom bar as **Home**, **Features**, **Devices**, **Settings**, moving **Advanced** below **Features** in the macOS sidebar with a compact **Settings → Features** toggle, managing **Quick access** via context menus with tighter row spacing, upgrading Android segmented controls to Material 3 style, and using Native Glass button styling in the macOS menu-bar companion.
+
 ## [v1.1.0]
 
 Application release v1.1.0, build 1010099.
