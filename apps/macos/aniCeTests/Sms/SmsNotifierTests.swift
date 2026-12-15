@@ -284,7 +284,8 @@ final class SmsNotifierTests: XCTestCase {
     XCTAssertEqual(replies[0].text, "from the delegate")
     let categories = AppDelegate.notificationCategories
     XCTAssertEqual(Set(categories.map(\.identifier)), [MacFindDeviceNotifier.category, MacSmsNotifier.category, MacSmsNotifier.resultCategory,
-      MacUpdateModel.notificationCategory, MacTransferNotifier.Category.offer, MacTransferNotifier.Category.offerReview, MacTransferNotifier.Category.result])
+      MacUpdateModel.notificationCategory, MacTransferNotifier.Category.offer, MacTransferNotifier.Category.offerReview, MacTransferNotifier.Category.result,
+      MacScreenMirroringNotifier.builtInCategory, MacScreenMirroringNotifier.scrcpyCategory])
     delegate.handleNotificationAction(category: "unknown", action: UNNotificationDefaultActionIdentifier, identifier: "unrelated")
     XCTAssertEqual(replies.count, 1)
   }

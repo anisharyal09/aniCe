@@ -181,7 +181,7 @@ struct AniCeSegmentedControl<Value: Hashable>: View {
           AniCeSegmentFace(
             title: option.title, selected: option.value == selection, fontScale: fontScale, size: size)
         }
-        .buttonStyle(AniCeToggleButtonStyle(prominent: option.value == selection, cornerRadius: 6))
+        .buttonStyle(AniCeToggleButtonStyle(prominent: false, cornerRadius: 6))
         .accessibilityLabel(option.title)
         .accessibilityAddTraits(option.value == selection ? [.isSelected] : [])
       }
@@ -204,12 +204,22 @@ private struct AniCeSegmentFace: View {
   var body: some View {
     Text(title)
       .font(.system(size: (size == .regular ? 13 : 12) * fontScale, weight: selected ? .medium : .regular))
-      .foregroundStyle(selected ? AniCePalette.onAccent(scheme) : AniCePalette.secondaryText(scheme))
+      .foregroundStyle(selected
+        ? AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.88 : 1.0)
+        : AniCePalette.secondaryText(scheme))
       .fixedSize(horizontal: true, vertical: false)
       .frame(minWidth: size == .regular ? 68 : nil, minHeight: size == .regular ? 32 : 26)
       .padding(.horizontal, size == .regular ? 12 : 8)
-      .background(AniCePalette.accent(scheme).opacity(selected ? 1 : 0),
-        in: RoundedRectangle(cornerRadius: 6))
+      .background {
+        if selected {
+          RoundedRectangle(cornerRadius: 6).fill(AniCePalette.subtleAccent(scheme))
+        }
+      }
+      .overlay {
+        if selected {
+          RoundedRectangle(cornerRadius: 6).stroke(AniCePalette.separator(scheme), lineWidth: 1)
+        }
+      }
       .contentShape(RoundedRectangle(cornerRadius: 6))
   }
 }
@@ -548,6 +558,17 @@ private struct AniCeButtonVisualStyle: ButtonStyle {
   }
 }
 
+private struct AniCeGlassButtonsKey: EnvironmentKey {
+  static let defaultValue = false
+}
+
+extension EnvironmentValues {
+  var aniCeGlassButtons: Bool {
+    get { self[AniCeGlassButtonsKey.self] }
+    set { self[AniCeGlassButtonsKey.self] = newValue }
+  }
+}
+
 private struct AniCeButtonFace<Label: View>: View {
   let label: Label
   let pressed: Bool
@@ -556,34 +577,100 @@ private struct AniCeButtonFace<Label: View>: View {
   let compact: Bool
   let focused: Bool
   @AppStorage("ui.fontScale") private var fontScale = 1.0
+  @AppStorage("ui.nativeGlass") private var nativeGlass = true
+  @Environment(\.aniCeGlassButtons) private var glassButtons
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorScheme) private var scheme
   @Environment(\.isEnabled) private var enabled
 
   var body: some View {
     let showFocus = enabled && focused && KeyboardFocusVisibility.shared.isActive
-    label
+    // Native Glass is restricted to menu-bar companion controls; main-window buttons stay matte.
+    let useGlass = glassButtons && nativeGlass && !reduceTransparency && !quiet
+    let shape = RoundedRectangle(cornerRadius: 7)
+    let core = label
       .font(.system(size: 13 * fontScale, weight: .medium))
-      .foregroundStyle(prominent ? AniCePalette.onAccent(scheme) : AniCePalette.primaryText(scheme))
+      .foregroundStyle(AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.86 : 1.0))
       .padding(.horizontal, quiet ? 0 : (compact ? 6 : 12)).padding(.vertical, compact ? 5 : 7)
       .frame(minWidth: compact ? 32 : nil, minHeight: (quiet || compact) ? 30 : 32)
-      .background(prominent ? AniCePalette.accent(scheme) : (quiet ? .clear : AniCePalette.secondarySurface(scheme)), in: RoundedRectangle(cornerRadius: 7))
-      .overlay {
-        if showFocus {
-          RoundedRectangle(cornerRadius: 7)
-            .strokeBorder(prominent ? AniCePalette.onAccent(scheme).opacity(0.85) : AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
-        } else if !quiet {
-          RoundedRectangle(cornerRadius: 7).stroke(AniCePalette.separator(scheme), lineWidth: 1)
+    Group {
+      if useGlass {
+        if #available(macOS 26.0, *) {
+          core
+            .glassEffect(
+              prominent
+                ? .regular.tint(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.07 : 0.09)).interactive()
+                : .regular.interactive(),
+              in: shape
+            )
+            .overlay {
+              if showFocus {
+                shape.strokeBorder(AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+              }
+            }
+        } else {
+          core
+            .background(
+              prominent
+                ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.07 : 0.09)
+                : AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.08 : 0.06),
+              in: shape
+            )
+            .overlay {
+              if showFocus {
+                shape.strokeBorder(AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+              } else {
+                shape.stroke(AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.16 : 0.14), lineWidth: 0.75)
+              }
+            }
         }
+      } else {
+        core
+          .background {
+            if prominent {
+              shape.fill(AniCePalette.secondarySurface(scheme))
+                .overlay {
+                  shape.fill(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.06 : 0.08))
+                }
+            } else if !quiet {
+              shape.fill(AniCePalette.secondarySurface(scheme))
+            }
+          }
+          .overlay {
+            if showFocus {
+              shape.strokeBorder(AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
+            } else if !quiet {
+              shape.stroke(
+                prominent
+                  ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.16 : 0.22)
+                  : AniCePalette.separator(scheme),
+                lineWidth: 1
+              )
+            }
+          }
       }
-      .contentShape(RoundedRectangle(cornerRadius: 7))
-      .aniCeControlFeedback(pressed: pressed, prominent: prominent, cornerRadius: 7)
-      .opacity(enabled ? 1 : 0.45)
+    }
+    .contentShape(shape)
+    .aniCeControlFeedback(pressed: pressed, prominent: false, cornerRadius: 7)
+    .opacity(enabled ? 1 : 0.45)
   }
 }
 
 /// Wraps measured shortcut faces in stable order without horizontal overflow.
 struct ShortcutFlowLayout: Layout {
-  var spacing: CGFloat = 8
+  var horizontalSpacing: CGFloat = 8
+  var verticalSpacing: CGFloat = 6
+
+  init(spacing: CGFloat = 8) {
+    self.horizontalSpacing = spacing
+    self.verticalSpacing = spacing
+  }
+
+  init(horizontalSpacing: CGFloat = 8, verticalSpacing: CGFloat = 6) {
+    self.horizontalSpacing = horizontalSpacing
+    self.verticalSpacing = verticalSpacing
+  }
+
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     arrange(width: proposal.width ?? 680, subviews: subviews).size
   }
@@ -599,9 +686,9 @@ struct ShortcutFlowLayout: Layout {
     var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
     for view in subviews {
       let size = view.sizeThatFits(ProposedViewSize(width: min(max(0, width), view.sizeThatFits(.unspecified).width), height: nil))
-      if x > 0 && x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+      if x > 0 && x + size.width > width { x = 0; y += rowHeight + verticalSpacing; rowHeight = 0 }
       points.append(CGPoint(x: x, y: y))
-      x += size.width + spacing
+      x += size.width + horizontalSpacing
       rowHeight = max(rowHeight, size.height)
     }
     return (CGSize(width: max(0, width), height: y + rowHeight), points)

@@ -32,6 +32,8 @@ import QuartzCore
   private let decoder: ScreenMirroringDecoder
   private let windowFactory: () -> ScreenMirroringWindowController?
   private let audioPlayerFactory: () -> any ScreenMirroringAudioPlaying
+  private let storage: UserDefaults?
+  private static let allowIncomingKey = "screenMirroring.allowIncoming"
   @ObservationIgnored private var windowController: ScreenMirroringWindowController?
   @ObservationIgnored private var audioPlayer: (any ScreenMirroringAudioPlaying)?
   private var channel: (any SecuredChannel)?
@@ -57,12 +59,17 @@ import QuartzCore
   private(set) var audioAvailable: Bool?
   private(set) var audioEnabled = false
   private(set) var audioNotice: String?
+  var allowIncomingMirroring: Bool {
+    didSet { storage?.set(allowIncomingMirroring, forKey: Self.allowIncomingKey) }
+  }
 
   var onActiveChanged: (Bool) -> Void = { _ in }
   var onLanRequired: () -> Bool = { false }
   var onOpenControlSetup: (DeviceIdentity) -> Void = { _ in }
   var audioConflict: () -> Bool = { false }
   var onAudioEnabledChanged: (Bool) -> Void = { _ in }
+  var onMirroringStarted: (String, String) -> Void = { _, _ in }
+  var onMirroringEnded: () -> Void = {}
 
   var peer: DeviceIdentity? { channel?.descriptor.peer }
   var canRequestMirroring: Bool {
@@ -78,11 +85,14 @@ import QuartzCore
   init(
     decoder: ScreenMirroringDecoder = ScreenMirroringDecoder(),
     windowFactory: @escaping () -> ScreenMirroringWindowController? = { ScreenMirroringWindowController() },
-    audioPlayerFactory: @escaping () -> any ScreenMirroringAudioPlaying = { ScreenMirroringAudioPlayer() }
+    audioPlayerFactory: @escaping () -> any ScreenMirroringAudioPlaying = { ScreenMirroringAudioPlayer() },
+    storage: UserDefaults? = nil
   ) {
     self.decoder = decoder
     self.windowFactory = windowFactory
     self.audioPlayerFactory = audioPlayerFactory
+    self.storage = storage
+    self.allowIncomingMirroring = storage?.object(forKey: Self.allowIncomingKey) as? Bool ?? true
   }
 
   func installLifecycle() {
@@ -226,6 +236,7 @@ import QuartzCore
       windowController?.dismiss()
       windowController = nil
       onActiveChanged(false)
+      onMirroringEnded()
     }
     if notify, let streamID, channel != nil,
       let stopMsg = try? ScreenMirroringMessage.stop(streamID: streamID, reason: reason) {
@@ -416,6 +427,10 @@ import QuartzCore
     guard channel?.maintenance?.active != true else { return 4 }
     if let session { return session.streamID == streamID ? 0 : 2 }
     let invited = pendingInviteID == streamID
+    if !invited && !allowIncomingMirroring {
+      status = "Blocked mirroring request from \(descriptor.peer.displayName) (incoming mirroring is off)."
+      return 5
+    }
     guard invited || (pendingInviteID == nil && usedStreamIDs.count < Self.maximumStreamIDs &&
       !usedStreamIDs.contains(streamID)) else { return 2 }
     guard max(message.number(2), message.number(3)) <= Self.maximumLongEdge,
@@ -443,6 +458,7 @@ import QuartzCore
       maintenanceTotal: channel?.maintenance?.elapsedMillis ?? 0)
     active = true
     onActiveChanged(true)
+    onMirroringStarted(descriptor.peer.displayName, streamID)
     reflectMaintenance()
     viewer?.present(peer: descriptor.peer)
     return 0

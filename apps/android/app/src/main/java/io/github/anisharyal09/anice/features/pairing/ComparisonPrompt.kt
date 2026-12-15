@@ -85,8 +85,10 @@ internal fun ComparisonContent(model: PairingViewModel, manualPair: () -> Unit) 
             TextButton(onClick = { model.declineComparison(attempt) },
                 enabled = model.phase !in listOf("saving", "cleanup", "cancelling"),
                 modifier = Modifier.heightIn(min = 48.dp)) { Text("Dismiss") }
-            Button(onClick = { model.confirmComparison(attempt) },
-                enabled = model.phase == "comparison", shape = MaterialTheme.shapes.small,
+            val confirmEnabled = model.phase == "comparison"
+            FilledTonalButton(onClick = { model.confirmComparison(attempt) },
+                enabled = confirmEnabled, shape = MaterialTheme.shapes.small,
+                colors = io.github.anisharyal09.anice.ui.aniCeProminentButtonColors(),
                 modifier = Modifier.heightIn(min = 48.dp)) { Text("Confirm") }
         }
     }

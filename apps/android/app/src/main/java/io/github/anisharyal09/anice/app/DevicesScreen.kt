@@ -35,6 +35,7 @@ import io.github.anisharyal09.anice.features.session.*
 import io.github.anisharyal09.anice.features.deviceidentity.DeviceIdentityScreen
 import io.github.anisharyal09.anice.features.deviceidentity.DeviceIdentityViewModel
 import io.github.anisharyal09.anice.infrastructure.connections.CompanionProbe
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,7 +101,7 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                                 TextButton(onClick = { navigation.select(AppDestination.Features, false) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                     modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
-                                    Icon(painterResource(R.drawable.ic_star), contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(painterResource(R.drawable.ic_features), contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Add shortcuts")
                                 }
@@ -109,7 +110,7 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                                     Text("Quick access", style = MaterialTheme.typography.titleSmall)
                                     FlowRow(Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         favourites.forEach { feature ->
                                             OutlinedButton(onClick = { navigation.openFeature(feature) },
                                                 shape = MaterialTheme.shapes.small,
@@ -124,38 +125,41 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                         }
                     },
                     activities = {
+                        // Surface active Audio Sharing, built-in Screen Mirroring, and remote scrcpy sessions with inline Stop controls.
                         if (session.audioSharing.active || session.phoneAudio.active) {
                             val reverse = session.phoneAudio.active
                             val statusText = if (reverse) session.phoneAudio.status else session.audioSharing.status
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Row(
-                                    Modifier.weight(1f).heightIn(min = 48.dp)
-                                        .clickable { navigation.openFeature(AppFeature.AudioSharing) },
-                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Icon(painterResource(R.drawable.ic_headphones), contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            if (reverse) "Audio Sharing · Phone → Mac" else "Audio Sharing · Mac → Phone",
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
-                                        Text(statusText, style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                                io.github.anisharyal09.anice.ui.AniCeActionButton(onClick = {
-                                    if (reverse) session.phoneAudio.stop() else session.audioSharing.stop()
-                                }) {
-                                    Text("Stop")
-                                }
-                            }
+                            HomeLiveActivityRow(
+                                iconRes = R.drawable.ic_headphones,
+                                title = if (reverse) "Audio Sharing · Phone → Mac" else "Audio Sharing · Mac → Phone",
+                                subtitle = statusText,
+                                onOpen = { navigation.openFeature(AppFeature.AudioSharing) },
+                                onStop = { if (reverse) session.phoneAudio.stop() else session.audioSharing.stop() },
+                            )
+                        }
+                        if (session.screenMirroring.active) {
+                            val statusText = session.screenMirroring.peer?.let {
+                                "${it.displayName} · ${session.screenMirroring.status}"
+                            } ?: session.screenMirroring.status
+                            HomeLiveActivityRow(
+                                iconRes = R.drawable.ic_laptop,
+                                title = "Screen Mirroring",
+                                subtitle = statusText,
+                                onOpen = { navigation.openFeature(AppFeature.ScreenMirroring) },
+                                onStop = { session.screenMirroring.stop() },
+                            )
+                        }
+                        if (session.remoteScrcpy.state == io.github.anisharyal09.anice.features.screenmirroring.RemoteScrcpyState.RUNNING) {
+                            val statusText = "${session.remoteScrcpy.peer?.displayName ?: "Mac"} · Running"
+                            HomeLiveActivityRow(
+                                iconRes = R.drawable.ic_laptop,
+                                title = "Screen Mirroring · scrcpy",
+                                subtitle = statusText,
+                                stopLabel = if (session.remoteScrcpy.busy) "Stopping…" else "Stop",
+                                stopEnabled = !session.remoteScrcpy.busy,
+                                onOpen = { navigation.openFeature(AppFeature.ScreenMirroring) },
+                                onStop = { session.remoteScrcpy.stop() },
+                            )
                         }
                         if (session.media.compactVisible || navigation.mediaDetails) {
                             io.github.anisharyal09.anice.features.nowplaying.MediaView(session.media, compact = true,
@@ -332,6 +336,49 @@ internal fun LocalIdentitySheet(identity: DeviceIdentityViewModel, onDismiss: ()
             DeviceIdentityScreen(identity.state, sheetSnackbars, identity::retry, identity::reset,
                 onRename = identity::rename)
             SnackbarHost(sheetSnackbars, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+@Composable
+private fun HomeLiveActivityRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    stopLabel: String = "Stop",
+    stopEnabled: Boolean = true,
+    onOpen: () -> Unit,
+    onStop: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClick = onOpen),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        io.github.anisharyal09.anice.ui.AniCeActionButton(onClick = onStop, enabled = stopEnabled) {
+            Text(stopLabel)
         }
     }
 }

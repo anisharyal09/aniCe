@@ -25,6 +25,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     val media = (application as AniCeApplication).nowPlaying
     val audioSharing = (application as AniCeApplication).audioSharing
     val screenMirroring = (application as AniCeApplication).screenMirroring
+    val screenMirroringSettings = (application as AniCeApplication).screenMirroringSettings
     val remoteScrcpy = (application as AniCeApplication).remoteScrcpy
     val phoneAudio = (application as AniCeApplication).phoneAudio
     val transfer = (application as AniCeApplication).transfer

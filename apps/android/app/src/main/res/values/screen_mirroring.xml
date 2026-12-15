@@ -34,6 +34,7 @@
     <string name="screen_mirroring_scrcpy_wireless">Wireless</string>
     <string name="screen_mirroring_scrcpy_note">Opens a separate scrcpy window on your Mac using your saved Advanced options.</string>
     <string name="screen_mirroring_builtin_title">Built-in</string>
+    <string name="screen_mirroring_beta_badge">Beta</string>
     <string name="screen_mirroring_encrypted_badge">Encrypted LAN</string>
     <string name="screen_mirroring_recommended_badge">Recommended</string>
     <string name="screen_mirroring_builtin_security_note">End-to-end encrypted over local Wi-Fi · no USB debugging.</string>
@@ -41,4 +42,18 @@
     <string name="screen_mirroring_scrcpy_security_note">ADB transport · smoother video and 1:1 navigation.</string>
     <string name="screen_mirroring_scrcpy_tip_title">Smoother mirroring with scrcpy</string>
     <string name="screen_mirroring_scrcpy_tip_body">Enable Advanced (scrcpy) on your Mac for USB or Wireless ADB mirroring.</string>
+    <string name="screen_mirroring_invite_channel_name">Screen mirroring requests</string>
+    <string name="screen_mirroring_scrcpy_channel_name">scrcpy mirroring</string>
+    <string name="screen_mirroring_invite_notif_title">Screen mirroring request</string>
+    <string name="screen_mirroring_invite_notif_body">%1$s wants to mirror this phone’s screen.</string>
+    <string name="screen_mirroring_scrcpy_notif_title">scrcpy mirroring active</string>
+    <string name="screen_mirroring_scrcpy_notif_body">Mirroring to %1$s (%2$s).</string>
+    <string name="screen_mirroring_access_title">Access &amp; notifications</string>
+    <string name="screen_mirroring_allow_mac_invites">Allow Mac mirroring requests</string>
+    <string name="screen_mirroring_allow_mac_invites_note">Lets your paired Mac ask to start built-in screen mirroring.</string>
+    <string name="screen_mirroring_allow_remote_scrcpy">Allow remote scrcpy controls</string>
+    <string name="screen_mirroring_allow_remote_scrcpy_note">Lets this panel start scrcpy on your Mac. USB/Wireless debugging is managed in Android Developer options.</string>
+    <string name="screen_mirroring_notifications_toggle">Mirroring &amp; scrcpy notifications</string>
+    <string name="screen_mirroring_notifications_note">Show alerts for Mac mirroring requests and active scrcpy sessions.</string>
+    <string name="screen_mirroring_remote_scrcpy_disabled">Remote scrcpy controls are turned off on this phone.</string>
 </resources>

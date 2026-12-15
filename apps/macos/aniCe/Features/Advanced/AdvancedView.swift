@@ -6,6 +6,8 @@ import SwiftUI
 struct AdvancedView: View {
   @Bindable var model: MacAdvancedModel
   let onOpenBuiltInMirroring: () -> Void
+  var selectedTool: AdvancedTool? = .scrcpy
+  var onSelectTool: ((AdvancedTool) -> Void)? = nil
 
   @Environment(\.colorScheme) private var colorScheme
   @AppStorage("ui.fontScale") private var fontScale = 1.0
@@ -15,32 +17,115 @@ struct AdvancedView: View {
 
   var body: some View {
     AniCeScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Advanced").font(.system(size: 20 * fontScale, weight: .medium))
-          Text("USB and Wireless ADB mirroring with scrcpy in a separate window.")
-            .font(.system(size: 13 * fontScale))
-            .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.bottom, 18)
+      if selectedTool == nil {
+        directoryContent
+          .padding(24)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        VStack(alignment: .leading, spacing: 0) {
+          VStack(alignment: .leading, spacing: 6) {
+            Text(AdvancedTool.scrcpy.title).font(.system(size: 20 * fontScale, weight: .medium))
+            Text("USB and Wireless ADB mirroring with scrcpy in a separate window.")
+              .font(.system(size: 13 * fontScale))
+              .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          .padding(.bottom, 18)
 
-        if model.installation != nil {
-          devicesSection
-          mirroringOptionsSection
+          if model.installation != nil {
+            devicesSection
+            mirroringOptionsSection
+          }
+          toolchainSection
+          footerRow
         }
-        toolchainSection
-        footerRow
+        .padding(24)
+        .frame(maxWidth: 680, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .top)
       }
-      .padding(24)
-      .frame(maxWidth: 680, alignment: .leading)
-      .frame(maxWidth: .infinity, alignment: .top)
     }
     .onAppear { model.setVisible(true) }
     .onDisappear { model.setVisible(false) }
     .sheet(isPresented: $showingWirelessSheet) {
       WirelessAdbSheet(model: model, isPresented: $showingWirelessSheet)
         .preferredColorScheme(colorScheme)
+    }
+  }
+
+  private var directoryContent: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Advanced").font(.system(size: 20 * fontScale, weight: .medium))
+        Text("Optional tools for advanced workflows.")
+          .font(.callout)
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+      }
+      VStack(spacing: 0) {
+        ForEach(AdvancedTool.allCases) { tool in
+          directoryRow(for: tool)
+        }
+      }
+    }
+  }
+
+  private func directoryRow(for tool: AdvancedTool) -> some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 8) {
+        Button { onSelectTool?(tool) } label: {
+          HStack(spacing: 12) {
+            Image(systemName: tool.symbol)
+              .font(.system(size: 17))
+              .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              .frame(width: 20)
+              .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+              Text(tool.title)
+                .font(.system(size: 14 * fontScale, weight: .medium))
+                .foregroundStyle(AniCePalette.primaryText(colorScheme))
+              Text(directoryStatus(for: tool))
+                .font(.system(size: 12 * fontScale))
+                .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            }
+            Spacer(minLength: 0)
+          }
+          .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(AniCeHoverButtonStyle())
+        if tool == .scrcpy {
+          Text("scrcpy")
+            .font(.system(size: 11 * fontScale, design: .monospaced))
+            .foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.55))
+            .help("Command Bar: scrcpy")
+        }
+        Button { onSelectTool?(tool) } label: {
+          Image(systemName: "chevron.right")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            .frame(width: 22, height: 40)
+        }
+        .buttonStyle(AniCeHoverButtonStyle())
+        .accessibilityLabel("Open \(tool.title)")
+      }
+      rowDivider
+    }
+  }
+
+  private func directoryStatus(for tool: AdvancedTool) -> String {
+    switch tool {
+    case .scrcpy:
+      guard model.installation != nil else { return "Setup required · scrcpy not installed" }
+      if !model.runningSerials.isEmpty {
+        let count = model.runningSerials.count
+        return "Mirroring \(count) \(count == 1 ? "device" : "devices")"
+      }
+      let readyCount = model.devices.filter { $0.state == .ready }.count
+      if readyCount > 0 {
+        return "\(readyCount) \(readyCount == 1 ? "device" : "devices") ready for ADB mirroring"
+      }
+      return "USB and Wireless ADB mirroring"
     }
   }
 

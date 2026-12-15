@@ -334,31 +334,45 @@ extension MainWindowView {
 
   @ViewBuilder private func homeActivities(isResult: Bool, availableWidth: CGFloat) -> some View {
     VStack(alignment: .leading, spacing: 20) {
+      // Surface active audio, built-in mirroring, and scrcpy sessions with inline Stop controls on Overview.
       if audioSharing.active || phoneAudio.active {
         let reverse = phoneAudio.active
-        HStack(spacing: 12) {
-          Button { navigation.openFeature(.audioSharing) } label: {
-            HStack(spacing: 10) {
-              Image(systemName: AppFeature.audioSharing.symbol)
-                .font(.system(size: 16 * fontScale))
-                .foregroundStyle(AniCePalette.accent(colorScheme))
-              VStack(alignment: .leading, spacing: 2) {
-                Text(reverse ? "Audio Sharing · Phone → Mac" : "Audio Sharing · Mac → Phone")
-                  .font(.system(size: 14 * fontScale, weight: .medium))
-                  .foregroundStyle(AniCePalette.primaryText(colorScheme))
-                Text(reverse ? phoneAudio.status : audioSharing.status)
-                  .font(.callout)
-                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-              }
+        homeLiveActivityRow(
+          symbol: AppFeature.audioSharing.symbol,
+          title: reverse ? "Audio Sharing · Phone → Mac" : "Audio Sharing · Mac → Phone",
+          subtitle: reverse ? phoneAudio.status : audioSharing.status,
+          open: { navigation.openFeature(.audioSharing) },
+          stop: { if reverse { phoneAudio.stop() } else { audioSharing.stop() } }
+        )
+      }
+      if screenMirroring.active {
+        homeLiveActivityRow(
+          symbol: AppFeature.screenMirroring.symbol,
+          title: "Screen Mirroring",
+          subtitle: screenMirroring.peer.map { "\($0.displayName) · \(screenMirroring.status)" } ?? screenMirroring.status,
+          open: { navigation.openFeature(.screenMirroring) },
+          stop: { screenMirroring.stop() }
+        )
+      }
+      if !advanced.runningSerials.isEmpty {
+        let runningNames = advanced.devices
+          .filter { advanced.runningSerials.contains($0.serial) }
+          .map(\.displayName)
+        let count = advanced.runningSerials.count
+        let subtitle = runningNames.isEmpty
+          ? "Mirroring \(count) \(count == 1 ? "device" : "devices")"
+          : "\(runningNames.joined(separator: ", ")) · Active"
+        homeLiveActivityRow(
+          symbol: AppFeature.screenMirroring.symbol,
+          title: "Screen Mirroring · scrcpy",
+          subtitle: subtitle,
+          open: { navigation.openFeature(.screenMirroring) },
+          stop: {
+            for serial in advanced.runningSerials {
+              advanced.stopMirroring(serial: serial)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
           }
-          .buttonStyle(AniCeHoverButtonStyle())
-          Button("Stop") {
-            if reverse { phoneAudio.stop() } else { audioSharing.stop() }
-          }.buttonStyle(AniCeButtonStyle(compact: true))
-        }
+        )
       }
       if availableWidth >= 720 {
         let showPlayback = playback.showOnMac && playback.compactVisible
@@ -392,6 +406,37 @@ extension MainWindowView {
         }
       }
       if isResult { TransferView(model: transfer, peers: pairing.peers, overview: true, open: { navigation.openFeature(.files) }) }
+    }
+  }
+
+  private func homeLiveActivityRow(
+    symbol: String,
+    title: String,
+    subtitle: String,
+    open: @escaping () -> Void,
+    stop: @escaping () -> Void
+  ) -> some View {
+    HStack(spacing: 12) {
+      Button(action: open) {
+        HStack(spacing: 10) {
+          Image(systemName: symbol)
+            .font(.system(size: 16 * fontScale))
+            .foregroundStyle(AniCePalette.accent(colorScheme))
+          VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+              .font(.system(size: 14 * fontScale, weight: .medium))
+              .foregroundStyle(AniCePalette.primaryText(colorScheme))
+            Text(subtitle)
+              .font(.callout)
+              .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(AniCeHoverButtonStyle())
+      Button("Stop", action: stop)
+        .buttonStyle(AniCeButtonStyle(compact: true))
     }
   }
 
@@ -728,24 +773,6 @@ extension MainWindowView {
                     .toggleStyle(AniCePreferenceToggleStyle(description: "Enable on both devices to use Wi-Fi."))
                     .padding(.vertical, 10)
                 }
-                preferenceSection("Advanced", id: "advanced") {
-                  VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Show Advanced tools in sidebar", isOn: $advancedToolsEnabled)
-                      .toggleStyle(AniCePreferenceToggleStyle(description: "USB and Wireless ADB tools, including a graphical scrcpy launcher."))
-                    if advancedToolsEnabled {
-                      HStack {
-                        Spacer()
-                        Button { navigation.select(.advanced) } label: {
-                          Text("Open Advanced")
-                            .foregroundStyle(AniCePalette.accent(colorScheme))
-                        }
-                        .buttonStyle(AniCeButtonStyle(quiet: true))
-                      }
-                    }
-                  }
-                  .frame(maxWidth: .infinity, alignment: .leading)
-                  .padding(.vertical, 10)
-                }
                 preferenceSection("This device", id: "this-device") {
                   Button { showingLocalIdentity = true } label: {
                     HStack(spacing: 10) {
@@ -829,6 +856,35 @@ extension MainWindowView {
                   Toggle("Show on Overview and menu bar", isOn: Binding(get: { playback.showOnMac }, set: { playback.setShowOnMac($0) }))
                     .toggleStyle(AniCePreferenceToggleStyle())
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                  HStack(spacing: 12) {
+                    Toggle("Advanced", isOn: $advancedToolsEnabled)
+                      .toggleStyle(AniCePreferenceToggleStyle(description: "USB and Wireless ADB tools, including scrcpy."))
+                  }
+                  if advancedToolsEnabled {
+                    HStack {
+                      Spacer()
+                      Button { navigation.select(.advanced) } label: {
+                        HStack(spacing: 4) {
+                          Text("Open Advanced")
+                          Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium))
+                        }
+                        .font(.system(size: 12 * fontScale))
+                        .foregroundStyle(AniCePalette.accent(colorScheme))
+                      }
+                      .buttonStyle(AniCeHoverButtonStyle(feedbackPadding: 4))
+                    }
+                  }
+                }
+                .id("advanced")
+                .padding(.vertical, 8)
+                .padding(.horizontal, 12)
+                .background(
+                  focusedSettingsSection == "advanced"
+                    ? AniCePalette.accent(colorScheme).opacity(colorScheme == .dark ? 0.14 : 0.08)
+                    : Color.clear,
+                  in: RoundedRectangle(cornerRadius: 8)
+                )
                 settingsCategoryHeading(.shortcuts)
                 preferenceSection("Shortcuts", id: "shortcuts") {
                   GlobalShortcutSettingsView(openGuide: navigation.openGuide)

@@ -50,11 +50,11 @@
 #### Quick access without opening the main app
 
 - **[Mac Command Bar](docs/GETTING_STARTED.md#command-bar--keyboard-navigation-on-mac):** A floating keyboard launcher for checking connections, ringing your phone, and jumping straight to aniCe features. Press `⌃⌘A` from any Mac app while aniCe is running, or `⌘K` inside aniCe. Try `status`, `find`, or `open messages`.
-- **Mac Menu Bar Companion:** Check phone battery and connection state, control active media playback, track file transfers, stop active Audio Sharing, access pinned features, and quickly send files or clipboard text.
+- **Mac Menu Bar Companion:** Check phone battery and connection state, control active media playback, track file transfers, stop active Audio Sharing, Screen Mirroring, or `scrcpy`, access pinned features, and quickly send files or clipboard text.
 - **[Mac Edge Drop](docs/features/FILE_TRANSFER.md#sending):** On by default at the right edge—drag Finder files to the screen edge to send them straight to your phone.
 - **[Mac Floating Key](docs/features/KEYBOARD_TRACKPAD.md#floating-key):** Use your Mac keyboard and trackpad as input for your Android phone—`⌥⌘K` toggles the floating button and `⌃⌘K` starts/stops typing directly, with an expandable trackpad control.
 - **[Android Share Sheet & Quick Settings Tile](docs/features/CLIPBOARD.md):** Send files or links straight from Android's Share menu (**Share → Send to Mac** or **Open in Mac**), or pin the **Send to Mac** Quick Settings tile to push clipboard text from any app.
-- **[Android Notification & Lock-Screen Controls](docs/features/NOW_PLAYING.md):** Control Mac playback, adjust volume, and monitor or stop active file transfers and Audio Sharing right from Android notifications.
+- **[Android Notification & Lock-Screen Controls](docs/features/NOW_PLAYING.md):** Control Mac playback, adjust volume, monitor or stop active file transfers and Audio Sharing, and decline or stop Screen Mirroring and `scrcpy` sessions right from Android notifications.
 - **[Mac Quick Paste Tray](docs/features/CLIPBOARD.md#quick-paste-tray-on-macos):** `⌥⌘V` opens searchable local clipboard history with previews, filters, and pins—even offline.
 
 <details>
@@ -63,10 +63,10 @@
 | Category | Commands & Aliases |
 | --- | --- |
 | **Status & Discovery** | `status` (`s`, `st`), `peers` (`ls`), `bluetooth` (`permissions`, shown when Bluetooth setup is needed) |
-| **Device Actions** | `find [peer]` (`ring`, `ping`), `clip send` (`cs`, `clipboard send`), `clip pause [11m\|21m\|45m\|3h\|9h\|until]` (`cp`), `clip resume`, `media` (`play`, `pp`) |
+| **Device Actions** | `find [peer]` (`ring`, `ping`), `clip send` (`cs`, `clipboard send`), `clip pause [11m\|21m\|45m\|3h\|9h\|until]` (`cp`), `clip resume`, `media` (`play`, `pp`), `msg <number> <message>` (`sms send`, `send message`, `text`), `mirror` (`mirror start`, `start mirror`), `mirror stop` (`stop mirror`, `stop mirroring`), `mirror cancel` (`cancel mirror`), `scrcpy` (`scrcpy start`, `start scrcpy`), `scrcpy stop` (`stop scrcpy`), `audio start` (`listen`, `start listening`, `audio listen`), `audio stop` (`stop audio`) |
 | **Connections** | `connect [peer]`, `disconnect`, `lan on [peer]` (`lan connect`), `lan off` (`lan disconnect`), `pause [duration\|until]`, `resume`, `pair` (`pairing`) |
 | **Transfers** | `review` (`incoming`, `accept`), `transfer decline` (`decline`, `reject`) when an incoming offer is pending |
-| **Tools & Navigation** | `tray` (`clip tray`, `paste tray`), `kbd` (`keyboard`, `floating key`), `open overview` (`overview`, `home`), `open devices` (`devices`), `open features` (`features`), `open favourites` (`favourites`, `favorites`), `open messages` (`messages`, `sms`), `open files` (`files`, `transfer`), `open clipboard` (`clipboard`), `open audio` (`audio`, `listen`), `open settings` (`settings`), `open about` (`about`), `guide` (`help`), `minimize` (`hide`, `min`), `support` (`donate`, `heart`) |
+| **Tools & Navigation** | `tray` (`clip tray`, `paste tray`), `kbd` (`keyboard`, `floating key`), `open overview` (`overview`, `home`), `open devices` (`devices`), `open features` (`features`), `open messages` (`messages`, `sms`), `open files` (`files`, `transfer`), `open clipboard` (`clipboard`), `open mirroring` (`mirroring`, `screen mirroring`), `open audio` (`audio`, `listen`), `open control` (`control`, `control android`, `trackpad`), `open playback` (`playback`, `now playing`), `open find` (`find device`), `open advanced` (`advanced`, `open scrcpy`, `adb`), `open settings` (`settings`), `open about` (`about`), `guide` (`help`), `minimize` (`hide`, `min`), `support` (`donate`, `heart`) |
 
 </details>
 
@@ -86,7 +86,9 @@
 
 ### Audio & media
 
-- **[Screen Mirroring](docs/features/SCREEN_MIRRORING.md):** View your Android screen in a resizable Mac window over LAN, with Android capture consent. Optional **[Advanced (`scrcpy`)](docs/features/ADVANCED_SCRCPY.md)** tools on Mac add a graphical USB and Wireless ADB launcher with on-demand download of the latest `scrcpy` release.
+- **[Screen Mirroring](docs/features/SCREEN_MIRRORING.md):** View and control your Android screen on Mac in two modes:
+  - **[`scrcpy` (Recommended, opt-in via Advanced)](docs/features/ADVANCED_SCRCPY.md):** USB or Wireless ADB mirroring with 1:1 mouse-to-touch, smooth scrolling, audio forwarding, and on-demand verified downloads—start or stop from Mac, Android, or the Command Bar, with active-session notifications.
+  - **Built-in (Beta):** Zero-ADB end-to-end encrypted LAN mirroring in a native Mac window with Android capture consent, optional phone audio, and Bluetooth HID viewer control.
 - **[Audio Sharing](docs/features/AUDIO_SHARING.md) (Experimental):** Stream audio in either direction over your local network with encrypted LAN sessions:
   - **Mac → Phone:** Listen to Mac system audio through Android headphones or the phone speaker, with **Balanced** and **Lower delay** buffering options.
   - **Phone → Mac:** Share eligible phone media and game audio to your Mac speakers or headphones; phone playback stays on, and calls and the microphone stay excluded.

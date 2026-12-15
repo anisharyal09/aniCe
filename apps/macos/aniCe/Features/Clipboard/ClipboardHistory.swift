@@ -102,7 +102,7 @@ struct ClipboardHistoryFile: ClipboardHistoryStorage {
     return ClipboardHistoryState(entries: saved.entries, enabled: saved.enabled ?? true, capacity: saved.capacity)
   }
   static func valid(_ text: String) -> Bool { !text.isEmpty && !text.contains("\0") && text.utf8.count <= 65536 }
-  func save(_ entries: [ClipboardHistoryEntry], enabled: Bool = true, capacity: Int = 20) throws {
+  func save(_ entries: [ClipboardHistoryEntry], enabled: Bool = true, capacity: Int = 50) throws {
     let directory = url.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     let temporary = directory.appendingPathComponent(".clipboard-\(UUID().uuidString)")
@@ -158,12 +158,18 @@ struct ClipboardHistoryFile: ClipboardHistoryStorage {
     collectionPaused = preferences?.bool(forKey: "clipboard.historyPaused") ?? false
     pauseDeadline = preferences?.object(forKey: "clipboard.historyPauseDeadline") as? Date
     let saved = preferences?.integer(forKey: "clipboard.historyCapacity") ?? 0
-    self.capacity = capacity ?? ([20, 50, 100].contains(saved) ? saved : 20)
+    self.capacity = capacity ?? ([20, 50, 100].contains(saved) ? saved : 50)
     command {
       let saved = try await Task.detached { try storage?.load() }.value
       self.entries = saved?.entries ?? []
       if self.preferenceRevision == 0 { self.enabled = saved?.enabled ?? false }
-      if capacity == nil, let savedCapacity = saved?.capacity { self.capacity = savedCapacity }
+      if capacity == nil {
+        if let savedCapacity = saved?.capacity {
+          self.capacity = savedCapacity
+        } else if (saved?.entries.count ?? 0) > 50 {
+          self.capacity = 100
+        }
+      }
       self.onChanged()
       self.reconcilePause()
     }

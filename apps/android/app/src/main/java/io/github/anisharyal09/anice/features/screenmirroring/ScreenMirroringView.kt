@@ -21,9 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +45,7 @@ import io.github.anisharyal09.anice.ui.AniCeActionButton
 internal fun ScreenMirroringView(
     controller: ScreenMirroringController,
     remoteScrcpy: RemoteScrcpyController? = null,
+    settings: ScreenMirroringSettings? = null,
     openDevices: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -116,7 +114,7 @@ internal fun ScreenMirroringView(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (scrcpyRecommendedFirst) {
-            RemoteScrcpyCard(remoteScrcpy, recommended = true)
+            RemoteScrcpyCard(remoteScrcpy, settings = settings, recommended = true)
         }
 
         Surface(
@@ -137,10 +135,21 @@ internal fun ScreenMirroringView(
                         stringResource(R.string.screen_mirroring_builtin_title),
                         style = MaterialTheme.typography.titleSmall,
                     )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
+                    ) {
+                        Text(
+                            stringResource(R.string.screen_mirroring_beta_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
                     Spacer(Modifier.weight(1f))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
                     ) {
                         Text(
                             stringResource(R.string.screen_mirroring_encrypted_badge),
@@ -211,7 +220,7 @@ internal fun ScreenMirroringView(
 
         if (!scrcpyRecommendedFirst) {
             if (scrcpyAvailable) {
-                RemoteScrcpyCard(remoteScrcpy, recommended = false)
+                RemoteScrcpyCard(remoteScrcpy, settings = settings, recommended = false)
             } else {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -240,7 +249,11 @@ internal fun ScreenMirroringView(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RemoteScrcpyCard(controller: RemoteScrcpyController, recommended: Boolean) {
+private fun RemoteScrcpyCard(
+    controller: RemoteScrcpyController,
+    settings: ScreenMirroringSettings? = null,
+    recommended: Boolean,
+) {
     val macName = controller.peer?.displayName ?: "Mac"
     var selectedTransportCode by rememberSaveable { mutableStateOf(RemoteScrcpyTransport.USB.code) }
     val selectedTransport = RemoteScrcpyTransport.fromCode(selectedTransportCode) ?: RemoteScrcpyTransport.USB
@@ -307,22 +320,20 @@ private fun RemoteScrcpyCard(controller: RemoteScrcpyController, recommended: Bo
                     RemoteScrcpyTransport.USB to stringResource(R.string.screen_mirroring_scrcpy_usb),
                     RemoteScrcpyTransport.WIRELESS to stringResource(R.string.screen_mirroring_scrcpy_wireless),
                 )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    options.forEachIndexed { index, (option, label) ->
-                        SegmentedButton(
-                            selected = selectedTransport == option,
-                            onClick = { selectedTransportCode = option.code },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = options.size,
-                                baseShape = MaterialTheme.shapes.small,
-                            ),
-                            enabled = !controller.busy,
-                        ) {
-                            Text(label)
-                        }
-                    }
-                }
+                io.github.anisharyal09.anice.ui.AniCeSegmentedControl(
+                    options = options,
+                    selected = selectedTransport,
+                    onSelected = { selectedTransportCode = it.code },
+                    enabled = !controller.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (settings?.allowRemoteScrcpy == false && controller.state != RemoteScrcpyState.RUNNING) {
+                Text(
+                    stringResource(R.string.screen_mirroring_remote_scrcpy_disabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (controller.state) {
@@ -331,7 +342,7 @@ private fun RemoteScrcpyCard(controller: RemoteScrcpyController, recommended: Bo
                         AniCeActionButton(
                             onClick = { controller.start(preferred) },
                             prominent = true,
-                            enabled = !controller.busy,
+                            enabled = !controller.busy && settings?.allowRemoteScrcpy != false,
                         ) {
                             Text(stringResource(R.string.screen_mirroring_scrcpy_start))
                         }

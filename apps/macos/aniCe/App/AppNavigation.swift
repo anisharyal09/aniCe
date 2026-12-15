@@ -5,15 +5,14 @@ import SwiftUI
 import Observation
 
 enum AppDestination: String, CaseIterable, Identifiable {
-  case home = "Overview", devices = "Devices", features = "Features", favourites = "Favourites", advanced = "Advanced", settings = "Settings", about = "About", guide = "Guide"
-  static let primary: [Self] = [.home, .devices, .features, .favourites, .settings, .about]
+  case home = "Overview", devices = "Devices", features = "Features", advanced = "Advanced", settings = "Settings", about = "About", guide = "Guide"
+  static let primary: [Self] = [.home, .devices, .features, .settings, .about]
   var id: Self { self }
   var symbol: String {
     switch self {
     case .home: "house"
     case .devices: "laptopcomputer.and.iphone"
     case .features: "square.grid.2x2"
-    case .favourites: "star"
     case .advanced: "wrench.and.screwdriver"
     case .about: "info.circle"
     case .settings: "gearshape"
@@ -67,7 +66,7 @@ enum MacSettingsCategory: String, CaseIterable {
 
   static func category(for section: String) -> Self {
     switch section {
-    case "appearance", "updates", "startup", "connection", "advanced", "this-device", "guide": .general
+    case "appearance", "updates", "startup", "connection", "this-device", "guide": .general
     case "permissions": .permissions
     case "shortcuts": .shortcuts
     default: .features
@@ -129,6 +128,21 @@ enum AppFeature: String, CaseIterable, Identifiable {
   }
 }
 
+enum AdvancedTool: String, CaseIterable, Identifiable {
+  case scrcpy
+  var id: Self { self }
+  var title: String {
+    switch self {
+    case .scrcpy: "Screen Mirroring (scrcpy)"
+    }
+  }
+  var symbol: String {
+    switch self {
+    case .scrcpy: "rectangle.on.rectangle"
+    }
+  }
+}
+
 enum WindowAppearance: String, CaseIterable {
   case system = "System", light = "Light", dark = "Dark"
   func colorScheme(system: ColorScheme) -> ColorScheme {
@@ -165,6 +179,7 @@ enum WindowAppearance: String, CaseIterable {
     var focusedPeer: String?
     var featurePanel: AppFeature?
     var featureOrigin: AppDestination = .features
+    var advancedTool: AdvancedTool?
     var guideTopic: GuideTopic?
   }
 
@@ -205,7 +220,18 @@ enum WindowAppearance: String, CaseIterable {
     set { navigate { $0.featurePanel = newValue } }
   }
   var featureOrigin: AppDestination { route.featureOrigin }
+  var advancedTool: AdvancedTool? {
+    get { route.advancedTool }
+    set { navigate { $0.advancedTool = newValue } }
+  }
   var guideTopic: GuideTopic? { route.guideTopic }
+
+  func openAdvancedTool(_ tool: AdvancedTool) {
+    navigate {
+      $0.destination = .advanced
+      $0.advancedTool = tool
+    }
+  }
 
   func openGuide(_ topic: GuideTopic? = nil) {
     navigate {
@@ -248,7 +274,8 @@ enum WindowAppearance: String, CaseIterable {
   func select(_ destination: AppDestination) {
     navigate {
       $0.destination = destination
-      if destination == .features || destination == .favourites { $0.featurePanel = nil }
+      if destination == .features { $0.featurePanel = nil }
+      if destination == .advanced { $0.advancedTool = nil }
       if destination == .devices { $0.deviceRoute = .overview }
     }
     details = false
@@ -272,7 +299,7 @@ enum WindowAppearance: String, CaseIterable {
   func openFeature(_ feature: AppFeature) {
     navigate {
       if $0.destination != .features || $0.featurePanel == nil {
-        $0.featureOrigin = $0.destination == .home || $0.destination == .favourites ? $0.destination : .features
+        $0.featureOrigin = $0.destination == .home ? .home : .features
       }
       $0.featurePanel = feature
       $0.destination = .features

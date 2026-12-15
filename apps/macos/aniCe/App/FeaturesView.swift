@@ -16,12 +16,12 @@ struct HomeFeatureAccess: View {
       Text("Quick access").font(.system(size: 14 * fontScale, weight: .medium))
       if favourites.isEmpty {
         HStack(spacing: 12) {
-          Text("Star features to open them from Overview.")
+          Text("Add features to Quick access to open them from Overview.")
             .font(.system(size: 13 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
           Button("Explore features", action: onBrowse).buttonStyle(AniCeButtonStyle()).controlSize(.small)
         }
       } else {
-          ShortcutFlowLayout(spacing: 8) {
+          ShortcutFlowLayout(horizontalSpacing: 8, verticalSpacing: 5) {
             ForEach(favourites) { feature in
               Button { onOpen(feature) } label: {
                 Label(feature.title, systemImage: feature.symbol)
@@ -57,7 +57,6 @@ struct FeaturesView: View {
   let selectedPhone: DeviceIdentity?
   let connectionPause: MacConnectionPauseModel
   @Bindable var navigation: ConnectionNavigation
-  var favouritesOnly = false
   var advanced: MacAdvancedModel? = nil
   var onOpenAdvancedScrcpy: (() -> Void)? = nil
   @AppStorage("ui.favouriteFeatures") private var favouriteFeatures = AppFeature.defaultFavourites
@@ -69,11 +68,11 @@ struct FeaturesView: View {
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @Environment(\.colorScheme) private var colorScheme
   private var displayedFeatures: [AppFeature] {
-    favouritesOnly ? AppFeature.favourites(in: favouriteFeatures) : AppFeature.ordered(in: featureOrder)
+    AppFeature.ordered(in: featureOrder)
   }
   var body: some View {
     GeometryReader { geometry in
-      if !favouritesOnly, navigation.featurePanel == .messages {
+      if navigation.featurePanel == .messages {
         VStack(alignment: .leading, spacing: 16) {
           Text(AppFeature.messages.title).font(.title2.weight(.semibold))
           SmsView(model: sms, peers: peers, preferences: smsPreferences)
@@ -90,7 +89,7 @@ struct FeaturesView: View {
   private func featuresScrollContent(width: CGFloat) -> some View {
     AniCeScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        if !favouritesOnly, let panel = navigation.featurePanel {
+        if let panel = navigation.featurePanel {
           Text(panel.title).font(.title2.weight(.semibold))
           if panel == .keyboardTrackpad {
             Text("Keyboard & Trackpad for your Android phone")
@@ -117,26 +116,15 @@ struct FeaturesView: View {
             screenMirroringPanel
           }
         } else {
-          Text(favouritesOnly ? "Favourites" : "Features").font(.system(size: 20 * fontScale, weight: .medium))
-          Text(favouritesOnly ? "Your selected shortcuts. Right-click to reorder or pin to Sidebar and Menu Bar." : "Open or star a feature. Right-click to reorder or pin to Sidebar and Menu Bar.")
+          Text("Features").font(.system(size: 20 * fontScale, weight: .medium))
+          Text("Open a feature. Right-click to reorder, add to Quick access, or pin to Sidebar and Menu Bar.")
             .font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
-          if favouritesOnly && AppFeature.favourites(in: favouriteFeatures).isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-              Text("No favourites yet").font(.headline)
-              Text("Choose the features you want to keep close.")
-                .font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
-              Button("Choose favourites") { navigation.show(.features) }.buttonStyle(AniCeButtonStyle())
-            }
-            .padding(.top, 8)
-          }
           LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: width >= 850 ? 2 : 1), alignment: .leading, spacing: 0) {
             ForEach(displayedFeatures) { item in
               feature(item, in: displayedFeatures)
             }
           }
-          if !favouritesOnly {
-            moreBuiltInCard
-          }
+          moreBuiltInCard
         }
       }
       .padding(24)
@@ -167,12 +155,12 @@ struct FeaturesView: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(AniCeHoverButtonStyle())
-      Button { favouriteFeatures = feature.toggled(in: favouriteFeatures) } label: {
-        Image(systemName: selected ? "star.fill" : "star")
-          .font(.system(size: 14)).frame(width: 28, height: 32)
+      if let hint = commandHint(for: feature) {
+        Text(hint)
+          .font(.system(size: 11 * fontScale, design: .monospaced))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.55))
+          .help("Command Bar: \(hint)")
       }
-      .buttonStyle(AniCeHoverButtonStyle()).foregroundStyle(AniCePalette.secondaryText(colorScheme))
-      .accessibilityLabel((selected ? "Remove " : "Add ") + feature.title + (selected ? " from favourites" : " to favourites"))
       Button { navigation.openFeature(feature) } label: {
         Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
           .foregroundStyle(AniCePalette.secondaryText(colorScheme)).frame(width: 22, height: 40)
@@ -190,7 +178,7 @@ struct FeaturesView: View {
         Button("Move Down") { updateOrder(feature, in: rows, offset: 1) }
       }
       Divider()
-      Button(selected ? "Remove from Favourites" : "Add to Favourites") {
+      Button(selected ? "Remove from Quick access" : "Add to Quick access") {
         favouriteFeatures = feature.toggled(in: favouriteFeatures)
       }
       let isPinned = AppFeature.isPinned(feature, in: companionPinnedFeatures)
@@ -204,8 +192,21 @@ struct FeaturesView: View {
   }
 
   private func updateOrder(_ feature: AppFeature, in rows: [AppFeature], offset: Int) {
-    if favouritesOnly { favouriteFeatures = AppFeature.moved(feature, in: rows, offset: offset) }
-    else { featureOrder = AppFeature.moved(feature, in: rows, offset: offset) }
+    featureOrder = AppFeature.moved(feature, in: rows, offset: offset)
+  }
+
+  // Subtle Command Bar command hint shown on feature rows.
+  private func commandHint(for feature: AppFeature) -> String? {
+    switch feature {
+    case .playback: return "play"
+    case .clipboard: return "cs"
+    case .keyboardTrackpad: return "kbd"
+    case .findDevice: return "find"
+    case .audioSharing: return "audio start"
+    case .screenMirroring: return "mirror"
+    case .messages: return "msg"
+    case .files: return nil
+    }
   }
 
   private func status(for feature: AppFeature) -> String {
@@ -244,6 +245,7 @@ struct FeaturesView: View {
       if audioSharing.busy { return audioSharing.status }
       return "Audio between your Mac and phone"
     case .screenMirroring:
+      if advanced?.runningSerials.isEmpty == false { return "Mirroring with scrcpy" }
       return screenMirroring.active || screenMirroring.invitePending ? screenMirroring.status : "View your Android screen on this Mac"
     }
   }
@@ -276,6 +278,7 @@ struct FeaturesView: View {
     let pair = readyScrcpyDevices
     let hasBothTransports = pair.usb != nil && pair.wireless != nil
     let scrcpyDevice = selectedScrcpyDevice
+    // Promote scrcpy above Built-in (Beta) when an ADB device is ready and built-in mirroring is idle.
     let scrcpyRecommendedFirst = scrcpyDevice != nil && !screenMirroring.active && !screenMirroring.invitePending
     return VStack(alignment: .leading, spacing: 12) {
       if scrcpyRecommendedFirst, let scrcpyDevice {
@@ -307,6 +310,12 @@ struct FeaturesView: View {
         Text("Built-in")
           .font(.system(size: 14 * fontScale, weight: .semibold))
           .foregroundStyle(AniCePalette.primaryText(colorScheme))
+        Text("Beta")
+          .font(.system(size: 11 * fontScale, weight: .medium))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .padding(.horizontal, 7)
+          .padding(.vertical, 2)
+          .background(AniCePalette.background(colorScheme).opacity(0.45), in: RoundedRectangle(cornerRadius: 6))
         Spacer(minLength: 8)
         Text("Encrypted LAN")
           .font(.system(size: 11 * fontScale, weight: .medium))

@@ -557,4 +557,34 @@ class ScreenMirroringAndroidTests {
         assertFalse(controller.consentPending)
         assertFalse(controller.active)
     }
+
+    @Test
+    fun inviteAccessControlBlocksInvitesAndFiresNotificationCallback() = runBlocking {
+        val controller = ScreenMirroringController(now = { 0 }, dispatcher = Dispatchers.Unconfined, automaticTicks = false)
+        val descriptor = ChannelDescriptor("profile-4", "lan", macPeer, SessionProfile.LAN_TRANSFER_512.maximumPlaintext)
+        val channel = FakeChannel(descriptor)
+        var invitesObserved = mutableListOf<ScreenMirroringInvite?>()
+        var allowInvites = false
+        controller.allowMacInvites = { allowInvites }
+        controller.onPendingInviteChanged = { invitesObserved.add(it) }
+
+        controller.available(channel)
+        controller.handle(descriptor, ScreenMirroringMessage.capability(1600, 60, 262144, true).encode())
+
+        val blockedStream = "11111111-1111-4111-8111-111111111111"
+        controller.handle(descriptor, ScreenMirroringMessage.invite(blockedStream, 1600, 60).encode())
+        assertNull(controller.pendingInvite)
+        assertEquals(ScreenMirroringMessage.KIND_STOP, channel.sent.last().kind)
+        assertEquals(ScreenMirroringController.STOP_USER, channel.sent.last().number(1))
+
+        allowInvites = true
+        val allowedStream = "22222222-2222-4222-8222-222222222222"
+        controller.handle(descriptor, ScreenMirroringMessage.invite(allowedStream, 1600, 60).encode())
+        assertEquals(allowedStream, controller.pendingInvite?.streamId)
+        assertEquals(allowedStream, invitesObserved.lastOrNull()?.streamId)
+
+        controller.declineInvite()
+        assertNull(controller.pendingInvite)
+        assertNull(invitesObserved.lastOrNull())
+    }
 }

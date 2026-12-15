@@ -334,7 +334,7 @@ final class AdvancedScrcpyTests: XCTestCase {
   }
 
   @MainActor func testAdvancedDestinationAndSettingsCategory() {
-    XCTAssertEqual(MacSettingsCategory.category(for: "advanced"), .general)
+    XCTAssertEqual(MacSettingsCategory.category(for: "advanced"), .features)
     XCTAssertEqual(AppDestination.advanced.symbol, "wrench.and.screwdriver")
     XCTAssertFalse(AppDestination.primary.contains(.advanced))
     let navigation = ConnectionNavigation()
@@ -500,6 +500,70 @@ final class AdvancedScrcpyTests: XCTestCase {
     // Two frames arriving in one chunk.
     let twoFrames = Data((frame + "0000").utf8)
     XCTAssertEqual(parser.append(twoFrames), 2)
+  }
+
+  @MainActor func testRemoteScrcpyAccessControlBlocksRemoteStartWhenDisabled() async throws {
+    let suiteName = "AdvancedScrcpyTests.access.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.set(true, forKey: "ui.advancedToolsEnabled")
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let tempRoot = FileManager.default.temporaryDirectory
+      .appendingPathComponent("anice-remote-access-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+    try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+    for binary in ["scrcpy", "adb"] {
+      let url = tempRoot.appendingPathComponent(binary)
+      try "#!/bin/sh\nif [ \"$1\" = \"devices\" ]; then echo \"List of devices attached\"; fi\nexit 0\n".write(to: url, atomically: true, encoding: .utf8)
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+
+    let model = MacAdvancedModel(
+      toolchainManager: AdbToolchainManager(managedDirectory: tempRoot),
+      storage: defaults
+    )
+    model.allowRemoteScrcpy = false
+
+    let features = FeatureDispatch()
+    features.register(model)
+    let peerJSON = """
+    {
+      "identitySchemaVersion": 1,
+      "deviceId": "11111111-2222-4333-8444-555555555555",
+      "deviceName": "Pixel 9",
+      "platform": "android",
+      "algorithm": "ECDSA_P256_SHA256",
+      "publicKey": "AQID",
+      "fingerprint": "\(String(repeating: "b", count: 64))"
+    }
+    """
+    let peer = try JSONDecoder().decode(DeviceIdentity.self, from: Data(peerJSON.utf8))
+    let descriptor = ChannelDescriptor(instance: "adv-lan", transport: "lan", peer: peer, maximumDataBytes: 65536)
+    var sent = [RemoteScrcpyMessage]()
+    features.available(descriptor) { bytes in
+      if let msg = try? RemoteScrcpyMessage.decode(bytes) {
+        sent.append(msg)
+      }
+    }
+    try await Task.sleep(for: .milliseconds(20))
+
+    let handling = await features.handle(
+      try RemoteScrcpyMessage.command(action: .start, deviceModel: "Pixel 9").encode(),
+      transport: "lan",
+      instance: "adv-lan"
+    )
+    XCTAssertEqual(handling, .handled)
+    for _ in 0..<40 {
+      if sent.contains(where: { if case .status = $0 { return true }; return false }) { break }
+      try await Task.sleep(for: .milliseconds(25))
+    }
+
+    let reply = try XCTUnwrap(sent.last { if case .status = $0 { return true }; return false })
+    guard case .status(let state, _, let detail, _) = reply else {
+      return XCTFail("Expected status reply")
+    }
+    XCTAssertEqual(state, .unavailable)
+    XCTAssertTrue(detail.contains("disabled"))
   }
 }
 

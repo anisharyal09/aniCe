@@ -49,7 +49,11 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
             title = { Text(androidx.compose.ui.res.stringResource(R.string.find_ringing_title)) },
             text = { Text(androidx.compose.ui.res.stringResource(R.string.find_notification_body, alert.peerName)) },
             confirmButton = {
-                Button(onClick = { session.findDevice.dismiss(alert.identifier) }) {
+                FilledTonalButton(
+                    onClick = { session.findDevice.dismiss(alert.identifier) },
+                    shape = MaterialTheme.shapes.small,
+                    colors = io.github.anisharyal09.anice.ui.aniCeProminentButtonColors(),
+                ) {
                     Text(androidx.compose.ui.res.stringResource(R.string.find_stop_ringing))
                 }
             })
@@ -367,8 +371,6 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
                         }
                         AppDestination.Features -> FeaturesScreen(session, pairing.peers, navigation,
                             trustedPeersLoaded = pairing.trustedPeersLoaded, onChooseFiles = sendFiles::chooseFiles)
-                        AppDestination.Favourites -> FeaturesScreen(session, pairing.peers, navigation,
-                            favouritesOnly = true, trustedPeersLoaded = pairing.trustedPeersLoaded, onChooseFiles = sendFiles::chooseFiles)
                         AppDestination.About, AppDestination.Settings -> SettingsScreen(identity, snackbars, navigation, context, pairing.peers)
                     }
                 }
@@ -379,7 +381,7 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
 }
 
 private fun currentGuideTopic(navigation: AppNavigation): GuideTopic? {
-    if ((navigation.destination == AppDestination.Features || navigation.destination == AppDestination.Favourites) &&
+    if (navigation.destination == AppDestination.Features &&
         navigation.featurePanel != null
     ) {
         return when (navigation.featurePanel) {
@@ -395,7 +397,7 @@ private fun currentGuideTopic(navigation: AppNavigation): GuideTopic? {
         }
     }
     return when (navigation.destination) {
-        AppDestination.Home, AppDestination.Features, AppDestination.Favourites,
+        AppDestination.Home, AppDestination.Features,
         AppDestination.About, AppDestination.Guide -> null
         AppDestination.Devices -> GuideTopic.PairingAndConnection
         AppDestination.Settings -> when (navigation.settingsRoute) {
@@ -423,7 +425,6 @@ private fun AppDestination.icon(selected: Boolean): Int = when (this) {
     AppDestination.Home -> if (selected) R.drawable.ic_home else R.drawable.ic_home_outline
     AppDestination.Devices -> if (selected) R.drawable.ic_devices else R.drawable.ic_devices_outline
     AppDestination.Features -> if (selected) R.drawable.ic_features_filled else R.drawable.ic_features
-    AppDestination.Favourites -> if (selected) R.drawable.ic_star_filled else R.drawable.ic_star
     AppDestination.Settings -> if (selected) R.drawable.ic_settings else R.drawable.ic_settings_outline
     AppDestination.About -> R.drawable.ic_about
     AppDestination.Guide -> R.drawable.ic_help

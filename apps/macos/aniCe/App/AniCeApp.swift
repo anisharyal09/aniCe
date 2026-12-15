@@ -30,6 +30,7 @@ struct AniCeApp: App {
   @State private var smsPreferences: SmsPreferences
   private let smsNotifier: MacSmsNotifier
   private let notificationMirrorNotifier: MacNotificationMirrorNotifier
+  private let mirroringNotifier: MacScreenMirroringNotifier
   @State private var transfer: MacTransferModel
   @State private var edgeDrop: MacEdgeDropController
   @State private var dndSync: MacDndSyncModel
@@ -103,10 +104,12 @@ struct AniCeApp: App {
     _keyboardTrackpad = State(initialValue: keyboardTrackpad)
     let screenMirroring = MacScreenMirroringModel(windowFactory: {
       ScreenMirroringWindowController(keyboardTrackpad: keyboardTrackpad)
-    })
+    }, storage: .standard)
     _screenMirroring = State(initialValue: screenMirroring)
     let advanced = MacAdvancedModel()
     _advanced = State(initialValue: advanced)
+    let mirroringNotifier = MacScreenMirroringNotifier(preferences: ScreenMirroringNotificationPreferences(storage: .standard))
+    self.mirroringNotifier = mirroringNotifier
     screenMirroring.audioConflict = { [weak audioSharing, weak phoneAudio] in
       audioSharing?.busy == true || phoneAudio?.busy == true
     }
@@ -292,6 +295,39 @@ struct AniCeApp: App {
       navigation?.openFeature(.keyboardTrackpad)
       appDelegate?.openMainFromCompanion()
     }
+    screenMirroring.onMirroringStarted = { [weak mirroringNotifier] peerName, streamID in
+      mirroringNotifier?.notifyBuiltInStarted(peerName: peerName, streamID: streamID)
+    }
+    screenMirroring.onMirroringEnded = { [weak mirroringNotifier] in
+      mirroringNotifier?.clearBuiltIn()
+    }
+    advanced.onScrcpyStarted = { [weak mirroringNotifier] deviceName, serial, triggeredRemotely in
+      mirroringNotifier?.notifyScrcpyStarted(deviceName: deviceName, serial: serial, triggeredRemotely: triggeredRemotely)
+    }
+    advanced.onScrcpyEnded = { [weak mirroringNotifier] serial in
+      mirroringNotifier?.clearScrcpy(serial: serial)
+    }
+    mirroringNotifier.onStopBuiltIn = { [weak screenMirroring] in
+      screenMirroring?.stop()
+    }
+    mirroringNotifier.onStopScrcpy = { [weak advanced] serial in
+      guard let advanced else { return }
+      if let serial {
+        advanced.stopMirroring(serial: serial)
+      } else {
+        for running in advanced.runningSerials {
+          advanced.stopMirroring(serial: running)
+        }
+      }
+    }
+    mirroringNotifier.onOpenBuiltIn = { [weak navigation, weak appDelegate] in
+      navigation?.openFeature(.screenMirroring)
+      appDelegate?.openMainFromCompanion()
+    }
+    mirroringNotifier.onOpenScrcpy = { [weak navigation, weak appDelegate] in
+      navigation?.openAdvancedTool(.scrcpy)
+      appDelegate?.openMainFromCompanion()
+    }
     let transferNotifier = MacTransferNotifier(model: transfer, openMainWindow: { [weak navigation, weak appDelegate] in
       navigation?.openFeature(.files)
       appDelegate?.openMainFromCompanion()
@@ -308,7 +344,7 @@ struct AniCeApp: App {
       appDelegate?.openMainFromCompanion()
     }
     appDelegate.configureNotifications(findDevice: notifier, transfer: transferNotifier, sms: smsNotifier,
-      notificationMirror: notificationMirrorNotifier)
+      notificationMirror: notificationMirrorNotifier, mirroring: mirroringNotifier)
     appDelegate.onDidFinishLaunching = { [self] in
       guard !IdentityView.isTesting else { return }
       MacUpdateModel.shared.confirmStartup()
@@ -354,6 +390,11 @@ struct AniCeApp: App {
       keyboardTrackpad: keyboardTrackpad,
       floatingKeyboard: floatingKeyboard,
       navigation: navigation,
+      screenMirroring: screenMirroring,
+      advanced: advanced,
+      audioSharing: audioSharing,
+      phoneAudio: phoneAudio,
+      sms: sms,
       openMainWindow: { [weak delegate] in delegate?.openMainFromCompanion() },
       togglePasteTray: { PasteTrayController.shared.toggle() }
     )
@@ -379,7 +420,7 @@ struct AniCeApp: App {
       pairing.cancel()
       comparisonPresenter?.hide()
       MacUpdateModel.shared.prepareForTermination()
-      findNotifier.clearAll(); clipboard.invalidate(); smsNotifier.clearAll(); notificationMirrorNotifier.clearAll()
+      findNotifier.clearAll(); clipboard.invalidate(); smsNotifier.clearAll(); notificationMirrorNotifier.clearAll(); mirroringNotifier.clearAll()
       transferNotifier?.clearAll()
       floatingKeyboard.shutdown(); keyboardTrackpad.shutdown(); phoneInput.shutdown(); phonePower.shutdown(); edgeDrop.shutdown(); deskDeck.shutdown(); dndSync.shutdown()
       PasteTrayController.shared.hide()
@@ -387,7 +428,9 @@ struct AniCeApp: App {
     }
     delegate.installCompanion(
       CompanionView(identity: identity, discovery: discovery, pairing: pairing,
-        session: session, lan: lan, audioSharing: audioSharing, phoneAudio: phoneAudio, connectionPause: connectionPause, playback: playback, transfer: transfer, clipboard: clipboard,
+        session: session, lan: lan, audioSharing: audioSharing, phoneAudio: phoneAudio,
+        screenMirroring: screenMirroring, advanced: advanced,
+        connectionPause: connectionPause, playback: playback, transfer: transfer, clipboard: clipboard,
         keyboardTrackpad: keyboardTrackpad, floatingKeyboard: floatingKeyboard, phonePower: phonePower, navigation: navigation,
         openMainWindow: { delegate.openMainFromCompanion() }),
       navigation: navigation, floatingKeyboard: floatingKeyboard)
@@ -488,12 +531,10 @@ private struct AniCeNavigationCommands: Commands {
         .keyboardShortcut("2", modifiers: .command)
       Button("Features") { Task { @MainActor in nav.select(.features) } }
         .keyboardShortcut("3", modifiers: .command)
-      Button("Favourites") { Task { @MainActor in nav.select(.favourites) } }
-        .keyboardShortcut("4", modifiers: .command)
       Button("Settings") { Task { @MainActor in nav.select(.settings) } }
-        .keyboardShortcut("5", modifiers: .command)
+        .keyboardShortcut("4", modifiers: .command)
       Button("About") { Task { @MainActor in nav.select(.about) } }
-        .keyboardShortcut("6", modifiers: .command)
+        .keyboardShortcut("5", modifiers: .command)
       Divider()
       Button("Next Section") { Task { @MainActor in nav.selectAdjacent(offset: 1) } }
         .keyboardShortcut(.tab, modifiers: .control)

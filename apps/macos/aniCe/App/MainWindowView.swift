@@ -205,7 +205,10 @@ struct MainWindowView: View {
         VStack(alignment: .leading, spacing: 0) {
           Text("Workspace").font(.system(size: 11 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
             .padding(.horizontal, MainWindowSizing.sidebarInset).padding(.bottom, 12)
-          ForEach([AppDestination.home, .devices, .features, .favourites]) { sidebarItem($0) }
+          ForEach([AppDestination.home, .devices, .features]) { sidebarItem($0) }
+          if advancedToolsEnabled {
+            sidebarItem(.advanced)
+          }
           if !pinnedFeatures.isEmpty {
             Text("Pinned").font(.system(size: 11 * fontScale))
               .foregroundStyle(AniCePalette.secondaryText(colorScheme))
@@ -223,9 +226,6 @@ struct MainWindowView: View {
         }
       }
       Spacer(minLength: 24)
-      if advancedToolsEnabled {
-        sidebarItem(.advanced)
-      }
       sidebarItem(.settings)
       sidebarItem(.about)
     }
@@ -283,7 +283,7 @@ struct MainWindowView: View {
       destinationContent
     }
     .navigationTitle("aniCe")
-    .modifier(GuideToolbarModifier(button: guideToolbarButton))
+    .modifier(GuideToolbarModifier(commandBarButton: commandBarToolbarButton, button: guideToolbarButton))
     .toolbarBackground(nativeGlass && !reduceTransparency
       ? (NativeGlassStyle.stored(nativeGlassStyle) == .vibrant
         ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(.regularMaterial))
@@ -329,12 +329,13 @@ struct MainWindowView: View {
     switch navigation.destination {
     case .home: homeContent
     case .devices: devicesContent
-    case .features: featureDestination(favouritesOnly: false)
-    case .favourites: featureDestination(favouritesOnly: true)
+    case .features: featureDestination()
     case .advanced:
       AdvancedView(
         model: advanced,
-        onOpenBuiltInMirroring: { navigation.openFeature(.screenMirroring) }
+        onOpenBuiltInMirroring: { navigation.openFeature(.screenMirroring) },
+        selectedTool: navigation.advancedTool,
+        onSelectTool: { navigation.openAdvancedTool($0) }
       )
     case .about: aboutContent
     case .settings: settingsContent
@@ -356,20 +357,38 @@ struct MainWindowView: View {
     .disabled(navigation.destination == .guide)
   }
 
-  private struct GuideToolbarModifier<Item: View>: ViewModifier {
+  private var commandBarToolbarButton: some View {
+    Button {
+      CommandBarController.shared.toggle()
+    } label: {
+      Image(systemName: "terminal")
+        .font(.system(size: 13.5 * fontScale, weight: .regular))
+        .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+        .frame(width: 24, height: 24)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(AniCeHoverButtonStyle(feedbackPadding: 4))
+    .accessibilityLabel("Open Command Bar")
+    .help("Command Bar (\(GlobalShortcutPreferences.shared.binding(.commandBar).label))")
+  }
+
+  private struct GuideToolbarModifier<CommandBar: View, Item: View>: ViewModifier {
+    let commandBarButton: CommandBar
     let button: Item
 
     func body(content: Content) -> some View {
       if #available(macOS 26.0, *) {
         content.toolbar {
-          ToolbarItem(placement: .primaryAction) {
+          ToolbarItemGroup(placement: .primaryAction) {
+            commandBarButton
             button
           }
           .sharedBackgroundVisibility(.hidden)
         }
       } else {
         content.toolbar {
-          ToolbarItem(placement: .primaryAction) {
+          ToolbarItemGroup(placement: .primaryAction) {
+            commandBarButton
             button
           }
         }
@@ -378,7 +397,7 @@ struct MainWindowView: View {
   }
 
   private var currentGuideTopic: GuideTopic? {
-    if (navigation.destination == .features || navigation.destination == .favourites),
+    if navigation.destination == .features,
        let feature = navigation.featurePanel {
       switch feature {
       case .keyboardTrackpad: return .controlAndroidAndFloatingKey
@@ -392,7 +411,7 @@ struct MainWindowView: View {
       }
     }
     switch navigation.destination {
-    case .home, .features, .favourites, .about, .guide: return nil
+    case .home, .features, .about, .guide: return nil
     case .advanced: return .advancedScrcpy
     case .devices: return .pairingAndConnection
     case .settings:
@@ -418,7 +437,7 @@ struct MainWindowView: View {
     }
   }
 
-  private func featureDestination(favouritesOnly: Bool) -> some View {
+  private func featureDestination() -> some View {
     FeaturesView(playback: playback, transfer: transfer, clipboard: clipboard, findDevice: findDevice,
       sms: sms, keyboardTrackpad: keyboardTrackpad, smsPreferences: smsPreferences,
       findNotifier: findNotifier, peers: pairing.peers, edgeDrop: edgeDrop,
@@ -428,11 +447,11 @@ struct MainWindowView: View {
       lan: lan,
       selectedPhone: session.authenticatedPeer ?? lan.selectedPeer ?? session.selectedPeer,
       connectionPause: connectionPause,
-      navigation: navigation, favouritesOnly: favouritesOnly,
+      navigation: navigation,
       advanced: advanced,
       onOpenAdvancedScrcpy: {
         advancedToolsEnabled = true
-        navigation.select(.advanced)
+        navigation.openAdvancedTool(.scrcpy)
       })
   }
 

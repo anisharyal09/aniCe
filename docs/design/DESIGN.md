@@ -58,7 +58,7 @@ Color communicates action and status, not decorative categorization. Always pair
   - Floating panels and sheets: 12–14 pt/dp.
 - **Buttons**:
   - Wrapped, comfortably sized buttons with visible hover, active, and focus states.
-  - Filled action ink is reserved for primary actions; secondary actions use subtle borders or neutral backgrounds.
+  - Primary actions use a matte subtle-accent / `secondaryContainer` surface (with a subtle warm light-shell tint in Dark mode) and comfortable text contrast (`86–88%` opacity in Dark mode) with quiet separator borders (avoiding harsh solid light fills or glowing rims in Dark mode); secondary actions use neutral backgrounds with separator borders.
   - Reuse Home's compact rectangular controls; Android keeps a 48 dp interaction area around the smaller face rather than stretching its border.
 
 ## Navigation and information architecture
@@ -67,31 +67,30 @@ Shared information architecture mapped into platform-native navigation:
 
 | Destination | Purpose |
 | --- | --- |
-| Overview / Home | Active device context, current playback, file transfer progress, quick actions |
+| Overview / Home | Active device context, current playback, file transfer progress, Quick access |
 | Devices | Connection management, pairing, transport toggles (Bluetooth, LAN), device identity |
 | Features | Feature launcher and per-feature settings |
-| Favourites | Pinned quick-access features (defaults: Android = Control Mac, Desk Deck, Clipboard; macOS = Control Android, Clipboard, Audio Sharing) |
-| Settings | App-wide preferences (Appearance, Startup, Permissions, LAN timeout, optional Advanced sidebar toggle) |
-| Advanced (macOS, opt-in) | USB and Wireless ADB device management and graphical `scrcpy` launcher (shown when enabled in Settings → General → Advanced or opened from Features → Screen Mirroring) |
+| Settings | App-wide preferences (Appearance, Startup, Permissions, LAN timeout, optional Advanced toggle under Features) |
+| Advanced (macOS, opt-in) | USB and Wireless ADB device management and graphical `scrcpy` launcher (shown below Features in the sidebar when enabled in Settings → Features → Advanced or opened from Features → Screen Mirroring) |
 | About | Version, license, source, developer links, and support |
 | Guide | Categorized offline reference for built-in capabilities, shortcuts, and settings (opened via `?` outside primary navigation) |
 
 Guide topics use the controls’ visible names and identify which device owns each action. State connection, permission and platform limits beside the affected instructions; background clipboard reads, Mac wake, recipient delivery and unsupported controls must not be implied. Expanded instructions follow the topic label’s text column, and category controls wrap at narrow widths.
 
 ### macOS layout
-- Sidebar pins (default: Messages, Control Android) are independent of Favourites and menu-bar pins, with Pin/Unpin in feature context menus. Pinned navigation scrolls vertically while Settings/About remain available. Overview and companion shortcut faces wrap in saved order. Companion uses native behind-window vibrancy and a separate quiet Support aniCe heart beside Open aniCe.
+- Sidebar pins (default: Messages, Control Android) are independent of Quick access and menu-bar pins, with Pin/Unpin and Add/Remove Quick access in feature context menus. When Advanced is enabled in Settings → Features, it sits directly below Features in the sidebar Workspace section and opens an Advanced tools directory containing **Screen Mirroring (scrcpy)** (which is also linked directly from **Features → Screen Mirroring**). Pinned navigation scrolls vertically while Settings/About remain available. Overview and companion shortcut faces wrap in saved order with tight vertical row spacing. Companion uses native behind-window vibrancy, translucent Native Glass action buttons when Native Glass is active, and a separate quiet Support aniCe heart beside Open aniCe.
 - **Main window**: Resizable window with traffic lights and Back/Forward history navigation on the left of the split header, aniCe branding in the window titlebar, and a trailing contextual Guide (`?`) toolbar action in the detail bar. Sidebar holds navigation destinations; workspace content is centered with a maximum of two columns.
 - **Initial size and sidebar**: A new main window defaults to 960 × 640 pt; native resizing and restored window sizes remain in control. The sidebar uses a 27 pt brand mark and fits the wordmark and full destination labels at the current text size, with 12 pt of additional width. It remains resizable.
 - **Menu-bar companion**: Compact popover (max 520 pt height) showing active device state, Now Playing, file transfers, quick actions, and pinned favorite shortcuts.
 - Companion overflow contains Manage devices, Settings and Quit; the visible Paste tray action and global shortcut provide tray access without a duplicate overflow entry.
 - **Quick Paste Tray**: Non-activating floating panel toggled via `⌥⌘V` with real-time clip filtering and smart previews.
-- **Command Bar**: Non-activating, rounded floating panel with a configurable global shortcut (default `⌃⌘A`) and in-app `⌘K` or **Navigate → Command Bar…**. It keeps the saved suggestions toggle and offers keyboard-first status, navigation and permission-aware actions with confirmation where required. The Navigate menu also offers Back (`⌘[`) and Forward (`⌘]`). In the main window, `⌘1`–`⌘6` jump to destinations, `⌃Tab`/`⌃⇧Tab` cycle sections, `Tab`/`Shift+Tab` move focus, and Escape closes an open feature panel.
+- **Command Bar**: Non-activating, rounded floating panel with a configurable global shortcut (default `⌃⌘A`) and in-app `⌘K` or **Navigate → Command Bar…**. It keeps the saved suggestions toggle and offers keyboard-first status, navigation and permission-aware actions with confirmation where required. The Navigate menu also offers Back (`⌘[`) and Forward (`⌘]`). In the main window, `⌘1`–`⌘5` jump to destinations, `⌃Tab`/`⌃⇧Tab` cycle sections, `Tab`/`Shift+Tab` move focus, and Escape closes an open feature panel.
 - Mac scroll views use slim themed thumbs on the system’s scrollbar track. The native visibility preference, drag targets, keyboard scrolling and accessibility remain in effect.
 
 ### Android layout
-- Home quick-access shortcuts wrap into rows, preserving labels and 48 dp targets without horizontal scrolling.
+- Home quick-access shortcuts wrap into rows with tight vertical spacing, preserving labels and 48 dp targets without horizontal scrolling. Manage Quick access via long-press on feature rows.
 - Native top app bar with aniCe brand mark, Guide (`?`) action, and About (`i`) action.
-- Five bottom destinations: Home, Devices, Features, Favourites, Settings.
+- Four bottom destinations: Home, Features, Devices, Settings.
 - Native system Back and RTL support throughout.
 - About and Guide retain app-bar Back actions returning cleanly to the originating screen. Full-screen input controls respect safe drawing and keyboard insets so Done, Stop and the editor remain reachable.
 - Desk Deck retains standard app shell with app bar and navigation tabs, using clean `surfaceContainer` cards with subtle top-lit catchlight edges and zero nested input/badge borders.
@@ -198,7 +197,7 @@ Connection, trust, support, permission, and enabled states are separate facts. N
 - Mac selector rows share a leading label/helper column and a trailing intrinsic-size control. Keep helpers 6 pt below their label, not under the entire dropdown row. Shelf edge, History capacity and Window appearance align their visible control faces with the same trailing inset as switches, without unused width beside the native bezel. DND On/Off Shortcut menus use separate trailing rows; global shortcut recorder/Reset groups align trailing and wrap below their labels when needed. Long Shortcut names truncate in the control only and remain available in its menu/help.
 - Persistent on/off preferences use a compact 38 × 22 pt/dp capsule with a fuller 18 pt/dp inset thumb. On blends accent ink over the subtle surface (78% light / 34% dark); Off uses the neutral control-track token. On thumbs use warm off-white in Light and light accent ink in Dark; Off thumbs use secondary ink. No glow or shadow. Labels lead and controls trail; helpers sit below the label. Consent/multi-selection retain checkboxes and permission grants retain status plus Allow actions.
 - Mac label, helper and capsule share one clickable, keyboard-focusable control with native switch accessibility. Android's decorative capsule retains one switch-semantic, 48 dp labeled interaction area. Thumb transitions are brief and follow platform motion settings; control direction follows RTL. In light mode the on-state track uses muted sage ink with a warm off-white thumb; in dark mode it uses light accent ink over a muted track.
-- Mac glass style and Clipboard tabs/history filters, plus phone Clipboard tabs/source filters, use one shared segmented control per platform. The selected segment carries semantic accent ink with contrasting text; inactive segments stay muted on a secondary surface. Each segment retains an accessible label, selected state and independent hover/pressed/focus feedback. Reselecting the active segment does not repeat its action. Phone peer choices remain wrapping native FilterChips for long names and multiple devices.
+- Mac glass style, Screen Mirroring USB/Wireless, and Clipboard tabs/history filters use one shared segmented control; the selected segment uses a matte subtle-accent surface with a quiet separator border and primary text, while inactive segments stay muted on a secondary surface. Phone Clipboard tabs/source filters, Desk Deck screenshot options, and Screen Mirroring USB/Wireless selectors share Material 3 `SingleChoiceSegmentedButtonRow` with the same matte `secondaryContainer` active container, quiet `outlineVariant` border, and high-contrast text in both Light and Dark themes. Each segment retains an accessible label, selected state and independent hover/pressed/focus feedback. Reselecting the active segment does not repeat its action. Phone peer choices remain wrapping native FilterChips for long names and multiple devices.
 - Android Settings cards use 12 dp horizontal / 4 dp vertical insets with compact grouped rows; child sections must not add another outer inset.
 - Keep setting labels and helper text in one column with the shared 6 dp gap (4 dp for compact rows); apply padding around the row, not between a separately padded control and its description.
 - Keep helper copy brief; avoid redundant permission paragraphs or extra helper-text padding above permission/update actions.

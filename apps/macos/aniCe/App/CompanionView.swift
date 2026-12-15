@@ -13,6 +13,8 @@ struct CompanionView: View {
   let lan: MacLanSessionModel
   let audioSharing: MacAudioSharingModel
   var phoneAudio: MacPhoneAudioModel? = nil
+  var screenMirroring: MacScreenMirroringModel? = nil
+  var advanced: MacAdvancedModel? = nil
   let connectionPause: MacConnectionPauseModel
   let playback: MacPlaybackModel
   let transfer: MacTransferModel
@@ -73,6 +75,7 @@ struct CompanionView: View {
     .frame(maxHeight: Self.maximumHeight)
     .fixedSize(horizontal: false, vertical: true)
     .background(CompanionMaterialBackground())
+    .environment(\.aniCeGlassButtons, true)
     .tint(AniCePalette.primaryText(colorScheme))
     .aniCeAppearance()
     .task {
@@ -215,8 +218,9 @@ struct CompanionView: View {
     }
   }
 
+  // Shows active audio sharing, built-in mirroring, scrcpy, transfer, or playback rows in the menu-bar popover.
   private var hasLiveActivity: Bool {
-    audioSharing.active || phoneAudio?.active == true || transfer.preparing || transfer.state != .idle || (playback.showOnMac && playback.compactVisible)
+    audioSharing.active || phoneAudio?.active == true || screenMirroring?.active == true || (advanced?.runningSerials.isEmpty == false) || transfer.preparing || transfer.state != .idle || (playback.showOnMac && playback.compactVisible)
   }
 
   @ViewBuilder
@@ -224,12 +228,32 @@ struct CompanionView: View {
     if hasLiveActivity {
       VStack(alignment: .leading, spacing: 16) {
         if audioSharing.active {
-          audioSharingLiveRow(title: "Audio Sharing · Mac → Phone", status: audioSharing.status) {
+          liveActivityRow(title: "Audio Sharing · Mac → Phone", symbol: AppFeature.audioSharing.symbol, status: audioSharing.status, open: { navigation.openFeature(.audioSharing); openMain() }) {
             audioSharing.stop()
           }
         } else if let phoneAudio, phoneAudio.active {
-          audioSharingLiveRow(title: "Audio Sharing · Phone → Mac", status: phoneAudio.status) {
+          liveActivityRow(title: "Audio Sharing · Phone → Mac", symbol: AppFeature.audioSharing.symbol, status: phoneAudio.status, open: { navigation.openFeature(.audioSharing); openMain() }) {
             phoneAudio.stop()
+          }
+        }
+        if let screenMirroring, screenMirroring.active {
+          let status = screenMirroring.peer.map { "\($0.displayName) · \(screenMirroring.status)" } ?? screenMirroring.status
+          liveActivityRow(title: "Screen Mirroring", symbol: AppFeature.screenMirroring.symbol, status: status, open: { navigation.openFeature(.screenMirroring); openMain() }) {
+            screenMirroring.stop()
+          }
+        }
+        if let advanced, !advanced.runningSerials.isEmpty {
+          let runningNames = advanced.devices
+            .filter { advanced.runningSerials.contains($0.serial) }
+            .map(\.displayName)
+          let count = advanced.runningSerials.count
+          let status = runningNames.isEmpty
+            ? "Mirroring \(count) \(count == 1 ? "device" : "devices")"
+            : "\(runningNames.joined(separator: ", ")) · Active"
+          liveActivityRow(title: "Screen Mirroring · scrcpy", symbol: AppFeature.screenMirroring.symbol, status: status, open: { navigation.openFeature(.screenMirroring); openMain() }) {
+            for serial in advanced.runningSerials {
+              advanced.stopMirroring(serial: serial)
+            }
           }
         }
         if playback.showOnMac && playback.compactVisible {
@@ -243,11 +267,11 @@ struct CompanionView: View {
     }
   }
 
-  private func audioSharingLiveRow(title: String, status: String, stop: @escaping () -> Void) -> some View {
+  private func liveActivityRow(title: String, symbol: String, status: String, open: @escaping () -> Void, stop: @escaping () -> Void) -> some View {
     HStack(spacing: 8) {
-      Button { navigation.openFeature(.audioSharing); openMain() } label: {
+      Button(action: open) {
         VStack(alignment: .leading, spacing: 4) {
-          Label(title, systemImage: AppFeature.audioSharing.symbol)
+          Label(title, systemImage: symbol)
           Text(status).font(.caption).foregroundStyle(AniCePalette.secondaryText(colorScheme))
         }
         .frame(maxWidth: .infinity, alignment: .leading)

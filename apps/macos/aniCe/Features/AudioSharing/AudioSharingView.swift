@@ -68,12 +68,12 @@ struct AudioSharingView: View {
       note(text("listening_lan_auto_help"))
       if pauseStatus != nil || targetPhone == nil {
         Button(text("listening_open_devices"), action: openDevices)
-          .buttonStyle(AniCeButtonStyle(compact: true))
+          .buttonStyle(AniCeButtonStyle())
       } else if let targetPhone {
         Button(text(connecting ? "listening_lan_connecting" : "listening_lan_connect")) {
           if pauseStatus == nil { lan.connectAlongside(targetPhone) }
         }
-        .buttonStyle(AniCeButtonStyle(prominent: !connecting && !lan.verifyingConnection, compact: true))
+        .buttonStyle(AniCeButtonStyle(prominent: !connecting && !lan.verifyingConnection))
         .disabled(connecting || lan.verifyingConnection)
       }
     }
@@ -90,19 +90,19 @@ struct AudioSharingView: View {
       ListeningActionGroup {
         if model.busy && model.state == 0 {
           Button(text("listening_stopping")) {}.disabled(true)
-            .buttonStyle(AniCeButtonStyle(compact: true))
+            .buttonStyle(AniCeButtonStyle())
         } else if model.active || model.busy {
           Button(text("listening_stop")) { model.stop() }
-            .buttonStyle(AniCeButtonStyle(compact: true))
+            .buttonStyle(AniCeButtonStyle())
             .accessibilityIdentifier("listening.stop")
         } else if model.capturePrepared {
           Button(text("listening_start")) { model.start() }
-            .buttonStyle(AniCeButtonStyle(prominent: model.canStart, compact: true))
+            .buttonStyle(AniCeButtonStyle(prominent: model.canStart))
             .disabled(!model.canStart)
             .accessibilityIdentifier("listening.start")
         } else {
           Button(text("listening_prepare")) { model.prepareCapture() }
-            .buttonStyle(AniCeButtonStyle(prominent: model.canPrepare, compact: true))
+            .buttonStyle(AniCeButtonStyle(prominent: model.canPrepare))
             .disabled(!model.canPrepare)
             .accessibilityIdentifier("listening.prepare")
           if model.canPrepare {
@@ -110,7 +110,7 @@ struct AudioSharingView: View {
               if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") {
                 NSWorkspace.shared.open(url)
               }
-            }.buttonStyle(AniCeButtonStyle(compact: true))
+            }.buttonStyle(AniCeButtonStyle())
               .accessibilityIdentifier("listening.recording-settings")
           }
         }
@@ -140,11 +140,11 @@ struct AudioSharingView: View {
         .fixedSize(horizontal: false, vertical: true)
       if phoneAudio.active {
         Button(text("phone_audio_stop")) { phoneAudio.stop() }
-          .buttonStyle(AniCeButtonStyle(compact: true))
+          .buttonStyle(AniCeButtonStyle())
           .accessibilityIdentifier("phone-audio.stop")
       } else if phoneAudio.busy {
         Button(text("listening_stopping")) {}.disabled(true)
-          .buttonStyle(AniCeButtonStyle(compact: true))
+          .buttonStyle(AniCeButtonStyle())
       }
       VStack(alignment: .leading, spacing: 6) {
         Toggle(text("phone_audio_allow"), isOn: Binding(

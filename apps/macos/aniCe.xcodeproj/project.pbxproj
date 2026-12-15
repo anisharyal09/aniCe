@@ -16,6 +16,7 @@
 		EA010000000000000000000D /* MacScreenMirroringModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA010000000000000000000E; };
 		EA010000000000000000000F /* MacScreenMirroringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0100000000000000000010; };
 		EA0100000000000000000011 /* ScreenMirroringPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0100000000000000000012; };
+		EA0100000000000000000013 /* MacScreenMirroringNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0100000000000000000014; };
 		EA0200000000000000000001 /* AdbProcessRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000002; };
 		EA0200000000000000000003 /* AdbToolchain.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000004; };
 		EA0200000000000000000005 /* AdbDeviceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0200000000000000000006; };
@@ -262,6 +263,7 @@
 		EA010000000000000000000E /* MacScreenMirroringModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/ScreenMirroring/MacScreenMirroringModel.swift"; sourceTree = SOURCE_ROOT; };
 		EA0100000000000000000010 /* MacScreenMirroringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/ScreenMirroring/MacScreenMirroringTests.swift"; sourceTree = SOURCE_ROOT; };
 		EA0100000000000000000012 /* ScreenMirroringPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/ScreenMirroring/ScreenMirroringPlayback.swift"; sourceTree = SOURCE_ROOT; };
+		EA0100000000000000000014 /* MacScreenMirroringNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Features/ScreenMirroring/MacScreenMirroringNotifier.swift"; sourceTree = SOURCE_ROOT; };
 		EA0200000000000000000002 /* AdbProcessRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Infrastructure/ADB/AdbProcessRunner.swift"; sourceTree = SOURCE_ROOT; };
 		EA0200000000000000000004 /* AdbToolchain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Infrastructure/ADB/AdbToolchain.swift"; sourceTree = SOURCE_ROOT; };
 		EA0200000000000000000006 /* AdbDeviceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCe/Infrastructure/ADB/AdbDeviceMonitor.swift"; sourceTree = SOURCE_ROOT; };
@@ -744,6 +746,7 @@
 				EA0100000000000000000012 /* ScreenMirroringPlayback.swift */,
 				EA010000000000000000000C /* ScreenMirroringWindowController.swift */,
 				EA010000000000000000000E /* MacScreenMirroringModel.swift */,
+				EA0100000000000000000014 /* MacScreenMirroringNotifier.swift */,
 				EA0200000000000000000008 /* ScrcpyOptions.swift */,
 				EA020000000000000000000A /* ScrcpyLauncher.swift */,
 				EA020000000000000000000C /* MacAdvancedModel.swift */,
@@ -1147,6 +1150,7 @@
 				EA0100000000000000000011 /* ScreenMirroringPlayback.swift in Sources */,
 				EA010000000000000000000B /* ScreenMirroringWindowController.swift in Sources */,
 				EA010000000000000000000D /* MacScreenMirroringModel.swift in Sources */,
+				EA0100000000000000000013 /* MacScreenMirroringNotifier.swift in Sources */,
 				EA0200000000000000000001 /* AdbProcessRunner.swift in Sources */,
 				EA0200000000000000000003 /* AdbToolchain.swift in Sources */,
 				EA0200000000000000000005 /* AdbDeviceMonitor.swift in Sources */,

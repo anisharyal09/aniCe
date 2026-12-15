@@ -127,7 +127,7 @@ private object GuideCatalog {
             title = "Advanced: scrcpy (USB & Wireless ADB)",
             summary = "Optional ADB mirroring in a separate Mac window with 1:1 touch, smooth scrolling, and audio.",
             iconRes = R.drawable.ic_settings,
-            body = "Enable Show Advanced tools in sidebar under Mac Settings → General → Advanced, or open Advanced from Mac Features → Screen Mirroring. aniCe detects an existing scrcpy + adb installation on your Mac or downloads the latest official release with SHA-256 verification.\n\nOn this phone, enable Developer options → USB debugging (or Wireless debugging on Android 11+), then connect over USB or pair over Wi-Fi from Mac Advanced. Once ready, you can also start or stop scrcpy directly from this phone’s Screen Mirroring panel.\n\nTransport security: scrcpy uses ADB rather than aniCe’s built-in LAN encryption. Direct USB uses per-host RSA authorization, Android 11+ Wireless Debugging (Pair over Wi-Fi…) uses ADB TLS encryption, and Use wirelessly (adb tcpip 5555) uses unencrypted local TCP ADB—only use that mode on trusted private Wi-Fi. Built-in Screen Mirroring always stays inside aniCe’s end-to-end encrypted LAN session.",
+            body = "Enable Show Advanced tools in sidebar under Mac Settings → Features → Advanced, or open Advanced from Mac Features → Screen Mirroring. aniCe detects an existing scrcpy + adb installation on your Mac or downloads the latest official release with SHA-256 verification.\n\nOn this phone, enable Developer options → USB debugging (or Wireless debugging on Android 11+), then connect over USB or pair over Wi-Fi from Mac Advanced. Once ready, you can also start or stop scrcpy directly from this phone’s Screen Mirroring panel, and active sessions show a notification with a Stop button.\n\nTransport security: scrcpy uses ADB rather than aniCe’s built-in LAN encryption. Direct USB uses per-host RSA authorization, Android 11+ Wireless Debugging (Pair over Wi-Fi…) uses ADB TLS encryption, and Use wirelessly (adb tcpip 5555) uses unencrypted local TCP ADB—only use that mode on trusted private Wi-Fi. Built-in Screen Mirroring always stays inside aniCe’s end-to-end encrypted LAN session.",
         ),
         GuideTopicEntry(
             topic = GuideTopic.MessagesAndSms,
@@ -159,16 +159,16 @@ private object GuideCatalog {
         ),
         GuideTopicEntry(
             topic = GuideTopic.CompanionAndShortcuts,
-            title = "Menu bar, Favourites & Settings",
+            title = "Menu bar, Quick access & Settings",
             summary = if (BuildConfig.IN_APP_UPDATES_ENABLED)
-                "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, themes, and updates."
+                "Quick access, sidebar/menu-bar pins, global shortcuts, themes, and updates."
             else
-                "Sidebar/menu-bar pins, Favourites reordering, global shortcuts, and themes.",
-            iconRes = R.drawable.ic_star,
+                "Quick access, sidebar/menu-bar pins, global shortcuts, and themes.",
+            iconRes = R.drawable.ic_features,
             body = if (BuildConfig.IN_APP_UPDATES_ENABLED)
-                "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. On Mac, Settings → General → Startup offers an opt-in Open aniCe at login toggle. In Settings → Updates, What’s new shows offline highlights for the installed build when available. You can also check manually, choose automatic checks or opt into betas. Review release notes before installing."
+                "Long-press a tool on the phone or right-click on Mac to add it to Quick access or reorder the list. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. On Mac, Settings → General → Startup offers an opt-in Open aniCe at login toggle. In Settings → Updates, What’s new shows offline highlights for the installed build when available. You can also check manually, choose automatic checks or opt into betas. Review release notes before installing."
             else
-                "Star tools to add them to Favourites. To reorder, right-click on Mac or long-press on the phone. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. On Mac, Settings → General → Startup offers an opt-in Open aniCe at login toggle. Android store builds update through your app store. When available, Settings → Updates → What’s new shows offline highlights for the installed build. On Mac, Settings → Updates also lets you check manually, choose automatic checks or opt into betas.",
+                "Long-press a tool on the phone or right-click on Mac to add it to Quick access or reorder the list. Mac feature menus also pin tools separately to the sidebar or menu bar. Closing the Mac window leaves its menu-bar companion running.\n\nMac Settings → Shortcuts shows the current bindings for Clipboard tray, Floating Key and Floating Key active typing. Use Settings → Appearance for theme and text size. On Mac, Settings → General → Startup offers an opt-in Open aniCe at login toggle. Android store builds update through your app store. When available, Settings → Updates → What’s new shows offline highlights for the installed build. On Mac, Settings → Updates also lets you check manually, choose automatic checks or opt into betas.",
         ),
     )
 }

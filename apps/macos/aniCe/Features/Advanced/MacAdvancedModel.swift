@@ -44,6 +44,15 @@ import Observation
   var options: ScrcpyOptions {
     didSet { options.save(to: storage) }
   }
+  private static let allowRemoteKey = "advanced.allowRemoteScrcpy"
+  var allowRemoteScrcpy: Bool {
+    didSet {
+      storage.set(allowRemoteScrcpy, forKey: Self.allowRemoteKey)
+      broadcastRemoteStatusIfSubscribed()
+    }
+  }
+  var onScrcpyStarted: (String, String, Bool) -> Void = { _, _, _ in }
+  var onScrcpyEnded: (String) -> Void = { _ in }
 
   @ObservationIgnored private var isVisible = false
   @ObservationIgnored private var isMirroringVisible = false
@@ -73,15 +82,17 @@ import Observation
     self.wirelessBrowser = AdbWirelessDiscoveryBrowser()
     self.deviceTracker = AdbDeviceTracker()
     self.options = ScrcpyOptions.load(from: storage)
+    self.allowRemoteScrcpy = storage.object(forKey: Self.allowRemoteKey) as? Bool ?? true
 
     self.launcher.onSessionEnded = { [weak self] exit in
       guard let self else { return }
       self.runningSerials = self.launcher.runningSerials
-      self.launchedModelsBySerial.removeValue(forKey: exit.serial)
+      let endedModel = self.launchedModelsBySerial.removeValue(forKey: exit.serial)
       if let message = exit.errorMessage {
         self.launchError = message
       }
-      self.broadcastRemoteStatusIfSubscribed()
+      self.onScrcpyEnded(exit.serial)
+      self.pushActiveScrcpyStatus(forAndroidModel: endedModel)
     }
     self.wirelessBrowser.onEndpointsChanged = { [weak self] endpoints in
       self?.discoveredEndpoints = endpoints
@@ -119,10 +130,12 @@ import Observation
       ) { [weak self] _ in
         Task { @MainActor [weak self] in
           guard let self else { return }
+          let stoppedSerials = Array(self.runningSerials)
           self.launcher.stopAll()
           self.runningSerials = []
           self.launchedModelsBySerial.removeAll()
-          self.broadcastRemoteStatusIfSubscribed()
+          for serial in stoppedSerials { self.onScrcpyEnded(serial) }
+          self.pushActiveScrcpyStatus(forAndroidModel: nil)
         }
       }
     }
@@ -372,7 +385,8 @@ import Observation
       try launcher.launch(device: device, installation: installed, options: options)
       runningSerials = launcher.runningSerials
       if let model = device.model { launchedModelsBySerial[device.serial] = model }
-      broadcastRemoteStatusIfSubscribed()
+      onScrcpyStarted(device.displayName, device.serial, false)
+      pushActiveScrcpyStatus(forAndroidModel: device.model)
     } catch {
       launchError = error.localizedDescription
     }
@@ -381,8 +395,9 @@ import Observation
   func stopMirroring(serial: String) {
     launcher.stop(serial: serial)
     runningSerials = launcher.runningSerials
-    launchedModelsBySerial.removeValue(forKey: serial)
-    broadcastRemoteStatusIfSubscribed()
+    let stoppedModel = launchedModelsBySerial.removeValue(forKey: serial)
+    onScrcpyEnded(serial)
+    pushActiveScrcpyStatus(forAndroidModel: stoppedModel)
   }
 
   // MARK: - Remote scrcpy (Android -> Mac over encrypted Bluetooth or LAN)
@@ -517,6 +532,13 @@ import Observation
     guard advancedToolsEnabled else {
       return .status(state: .disabled, transport: .none, detail: "")
     }
+    if action == .start && !allowRemoteScrcpy {
+      return .status(
+        state: .unavailable,
+        transport: .none,
+        detail: "Remote scrcpy start is disabled on your Mac."
+      )
+    }
     await prepareRemoteProbe()
     guard let installed = installation else {
       return .status(state: .disabled, transport: .none, detail: "")
@@ -535,11 +557,19 @@ import Observation
       for serial in matchingRunning {
         launcher.stop(serial: serial)
         launchedModelsBySerial.removeValue(forKey: serial)
+        onScrcpyEnded(serial)
       }
       runningSerials = launcher.runningSerials
       return buildRemoteStatus(forAndroidModel: model)
 
     case .start:
+      guard allowRemoteScrcpy else {
+        return .status(
+          state: .unavailable,
+          transport: .none,
+          detail: "Remote scrcpy start is disabled on your Mac."
+        )
+      }
       guard let device = resolveMatchingDevice(
         forAndroidModel: model,
         preferredTransport: preferredTransport,
@@ -560,6 +590,7 @@ import Observation
         try launcher.launch(device: device, installation: installed, options: options)
         runningSerials = launcher.runningSerials
         if let deviceModel = device.model { launchedModelsBySerial[device.serial] = deviceModel }
+        onScrcpyStarted(device.displayName, device.serial, true)
         return .status(state: .running, transport: transport, detail: "", availableTransports: available)
       } catch {
         launchError = error.localizedDescription
@@ -570,6 +601,19 @@ import Observation
           availableTransports: available
         )
       }
+    }
+  }
+
+  private func pushActiveScrcpyStatus(forAndroidModel model: String?) {
+    if !remoteModelsByTransport.isEmpty {
+      broadcastRemoteStatusIfSubscribed()
+      return
+    }
+    guard advancedToolsEnabled, installation != nil, !remoteLinks.isEmpty else { return }
+    for (transport, channel) in remoteLinks {
+      let peerModel = model ?? channel.descriptor.peer.deviceName
+      sendRemote(buildRemoteStatus(forAndroidModel: peerModel), on: channel)
+      _ = transport
     }
   }
 
@@ -674,9 +718,11 @@ import Observation
     refreshTask = nil
     invalidate()
     wirelessBrowser.stop()
+    let stoppedSerials = Array(runningSerials)
     launcher.stopAll()
     runningSerials = []
     launchedModelsBySerial.removeAll()
+    for serial in stoppedSerials { onScrcpyEnded(serial) }
     if let sleepObserver {
       NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver)
       self.sleepObserver = nil
