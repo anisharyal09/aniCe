@@ -100,7 +100,7 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                                 TextButton(onClick = { navigation.select(AppDestination.Features, false) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                     modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
-                                    Icon(painterResource(R.drawable.ic_star), contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(painterResource(R.drawable.ic_features), contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Add shortcuts")
                                 }
@@ -109,7 +109,7 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                                     Text("Quick access", style = MaterialTheme.typography.titleSmall)
                                     FlowRow(Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         favourites.forEach { feature ->
                                             OutlinedButton(onClick = { navigation.openFeature(feature) },
                                                 shape = MaterialTheme.shapes.small,

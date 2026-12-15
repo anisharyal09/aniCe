@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Presents feature destinations and favourites using application-owned feature state.
+// Presents feature destinations and panels using application-owned feature state.
 package io.github.anisharyal09.anice.app
 
 import androidx.compose.foundation.*
@@ -36,16 +36,15 @@ fun FeaturesScreen(
     peers: List<PeerTrustRecord>,
     navigation: AppNavigation,
     onChooseFiles: () -> Unit,
-    favouritesOnly: Boolean = false,
     trustedPeersLoaded: Boolean = false,
 ) {
     val panel = navigation.featurePanel
-    if (!favouritesOnly && panel == AppFeature.Sms) {
+    if (panel == AppFeature.Sms) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(panel.label, style = MaterialTheme.typography.titleMedium)
             io.github.anisharyal09.anice.features.sms.SmsView(session.sms, peers, Modifier.weight(1f))
         }
-    } else if (!favouritesOnly && (panel == AppFeature.Playback || panel == AppFeature.Files || panel == AppFeature.Clipboard)) {
+    } else if (panel == AppFeature.Playback || panel == AppFeature.Files || panel == AppFeature.Clipboard) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(panel.label, style = MaterialTheme.typography.titleMedium)
             if (panel == AppFeature.Playback) io.github.anisharyal09.anice.features.nowplaying.MediaView(session.media)
@@ -54,7 +53,7 @@ fun FeaturesScreen(
             else io.github.anisharyal09.anice.features.transfer.TransferView(
                 session.transfer, onChooseFiles, peers = peers)
         }
-    } else if (!favouritesOnly && panel == AppFeature.ScreenMirroring) {
+    } else if (panel == AppFeature.ScreenMirroring) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(panel.label, style = MaterialTheme.typography.titleMedium)
@@ -62,7 +61,7 @@ fun FeaturesScreen(
                 navigation.select(AppDestination.Devices, unpaired = peers.none { it.active && it.peer.platform == "macos" })
             }
         }
-    } else if (!favouritesOnly && panel == AppFeature.AudioSharing) {
+    } else if (panel == AppFeature.AudioSharing) {
         val trustedMacs = peers.filter { it.active && it.peer.platform == "macos" }.map { it.peer }
         val target = session.selected ?: session.lan.selected
         val targetMac = trustedMacs.firstOrNull {
@@ -87,7 +86,7 @@ fun FeaturesScreen(
                 openDevices = { navigation.select(AppDestination.Devices, unpaired = trustedMacs.isEmpty()) },
             )
         }
-    } else if (!favouritesOnly && panel == AppFeature.PhoneInput) {
+    } else if (panel == AppFeature.PhoneInput) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(panel.label, style = MaterialTheme.typography.titleMedium)
             io.github.anisharyal09.anice.features.phoneinput.PhoneInputView(
@@ -103,7 +102,7 @@ fun FeaturesScreen(
                 },
             )
         }
-    } else if (!favouritesOnly && panel == AppFeature.DeskDeck) {
+    } else if (panel == AppFeature.DeskDeck) {
         val activeDeskDeckMac = session.deskDeck.peer ?: session.selected
         val controlMacReady = activeDeskDeckMac != null &&
             session.selected == activeDeskDeckMac &&
@@ -129,40 +128,28 @@ fun FeaturesScreen(
             )
         }
     } else {
-        val features = if (favouritesOnly) AppFeature.favourites(navigation.favouriteFeatures)
-            else AppFeature.ordered(navigation.featureOrder)
+        val features = AppFeature.ordered(navigation.featureOrder)
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (favouritesOnly) "Favourites" else "Features", style = MaterialTheme.typography.titleMedium)
-                    Text(if (favouritesOnly) "Your selected shortcuts. Long-press a row to change its order." else "Open a feature, star it for quick access, or long-press to reorder.",
+                    Text("Features", style = MaterialTheme.typography.titleMedium)
+                    Text("Open a feature, or long-press to reorder or manage Quick access.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (favouritesOnly && features.isEmpty()) Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("No favourites yet", style = MaterialTheme.typography.titleSmall)
-                        Text("Choose the features you want to keep close.", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { navigation.select(AppDestination.Features, peers.isEmpty()) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Choose favourites")
-                        }
-                    }
                 }
                 Spacer(Modifier.height(12.dp))
             }
             itemsIndexed(features, key = { _, feature -> feature.name }) { index, feature ->
                 FeatureEntry(feature, AppFeature.favourites(navigation.favouriteFeatures).contains(feature),
                     status = featureStatus(feature, session, peers),
-                    onFavourite = { navigation.favouriteFeatures = feature.toggled(navigation.favouriteFeatures) },
+                    onQuickAccess = { navigation.favouriteFeatures = feature.toggled(navigation.favouriteFeatures) },
                     onClick = { navigation.openFeature(feature) },
                     onMove = { offset ->
-                        if (favouritesOnly) navigation.favouriteFeatures = AppFeature.moved(feature, features, offset)
-                        else navigation.featureOrder = AppFeature.moved(feature, features, offset)
+                        navigation.featureOrder = AppFeature.moved(feature, features, offset)
                     },
                     canMoveUp = index > 0,
                     canMoveDown = index < features.lastIndex)
             }
-            if (!favouritesOnly) {
-                item(key = "more-built-in") {
+            item(key = "more-built-in") {
                     Box(
                         Modifier.fillMaxWidth().padding(top = 16.dp),
                         contentAlignment = Alignment.Center,
@@ -203,7 +190,6 @@ fun FeaturesScreen(
                             )
                         }
                     }
-                }
             }
         }
     }
@@ -211,8 +197,8 @@ fun FeaturesScreen(
 
 @Composable
 internal fun FeatureEntry(
-    feature: AppFeature, favourite: Boolean, status: String,
-    onFavourite: () -> Unit, onClick: () -> Unit, onMove: (Int) -> Unit,
+    feature: AppFeature, inQuickAccess: Boolean, status: String,
+    onQuickAccess: () -> Unit, onClick: () -> Unit, onMove: (Int) -> Unit,
     canMoveUp: Boolean, canMoveDown: Boolean,
 ) {
     var actionsExpanded by remember(feature) { mutableStateOf(false) }
@@ -245,13 +231,6 @@ internal fun FeatureEntry(
                     Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
-                // The star owns its click independently of the enclosing row’s open action.
-                IconButton(onClick = onFavourite, modifier = Modifier.semantics {
-                    contentDescription = (if (favourite) "Remove " else "Add ") + feature.label + (if (favourite) " from favourites" else " to favourites")
-                }) {
-                    Icon(painterResource(if (favourite) R.drawable.ic_star_filled else R.drawable.ic_star), contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                }
                 Icon(painterResource(R.drawable.ic_chevron_forward), contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
             }
@@ -262,8 +241,8 @@ internal fun FeatureEntry(
             if (canMoveDown) DropdownMenuItem(text = { Text("Move down") }, onClick = { actionsExpanded = false; onMove(1) })
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text(if (favourite) "Remove from Favourites" else "Add to Favourites") },
-                onClick = { actionsExpanded = false; onFavourite() }
+                text = { Text(if (inQuickAccess) "Remove from Quick access" else "Add to Quick access") },
+                onClick = { actionsExpanded = false; onQuickAccess() }
             )
         }
     }

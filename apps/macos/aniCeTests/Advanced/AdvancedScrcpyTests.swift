@@ -334,7 +334,7 @@ final class AdvancedScrcpyTests: XCTestCase {
   }
 
   @MainActor func testAdvancedDestinationAndSettingsCategory() {
-    XCTAssertEqual(MacSettingsCategory.category(for: "advanced"), .general)
+    XCTAssertEqual(MacSettingsCategory.category(for: "advanced"), .features)
     XCTAssertEqual(AppDestination.advanced.symbol, "wrench.and.screwdriver")
     XCTAssertFalse(AppDestination.primary.contains(.advanced))
     let navigation = ConnectionNavigation()

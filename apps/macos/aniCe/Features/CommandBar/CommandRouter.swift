@@ -470,7 +470,6 @@ enum MinimizeWindowOutcome: Equatable {
       ("open.audio", "open audio", ["audio", "listen"], "Open Audio Sharing", "headphones", 60),
       ("open.overview", "open overview", ["overview", "home"], "Open Overview", "house", 58),
       ("open.features", "open features", ["features"], "Open Features", "square.grid.2x2", 56),
-      ("open.favourites", "open favourites", ["favourites", "favorites"], "Open Favourites", "star", 54),
       ("open.settings", "open settings", ["settings"], "Open Settings", "gearshape", 52),
       ("open.about", "open about", ["about"], "Open About", "info.circle", 40),
       ("pair", "pair", ["pairing"], "Pair a Phone", "qrcode", androidPeers.isEmpty ? 95 : 63),
@@ -931,9 +930,6 @@ enum MinimizeWindowOutcome: Equatable {
     case "open.features":
       navigation.select(.features); openMainWindow()
       return .completed(CommandResult(title: "Opened Features", disposition: .dismiss))
-    case "open.favourites":
-      navigation.select(.favourites); openMainWindow()
-      return .completed(CommandResult(title: "Opened Favourites", disposition: .dismiss))
     case "open.settings":
       navigation.select(.settings); openMainWindow()
       return .completed(CommandResult(title: "Opened Settings", disposition: .dismiss))

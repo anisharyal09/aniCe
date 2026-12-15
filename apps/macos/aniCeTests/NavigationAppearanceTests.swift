@@ -420,7 +420,7 @@ extension SessionTests {
   }
 
   @MainActor func testWorkspaceNavigationExposesSectionsAndRetainsSecurityContext() {
-    XCTAssertEqual(AppDestination.primary, [.home, .devices, .features, .favourites, .settings, .about])
+    XCTAssertEqual(AppDestination.primary, [.home, .devices, .features, .settings, .about])
     let navigation = ConnectionNavigation()
     navigation.show(.devices, peer: "phone-b", route: .pairing)
     XCTAssertEqual(navigation.destination, .devices)
@@ -452,7 +452,7 @@ extension SessionTests {
     let navigation = ConnectionNavigation()
     navigation.focusedPeer = "phone-a"
     navigation.diagnostics = true
-    for origin in [AppDestination.home, .features, .favourites] {
+    for origin in [AppDestination.home, .features] {
       for feature in AppFeature.allCases {
         navigation.show(origin)
         navigation.openFeature(feature)
@@ -516,10 +516,10 @@ extension SessionTests {
     navigation.automaticAfterPairing = false
     navigation.automaticLanAfterPairing = false
     XCTAssertFalse(navigation.canGoBack)
-    navigation.select(.favourites)
+    navigation.select(.devices)
     navigation.openFeature(.files)
     navigation.goBack()
-    XCTAssertEqual(navigation.destination, .favourites)
+    XCTAssertEqual(navigation.destination, .devices)
     XCTAssertNil(navigation.featurePanel)
     navigation.goForward()
     XCTAssertEqual(navigation.featurePanel, .files)
@@ -829,7 +829,7 @@ private final class FlippedSettingsDocument: NSView {
   func testCompactSidebarFitsAllLabelsAndBrandingAtSupportedTextSizes() {
     let scales = [0.8, 1.0, 1.2]
     XCTAssertEqual(scales.count, 3)
-    XCTAssertEqual(AppDestination.primary.count, 6)
+    XCTAssertEqual(AppDestination.primary.count, 5)
     for scale in scales {
       let minimum = MainWindowSizing.sidebarMinimumWidth(fontScale: scale)
       let preferred = minimum + MainWindowSizing.sidebarBreathingRoom
@@ -1615,7 +1615,7 @@ final class BetaUpdatePreferenceTests: XCTestCase {
     defer { defaults.removePersistentDomain(forName: name) }
     defaults.set(1.2, forKey: "ui.fontScale")
 
-    XCTAssertEqual(AppDestination.primary, [.home, .devices, .features, .favourites, .settings, .about])
+    XCTAssertEqual(AppDestination.primary, [.home, .devices, .features, .settings, .about])
 
     let navigation = ConnectionNavigation()
     navigation.openFeature(.files)
@@ -1664,56 +1664,49 @@ final class BetaUpdatePreferenceTests: XCTestCase {
         XCTAssertFalse(inlineText.contains("How Control Android works"))
       }
 
-      for favouritesOnly in [false, true] {
-        let featNav = ConnectionNavigation()
-        featNav.select(favouritesOnly ? .favourites : .features)
-        let featuresView = FeaturesView(
-          playback: MacPlaybackModel(),
-          transfer: transfer,
-          clipboard: clipboard,
-          findDevice: findDevice,
-          sms: sms,
-          keyboardTrackpad: keyboard,
-          smsPreferences: smsPrefs,
-          findNotifier: nil,
-          peers: [],
-          edgeDrop: edgeDrop,
-          audioSharing: MacAudioSharingModel(preferences: nil),
-          phoneAudio: MacPhoneAudioModel(preferences: nil),
-          screenMirroring: MacScreenMirroringModel(),
-          lan: MacLanSessionModel(identity: IdentityService(storage: PairingMemoryIdentity(),
-            deviceName: "Fixture Mac", tagPrefix: "test-nav"),
-            peers: SessionPeerReservation(), store: { throw SessionFailure.cancelled }),
-          selectedPhone: nil,
-          connectionPause: MacConnectionPauseModel(),
-          navigation: featNav,
-          favouritesOnly: favouritesOnly
-        )
-        .frame(width: 720, height: 820)
-        .background(AniCePalette.background(scheme))
-        .environment(\.colorScheme, scheme)
-        .defaultAppStorage(defaults)
+      let featNav = ConnectionNavigation()
+      featNav.select(.features)
+      let featuresView = FeaturesView(
+        playback: MacPlaybackModel(),
+        transfer: transfer,
+        clipboard: clipboard,
+        findDevice: findDevice,
+        sms: sms,
+        keyboardTrackpad: keyboard,
+        smsPreferences: smsPrefs,
+        findNotifier: nil,
+        peers: [],
+        edgeDrop: edgeDrop,
+        audioSharing: MacAudioSharingModel(preferences: nil),
+        phoneAudio: MacPhoneAudioModel(preferences: nil),
+        screenMirroring: MacScreenMirroringModel(),
+        lan: MacLanSessionModel(identity: IdentityService(storage: PairingMemoryIdentity(),
+          deviceName: "Fixture Mac", tagPrefix: "test-nav"),
+          peers: SessionPeerReservation(), store: { throw SessionFailure.cancelled }),
+        selectedPhone: nil,
+        connectionPause: MacConnectionPauseModel(),
+        navigation: featNav
+      )
+      .frame(width: 720, height: 820)
+      .background(AniCePalette.background(scheme))
+      .environment(\.colorScheme, scheme)
+      .defaultAppStorage(defaults)
 
-        let featHost = NSHostingView(rootView: featuresView)
-        featHost.frame.size = CGSize(width: 720, height: 820)
-        featHost.layoutSubtreeIfNeeded()
-        XCTAssertNotNil(featHost.bitmapImageRepForCachingDisplay(in: featHost.bounds))
-        if uiInspectionAvailable(featHost, "Features view checks") {
-          let featText = try recognizedText(featHost)
-          if favouritesOnly {
-            XCTAssertFalse(featText.contains("Open aniCe Guide"))
-          } else {
-            XCTAssertTrue(featText.contains("Open aniCe Guide"))
-          }
-        }
-        if !favouritesOnly, let path = ProcessInfo.processInfo.environment["ANICE_REVIEW_RENDER_DIR"] {
-          let directory = URL(fileURLWithPath: path, isDirectory: true)
-          try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-          let bitmap = try XCTUnwrap(featHost.bitmapImageRepForCachingDisplay(in: featHost.bounds))
-          featHost.cacheDisplay(in: featHost.bounds, to: bitmap)
-          let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-          try data.write(to: directory.appendingPathComponent("mac-features-\(scheme).png"))
-        }
+      let featHost = NSHostingView(rootView: featuresView)
+      featHost.frame.size = CGSize(width: 720, height: 820)
+      featHost.layoutSubtreeIfNeeded()
+      XCTAssertNotNil(featHost.bitmapImageRepForCachingDisplay(in: featHost.bounds))
+      if uiInspectionAvailable(featHost, "Features view checks") {
+        let featText = try recognizedText(featHost)
+        XCTAssertTrue(featText.contains("Open aniCe Guide"))
+      }
+      if let path = ProcessInfo.processInfo.environment["ANICE_REVIEW_RENDER_DIR"] {
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let bitmap = try XCTUnwrap(featHost.bitmapImageRepForCachingDisplay(in: featHost.bounds))
+        featHost.cacheDisplay(in: featHost.bounds, to: bitmap)
+        let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        try data.write(to: directory.appendingPathComponent("mac-features-\(scheme).png"))
       }
 
       let entries = GuideTopicEntry.allEntries

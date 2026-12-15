@@ -205,7 +205,10 @@ struct MainWindowView: View {
         VStack(alignment: .leading, spacing: 0) {
           Text("Workspace").font(.system(size: 11 * fontScale)).foregroundStyle(AniCePalette.secondaryText(colorScheme))
             .padding(.horizontal, MainWindowSizing.sidebarInset).padding(.bottom, 12)
-          ForEach([AppDestination.home, .devices, .features, .favourites]) { sidebarItem($0) }
+          ForEach([AppDestination.home, .devices, .features]) { sidebarItem($0) }
+          if advancedToolsEnabled {
+            sidebarItem(.advanced)
+          }
           if !pinnedFeatures.isEmpty {
             Text("Pinned").font(.system(size: 11 * fontScale))
               .foregroundStyle(AniCePalette.secondaryText(colorScheme))
@@ -223,9 +226,6 @@ struct MainWindowView: View {
         }
       }
       Spacer(minLength: 24)
-      if advancedToolsEnabled {
-        sidebarItem(.advanced)
-      }
       sidebarItem(.settings)
       sidebarItem(.about)
     }
@@ -329,8 +329,7 @@ struct MainWindowView: View {
     switch navigation.destination {
     case .home: homeContent
     case .devices: devicesContent
-    case .features: featureDestination(favouritesOnly: false)
-    case .favourites: featureDestination(favouritesOnly: true)
+    case .features: featureDestination()
     case .advanced:
       AdvancedView(
         model: advanced,
@@ -378,7 +377,7 @@ struct MainWindowView: View {
   }
 
   private var currentGuideTopic: GuideTopic? {
-    if (navigation.destination == .features || navigation.destination == .favourites),
+    if navigation.destination == .features,
        let feature = navigation.featurePanel {
       switch feature {
       case .keyboardTrackpad: return .controlAndroidAndFloatingKey
@@ -392,7 +391,7 @@ struct MainWindowView: View {
       }
     }
     switch navigation.destination {
-    case .home, .features, .favourites, .about, .guide: return nil
+    case .home, .features, .about, .guide: return nil
     case .advanced: return .advancedScrcpy
     case .devices: return .pairingAndConnection
     case .settings:
@@ -418,7 +417,7 @@ struct MainWindowView: View {
     }
   }
 
-  private func featureDestination(favouritesOnly: Bool) -> some View {
+  private func featureDestination() -> some View {
     FeaturesView(playback: playback, transfer: transfer, clipboard: clipboard, findDevice: findDevice,
       sms: sms, keyboardTrackpad: keyboardTrackpad, smsPreferences: smsPreferences,
       findNotifier: findNotifier, peers: pairing.peers, edgeDrop: edgeDrop,
@@ -428,7 +427,7 @@ struct MainWindowView: View {
       lan: lan,
       selectedPhone: session.authenticatedPeer ?? lan.selectedPeer ?? session.selectedPeer,
       connectionPause: connectionPause,
-      navigation: navigation, favouritesOnly: favouritesOnly,
+      navigation: navigation,
       advanced: advanced,
       onOpenAdvancedScrcpy: {
         advancedToolsEnabled = true

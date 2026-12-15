@@ -500,7 +500,7 @@ final class CommandBarTests: XCTestCase {
     nav.openFeature(.messages)
     XCTAssertTrue(nav.isFeaturePanelVisible)
     nav.selectAdjacent(offset: 1)
-    XCTAssertEqual(nav.destination, .favourites)
+    XCTAssertEqual(nav.destination, .settings)
     XCTAssertFalse(nav.isFeaturePanelVisible)
 
     nav.openGuide(nil)

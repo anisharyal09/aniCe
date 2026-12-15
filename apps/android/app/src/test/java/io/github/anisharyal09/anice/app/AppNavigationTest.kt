@@ -185,7 +185,7 @@ class AppNavigationTest {
         assertNull(restoredEmpty!!.focusedPeer)
     }
     @Test fun featuresBackAndSavedWorkspacePreserveOtherRoutes() {
-        assertEquals(listOf("Home", "Devices", "Features", "Favourites", "Settings"), AppDestination.primary.map { it.label })
+        assertEquals(listOf("Home", "Features", "Devices", "Settings"), AppDestination.primary.map { it.label })
         val state=AppNavigation(AppDestination.Features,DeviceRoute.Discovery,"mac-x")
         state.openFeature(AppFeature.DeskDeck)
         val scope=androidx.compose.runtime.saveable.SaverScope { true }
@@ -269,7 +269,7 @@ class AppNavigationTest {
 
     @Test fun featurePanelsReturnToTheirOwnSectionAndSurviveRestoration() {
         val scope = androidx.compose.runtime.saveable.SaverScope { true }
-        for (origin in listOf(AppDestination.Home, AppDestination.Features, AppDestination.Favourites)) {
+        for (origin in listOf(AppDestination.Home, AppDestination.Features)) {
             for (feature in AppFeature.entries) {
                 val state = AppNavigation(origin, DeviceRoute.Discovery, "mac-a")
                 state.openFeature(feature)
@@ -289,6 +289,8 @@ class AppNavigationTest {
         }
         val older = AppNavigation.saver.restore(listOf("Features", "Overview", "", "Overview", "false", "false", ""))!!
         assertNull(older.featurePanel)
+        val retiredFavourites = AppNavigation.saver.restore(listOf("Favourites", "Overview", "", "Overview", "false", "false", ""))!!
+        assertEquals(AppDestination.Home, retiredFavourites.destination)
     }
 
     @Test fun retiredFindLauncherMigratesShortcutsOnceAtTheirFirstSavedPosition() {
@@ -342,7 +344,7 @@ class AppNavigationTest {
 
     @Test fun legacyFindRoutesRedirectToDeskDeckWithoutLosingBackOriginOrPeerContext() {
         val scope = androidx.compose.runtime.saveable.SaverScope { true }
-        for (origin in listOf(AppDestination.Home, AppDestination.Features, AppDestination.Favourites)) {
+        for (origin in listOf(AppDestination.Home, AppDestination.Features)) {
             for (legacyDetails in listOf("true", "false")) {
                 val restored = AppNavigation.saver.restore(listOf(
                     "Features", "Discovery", "mac-a", "Identity", "true", legacyDetails,

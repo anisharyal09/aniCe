@@ -488,12 +488,10 @@ private struct AniCeNavigationCommands: Commands {
         .keyboardShortcut("2", modifiers: .command)
       Button("Features") { Task { @MainActor in nav.select(.features) } }
         .keyboardShortcut("3", modifiers: .command)
-      Button("Favourites") { Task { @MainActor in nav.select(.favourites) } }
-        .keyboardShortcut("4", modifiers: .command)
       Button("Settings") { Task { @MainActor in nav.select(.settings) } }
-        .keyboardShortcut("5", modifiers: .command)
+        .keyboardShortcut("4", modifiers: .command)
       Button("About") { Task { @MainActor in nav.select(.about) } }
-        .keyboardShortcut("6", modifiers: .command)
+        .keyboardShortcut("5", modifiers: .command)
       Divider()
       Button("Next Section") { Task { @MainActor in nav.selectAdjacent(offset: 1) } }
         .keyboardShortcut(.tab, modifiers: .control)

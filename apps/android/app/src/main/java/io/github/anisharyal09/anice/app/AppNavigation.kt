@@ -5,8 +5,8 @@ package io.github.anisharyal09.anice.app
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
 
-enum class AppDestination(val label: String) { Home("Home"), Devices("Devices"), Features("Features"), Favourites("Favourites"), Settings("Settings"), About("About"), Guide("Guide");
-    companion object { val primary = listOf(Home, Devices, Features, Favourites, Settings) }
+enum class AppDestination(val label: String) { Home("Home"), Devices("Devices"), Features("Features"), Settings("Settings"), About("About"), Guide("Guide");
+    companion object { val primary = listOf(Home, Features, Devices, Settings) }
 }
 enum class DeviceRoute { Overview, Pairing, Discovery }
 enum class SettingsRoute { Overview, Identity, NotificationApps, About }
@@ -132,7 +132,7 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
     fun openFeature(feature: AppFeature) {
         if (destination != AppDestination.Features || featurePanel == null) {
             featureOrigin = when (destination) {
-                AppDestination.Home, AppDestination.Favourites -> destination
+                AppDestination.Home -> destination
                 else -> AppDestination.Features
             }
         }
@@ -167,7 +167,7 @@ class AppNavigation(destination: AppDestination = AppDestination.Home,
         }
         if (page == AppDestination.About && destination != AppDestination.About) aboutOrigin = destination
         destination = page
-        if (page == AppDestination.Features || page == AppDestination.Favourites) {
+        if (page == AppDestination.Features) {
             featurePanel = null
         }
         if (page == AppDestination.Home) route = DeviceRoute.Overview

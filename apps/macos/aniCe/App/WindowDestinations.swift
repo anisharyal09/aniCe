@@ -728,24 +728,6 @@ extension MainWindowView {
                     .toggleStyle(AniCePreferenceToggleStyle(description: "Enable on both devices to use Wi-Fi."))
                     .padding(.vertical, 10)
                 }
-                preferenceSection("Advanced", id: "advanced") {
-                  VStack(alignment: .leading, spacing: 6) {
-                    Toggle("Show Advanced tools in sidebar", isOn: $advancedToolsEnabled)
-                      .toggleStyle(AniCePreferenceToggleStyle(description: "USB and Wireless ADB tools, including a graphical scrcpy launcher."))
-                    if advancedToolsEnabled {
-                      HStack {
-                        Spacer()
-                        Button { navigation.select(.advanced) } label: {
-                          Text("Open Advanced")
-                            .foregroundStyle(AniCePalette.accent(colorScheme))
-                        }
-                        .buttonStyle(AniCeButtonStyle(quiet: true))
-                      }
-                    }
-                  }
-                  .frame(maxWidth: .infinity, alignment: .leading)
-                  .padding(.vertical, 10)
-                }
                 preferenceSection("This device", id: "this-device") {
                   Button { showingLocalIdentity = true } label: {
                     HStack(spacing: 10) {
@@ -829,6 +811,35 @@ extension MainWindowView {
                   Toggle("Show on Overview and menu bar", isOn: Binding(get: { playback.showOnMac }, set: { playback.setShowOnMac($0) }))
                     .toggleStyle(AniCePreferenceToggleStyle())
                 }
+                VStack(alignment: .leading, spacing: 6) {
+                  HStack(spacing: 12) {
+                    Toggle("Advanced", isOn: $advancedToolsEnabled)
+                      .toggleStyle(AniCePreferenceToggleStyle(description: "USB and Wireless ADB tools, including scrcpy."))
+                  }
+                  if advancedToolsEnabled {
+                    HStack {
+                      Spacer()
+                      Button { navigation.select(.advanced) } label: {
+                        HStack(spacing: 4) {
+                          Text("Open Advanced")
+                          Image(systemName: "chevron.right").font(.system(size: 11, weight: .medium))
+                        }
+                        .font(.system(size: 12 * fontScale))
+                        .foregroundStyle(AniCePalette.accent(colorScheme))
+                      }
+                      .buttonStyle(AniCeHoverButtonStyle(feedbackPadding: 4))
+                    }
+                  }
+                }
+                .id("advanced")
+                .padding(.vertical, 8)
+                .padding(.horizontal, 12)
+                .background(
+                  focusedSettingsSection == "advanced"
+                    ? AniCePalette.accent(colorScheme).opacity(colorScheme == .dark ? 0.14 : 0.08)
+                    : Color.clear,
+                  in: RoundedRectangle(cornerRadius: 8)
+                )
                 settingsCategoryHeading(.shortcuts)
                 preferenceSection("Shortcuts", id: "shortcuts") {
                   GlobalShortcutSettingsView(openGuide: navigation.openGuide)

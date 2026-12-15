@@ -583,7 +583,19 @@ private struct AniCeButtonFace<Label: View>: View {
 
 /// Wraps measured shortcut faces in stable order without horizontal overflow.
 struct ShortcutFlowLayout: Layout {
-  var spacing: CGFloat = 8
+  var horizontalSpacing: CGFloat = 8
+  var verticalSpacing: CGFloat = 6
+
+  init(spacing: CGFloat = 8) {
+    self.horizontalSpacing = spacing
+    self.verticalSpacing = spacing
+  }
+
+  init(horizontalSpacing: CGFloat = 8, verticalSpacing: CGFloat = 6) {
+    self.horizontalSpacing = horizontalSpacing
+    self.verticalSpacing = verticalSpacing
+  }
+
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     arrange(width: proposal.width ?? 680, subviews: subviews).size
   }
@@ -599,9 +611,9 @@ struct ShortcutFlowLayout: Layout {
     var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
     for view in subviews {
       let size = view.sizeThatFits(ProposedViewSize(width: min(max(0, width), view.sizeThatFits(.unspecified).width), height: nil))
-      if x > 0 && x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+      if x > 0 && x + size.width > width { x = 0; y += rowHeight + verticalSpacing; rowHeight = 0 }
       points.append(CGPoint(x: x, y: y))
-      x += size.width + spacing
+      x += size.width + horizontalSpacing
       rowHeight = max(rowHeight, size.height)
     }
     return (CGSize(width: max(0, width), height: y + rowHeight), points)
