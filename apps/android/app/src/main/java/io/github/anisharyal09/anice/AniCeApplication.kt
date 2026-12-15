@@ -12,6 +12,7 @@ import io.github.anisharyal09.anice.infrastructure.identity.IdentityService
 import io.github.anisharyal09.anice.features.sms.SmsTrace
 import io.github.anisharyal09.anice.features.transfer.TransferController
 import io.github.anisharyal09.anice.features.transfer.TransferController.LowLatencyMediaOwner
+import io.github.anisharyal09.anice.infrastructure.connections.displayName
 
 class AniCeApplication : Application() {
     internal val updates by lazy { io.github.anisharyal09.anice.update.AndroidUpdateManager(this) }
@@ -328,8 +329,35 @@ class AniCeApplication : Application() {
         }
     }
     private val screenMirroringWorkLeases = java.util.IdentityHashMap<Any, AutoCloseable>()
-    val screenMirroring get() = screenMirroringOwner.value
-    private val remoteScrcpyOwner = lazy { io.github.anisharyal09.anice.features.screenmirroring.RemoteScrcpyController() }
+    val screenMirroringSettings: io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringSettings by lazy {
+        io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringSettings(this) {
+            if (screenMirroringOwner.isInitialized()) {
+                screenMirroringNotification.updateInvite(screenMirroring.pendingInvite)
+            }
+            if (remoteScrcpyOwner.isInitialized()) {
+                screenMirroringNotification.updateScrcpy(
+                    remoteScrcpy.state,
+                    remoteScrcpy.peer?.displayName,
+                    remoteScrcpy.transport,
+                )
+            }
+        }
+    }
+    private val screenMirroringNotification: io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringNotification by lazy {
+        io.github.anisharyal09.anice.features.screenmirroring.ScreenMirroringNotification(this, screenMirroringSettings)
+    }
+    val screenMirroring get() = screenMirroringOwner.value.also { controller ->
+        controller.allowMacInvites = { screenMirroringSettings.allowMacInvites }
+        controller.onPendingInviteChanged = { invite -> screenMirroringNotification.updateInvite(invite) }
+    }
+    private val remoteScrcpyOwner = lazy {
+        io.github.anisharyal09.anice.features.screenmirroring.RemoteScrcpyController().also { scrcpy ->
+            scrcpy.allowRemoteScrcpy = { screenMirroringSettings.allowRemoteScrcpy }
+            scrcpy.onStateChanged = { state, peer, transport ->
+                screenMirroringNotification.updateScrcpy(state, peer?.displayName, transport)
+            }
+        }
+    }
     val remoteScrcpy get() = remoteScrcpyOwner.value
     internal val listeningOwned get() = listeningOwner.isInitialized() && listeningOwner.value.active
     internal fun listeningMediaStateChanged() = mediaNotification.update()

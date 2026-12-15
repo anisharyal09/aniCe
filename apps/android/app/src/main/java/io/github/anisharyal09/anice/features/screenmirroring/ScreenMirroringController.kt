@@ -161,6 +161,8 @@ class ScreenMirroringController internal constructor(
     internal var stopService: (ScreenMirroringRequest) -> Unit = {}
     internal var serviceOwnershipChanged: (ScreenMirroringRequest, Any, Boolean) -> Unit = { _, _, _ -> }
     internal var activeChanged: (Boolean) -> Unit = {}
+    internal var allowMacInvites: () -> Boolean = { true }
+    internal var onPendingInviteChanged: (ScreenMirroringInvite?) -> Unit = {}
 
     /** Local action entry point; binds a single-use consent request to the current channel and stream ID. */
     internal fun requestConsent(includeAudio: Boolean = false): String? {
@@ -190,6 +192,7 @@ class ScreenMirroringController internal constructor(
         consentRequest = attempt
         consentPending = true
         pendingInvite = null
+        onPendingInviteChanged(null)
         return attempt.id
     }
 
@@ -200,6 +203,7 @@ class ScreenMirroringController internal constructor(
         val invite = pendingInvite ?: return null
         if (channel?.descriptor != invite.descriptor) {
             pendingInvite = null
+            onPendingInviteChanged(null)
             return null
         }
         return requestConsent(invite.streamId, invite.maxLongEdge, invite.maxFps, includeAudio, fromInvite = true)
@@ -377,6 +381,7 @@ class ScreenMirroringController internal constructor(
             }
             pump()
         }
+        onPendingInviteChanged(null)
     }
 
     internal fun invalidate() {
@@ -399,6 +404,7 @@ class ScreenMirroringController internal constructor(
         macSupported = false
         macAudioSupported = false
         pendingInvite = null
+        onPendingInviteChanged(null)
     }
 
     override fun available(channel: SecuredChannel) {
@@ -421,6 +427,7 @@ class ScreenMirroringController internal constructor(
         macSupported = false
         macAudioSupported = false
         pendingInvite = null
+        onPendingInviteChanged(null)
         state = 0L
         status = if (descriptor.supportsMirroring) {
             "Waiting for Mac screen mirroring capability…"
@@ -530,6 +537,7 @@ class ScreenMirroringController internal constructor(
                     consentRequest = null
                     consentPending = false
                     pendingInvite = null
+                    onPendingInviteChanged(null)
                     if (current != null) {
                         stop(reason = STOP_USER, message = "Screen mirroring is disabled on your Mac.", notify = false)
                     } else {
@@ -545,19 +553,25 @@ class ScreenMirroringController internal constructor(
                 val reqEdge = message.number(1).toInt()
                 val reqFps = message.number(2).toInt()
                 if (pendingInvite?.streamId == streamId && macSupported) return DataHandling.HANDLED
+                if (!allowMacInvites()) {
+                    sendControl(ScreenMirroringMessage.stop(streamId, STOP_USER))
+                    return DataHandling.HANDLED
+                }
                 if (!macSupported || busy || consentPending || pendingInvite != null || projectionConflict() ||
                     channel?.maintenance?.active == true
                 ) {
                     sendControl(ScreenMirroringMessage.stop(streamId, STOP_BUSY))
                     return DataHandling.HANDLED
                 }
-                pendingInvite = ScreenMirroringInvite(
+                val invite = ScreenMirroringInvite(
                     streamId = streamId,
                     peer = descriptor.peer,
                     maxLongEdge = reqEdge,
                     maxFps = reqFps,
                     descriptor = descriptor,
                 )
+                pendingInvite = invite
+                onPendingInviteChanged(invite)
                 status = "Your Mac requested to mirror this phone’s screen."
                 DataHandling.HANDLED
             }
@@ -579,6 +593,7 @@ class ScreenMirroringController internal constructor(
                 val invite = pendingInvite
                 if (invite != null && invite.streamId == streamId) {
                     pendingInvite = null
+                    onPendingInviteChanged(null)
                     status = "Mac cancelled the screen mirroring request."
                     return DataHandling.HANDLED
                 }

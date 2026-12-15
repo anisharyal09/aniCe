@@ -6,6 +6,7 @@ import CoreVideo
 import Foundation
 import os
 import QuartzCore
+import UserNotifications
 import VideoToolbox
 import XCTest
 @testable import aniCe
@@ -522,4 +523,87 @@ final class MacScreenMirroringTests: XCTestCase {
     _ = try XCTUnwrap(openItem.target).perform(openItem.action, with: openItem)
     XCTAssertEqual(openedPeer, peer)
   }
+
+  @MainActor func testIncomingAccessControlBlocksUninvitedStartAndNotifierHandlesStop() async throws {
+    let features = FeatureDispatch()
+    let suite = UserDefaults(suiteName: "MacScreenMirroringTests.access.\(UUID().uuidString)")!
+    let model = MacScreenMirroringModel(windowFactory: { nil }, storage: suite)
+    model.allowIncomingMirroring = false
+    features.register(model)
+
+    let peer = try makePhonePeer()
+    let instance = "access-lan"
+    let descriptor = ChannelDescriptor(instance: instance, transport: "lan", peer: peer,
+      maximumDataBytes: SessionProfile.lanTransfer512.maximumPlaintext)
+    var outgoing = [ScreenMirroringMessage]()
+    features.available(descriptor) { bytes in
+      outgoing.append(try XCTUnwrap(ScreenMirroringMessage.decode(bytes)))
+    }
+    try await Task.sleep(for: .milliseconds(20))
+
+    _ = await features.handle(
+      try ScreenMirroringMessage.capability(maxLongEdge: 1600, maxFPS: 60, maxFrameBytes: 262144, enabled: true).encode(),
+      transport: "lan",
+      instance: instance
+    )
+
+    let blockedID = UUID().uuidString.lowercased()
+    _ = await features.handle(
+      try ScreenMirroringMessage.start(streamID: blockedID, width: 1080, height: 1600, rotation: 0, maxFPS: 60).encode(),
+      transport: "lan",
+      instance: instance
+    )
+    try await Task.sleep(for: .milliseconds(20))
+    let rejected = try XCTUnwrap(outgoing.last { $0.kind == ScreenMirroringMessage.kindStartResult })
+    XCTAssertEqual(rejected.text(0), blockedID)
+    XCTAssertEqual(rejected.number(1), 5)
+    XCTAssertFalse(model.active)
+
+    let prefs = ScreenMirroringNotificationPreferences(storage: suite)
+    let fakeCenter = FakeMirroringNotificationCenter()
+    let notifier = MacScreenMirroringNotifier(preferences: prefs, center: fakeCenter)
+    var stoppedBuiltIn = 0
+    var stoppedScrcpySerial: String?
+    notifier.onStopBuiltIn = { stoppedBuiltIn += 1 }
+    notifier.onStopScrcpy = { stoppedScrcpySerial = $0 }
+
+    notifier.notifyBuiltInStarted(peerName: "Pixel 9", streamID: "s1")
+    notifier.notifyScrcpyStarted(deviceName: "Pixel 9", serial: "SER123", triggeredRemotely: true)
+    try await Task.sleep(for: .milliseconds(20))
+    XCTAssertEqual(fakeCenter.added.count, 2)
+
+    notifier.handleAction(
+      category: MacScreenMirroringNotifier.builtInCategory,
+      action: MacScreenMirroringNotifier.stopBuiltInAction,
+      identifier: "anice-mirroring-builtin"
+    )
+    notifier.handleAction(
+      category: MacScreenMirroringNotifier.scrcpyCategory,
+      action: MacScreenMirroringNotifier.stopScrcpyAction,
+      identifier: "anice-scrcpy-SER123",
+      scrcpySerial: "SER123"
+    )
+    XCTAssertEqual(stoppedBuiltIn, 1)
+    XCTAssertEqual(stoppedScrcpySerial, "SER123")
+  }
+}
+
+@MainActor private final class FakeMirroringNotificationCenter: ScreenMirroringNotificationCenter {
+  var added: [UNNotificationRequest] = []
+  var removedDelivered: [[String]] = []
+  var removedPending: [[String]] = []
+
+  func add(_ request: UNNotificationRequest) async throws {
+    added.append(request)
+  }
+
+  func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {
+    removedDelivered.append(identifiers)
+  }
+
+  func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
+    removedPending.append(identifiers)
+  }
+
+  func authorizationStatus() async -> UNAuthorizationStatus { .authorized }
 }

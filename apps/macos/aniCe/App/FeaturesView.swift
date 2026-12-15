@@ -59,11 +59,14 @@ struct FeaturesView: View {
   @Bindable var navigation: ConnectionNavigation
   var advanced: MacAdvancedModel? = nil
   var onOpenAdvancedScrcpy: (() -> Void)? = nil
+  var onToggleFloatingKey: (() -> Void)? = nil
+  var onTogglePasteTray: (() -> Void)? = nil
   @AppStorage("ui.favouriteFeatures") private var favouriteFeatures = AppFeature.defaultFavourites
   @AppStorage("ui.featureOrder") private var featureOrder = ""
   @AppStorage("ui.companionPinnedFeatures") private var companionPinnedFeatures = AppFeature.defaultPinnedToCompanion
   @AppStorage("ui.sidebarPinnedFeatures") private var sidebarPinnedFeatures = AppFeature.defaultPinnedToSidebar
   @AppStorage("ui.advancedToolsEnabled") private var advancedToolsEnabled = false
+  @AppStorage(ScreenMirroringNotificationPreferences.storageKey) private var mirroringNotificationsEnabled = true
   @State private var preferredScrcpyTransport: AdbTransportKind = .usb
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @Environment(\.colorScheme) private var colorScheme
@@ -155,6 +158,7 @@ struct FeaturesView: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(AniCeHoverButtonStyle())
+      inlineAction(for: feature)
       Button { navigation.openFeature(feature) } label: {
         Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
           .foregroundStyle(AniCePalette.secondaryText(colorScheme)).frame(width: 22, height: 40)
@@ -187,6 +191,72 @@ struct FeaturesView: View {
 
   private func updateOrder(_ feature: AppFeature, in rows: [AppFeature], offset: Int) {
     featureOrder = AppFeature.moved(feature, in: rows, offset: offset)
+  }
+
+  @ViewBuilder
+  private func inlineAction(for feature: AppFeature) -> some View {
+    switch feature {
+    case .playback:
+      let current = playback.playback
+      if !current.source.isEmpty && (current.actions & 1) != 0 {
+        Button(current.state == 1 ? "Pause" : "Play") {
+          playback.command(source: current.source, revision: current.revision, action: 1) { _ in }
+        }
+        .buttonStyle(AniCeButtonStyle(compact: true))
+      }
+    case .clipboard:
+      if let onTogglePasteTray {
+        Button("Tray", action: onTogglePasteTray)
+          .buttonStyle(AniCeButtonStyle(compact: true))
+          .help("Toggle Quick Paste Tray")
+          .accessibilityLabel("Toggle Quick Paste Tray")
+      }
+    case .keyboardTrackpad:
+      if keyboardTrackpad.phase != .setupNeeded, let onToggleFloatingKey {
+        Button("Key", action: onToggleFloatingKey)
+          .buttonStyle(AniCeButtonStyle(compact: true))
+          .help("Toggle Floating Key")
+          .accessibilityLabel("Toggle Floating Key")
+      }
+    case .findDevice:
+      if !findDevice.busy, let peer = peers.map(\.peer).first(where: { findDevice.canFind($0) }) {
+        Button("Ring") { findDevice.find(peer) }
+          .buttonStyle(AniCeButtonStyle(compact: true))
+      }
+    case .audioSharing:
+      if audioSharing.busy || phoneAudio.busy {
+        Button("Stop") {
+          if audioSharing.busy { audioSharing.stop() }
+          if phoneAudio.busy { phoneAudio.stop() }
+        }
+        .buttonStyle(AniCeButtonStyle(compact: true))
+      } else if audioSharing.capturePrepared && audioSharing.canStart {
+        Button("Listen") { audioSharing.start() }
+          .buttonStyle(AniCeButtonStyle(compact: true))
+          .help("Start listening on phone")
+      }
+    case .screenMirroring:
+      if screenMirroring.active {
+        Button("Stop") { screenMirroring.stop() }
+          .buttonStyle(AniCeButtonStyle(compact: true))
+      } else if screenMirroring.invitePending {
+        Button("Cancel") { screenMirroring.cancelInvite() }
+          .buttonStyle(AniCeButtonStyle(compact: true))
+      } else if let scrcpyDevice = selectedScrcpyDevice, let advanced {
+        if advanced.runningSerials.contains(scrcpyDevice.serial) {
+          Button("Stop") { advanced.stopMirroring(serial: scrcpyDevice.serial) }
+            .buttonStyle(AniCeButtonStyle(compact: true))
+        } else {
+          Button("Start") { advanced.startMirroring(device: scrcpyDevice) }
+            .buttonStyle(AniCeButtonStyle(compact: true))
+        }
+      } else if screenMirroring.canRequestMirroring {
+        Button("Request") { screenMirroring.requestMirroring() }
+          .buttonStyle(AniCeButtonStyle(compact: true))
+      }
+    case .files, .messages:
+      EmptyView()
+    }
   }
 
   private func status(for feature: AppFeature) -> String {
@@ -288,6 +358,12 @@ struct FeaturesView: View {
         Text("Built-in")
           .font(.system(size: 14 * fontScale, weight: .semibold))
           .foregroundStyle(AniCePalette.primaryText(colorScheme))
+        Text("Beta")
+          .font(.system(size: 11 * fontScale, weight: .medium))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .padding(.horizontal, 7)
+          .padding(.vertical, 2)
+          .background(AniCePalette.background(colorScheme), in: RoundedRectangle(cornerRadius: 6))
         Spacer(minLength: 8)
         Text("Encrypted LAN")
           .font(.system(size: 11 * fontScale, weight: .medium))
@@ -329,6 +405,22 @@ struct FeaturesView: View {
       Text("End-to-end encrypted over local Wi-Fi · no USB debugging.")
         .font(.system(size: 11.5 * fontScale))
         .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+
+      DisclosureGroup("Access & notifications") {
+        VStack(alignment: .leading, spacing: 8) {
+          Toggle("Allow phone to start mirroring", isOn: Binding(
+            get: { screenMirroring.allowIncomingMirroring },
+            set: { screenMirroring.allowIncomingMirroring = $0 }
+          ))
+          .toggleStyle(AniCePreferenceToggleStyle())
+          Toggle("Show mirroring notifications", isOn: $mirroringNotificationsEnabled)
+            .toggleStyle(AniCePreferenceToggleStyle())
+        }
+        .padding(.top, 6)
+      }
+      .disclosureGroupStyle(ClickableDisclosureStyle())
+      .font(.system(size: 12 * fontScale, weight: .medium))
+      .foregroundStyle(AniCePalette.secondaryText(colorScheme))
     }
     .padding(14)
     .frame(maxWidth: .infinity, alignment: .leading)

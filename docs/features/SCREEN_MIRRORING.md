@@ -9,7 +9,12 @@ View one Android screen in a resizable Mac window. Requires Android 10+, an Appl
 2. Open **Features → Screen Mirroring** on Android. Tap **Start mirroring**, or choose **Request mirroring** on the Mac and accept the request in the Android panel.
 3. Approve Android’s screen-capture prompt. When Android offers single-app sharing, you can choose one app instead of the entire screen. The viewer follows changes in capture size and keeps the video’s aspect ratio when you resize the window. Full screen and very narrow captures may still need margins.
 
-Choose **Stop mirroring** on either device, use the Android notification or system capture control, or close the Mac viewer. Disconnecting LAN, removing trust, or putting the Mac to sleep ends the stream. Starting again requires fresh Android consent. A successful LAN renewal on the same connection resumes the stream without another prompt.
+Choose **Stop mirroring** on either device, use the Android notification or system capture control, use the macOS notification's **Stop mirroring** button (or the **Command Bar** `mirror` / `mirror stop` commands), or close the Mac viewer. Disconnecting LAN, removing trust, or putting the Mac to sleep ends the stream. Starting again requires fresh Android consent. A successful LAN renewal on the same connection resumes the stream without another prompt.
+
+## Access controls & notifications
+
+- **macOS (`Features → Screen Mirroring → Access & notifications`):** Toggle **Allow phone to start mirroring** to permit or block phone-initiated sessions, and toggle **Show mirroring notifications** for quiet active-session notifications with a **Stop mirroring** action.
+- **Android (`Features → Screen Mirroring → Access & notifications`):** Toggle **Allow Mac mirroring requests** to permit or block Mac-initiated invitations, and toggle **Mirroring & scrcpy notifications** for high-priority invitation alerts (with **Decline**) and active mirroring notifications.
 
 ## Play phone audio on the Mac
 

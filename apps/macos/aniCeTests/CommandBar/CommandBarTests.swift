@@ -543,6 +543,110 @@ final class CommandBarTests: XCTestCase {
       "BLE + LAN"
     )
   }
+
+  @MainActor func testMirroringAdvancedAndFeatureNavigationCommands() async throws {
+    let harness = try CommandBarHarness()
+    let mirroring = MacScreenMirroringModel(windowFactory: { nil })
+    let advanced = MacAdvancedModel(storage: harness.storage)
+    let router = CommandRouter(
+      discovery: harness.discovery,
+      pairing: harness.pairing,
+      session: harness.session,
+      lan: harness.lan,
+      connectionPause: harness.connectionPause,
+      phonePower: harness.phonePower,
+      findDevice: harness.findDevice,
+      clipboard: harness.clipboard,
+      transfer: harness.transfer,
+      playback: harness.playback,
+      keyboardTrackpad: harness.keyboardTrackpad,
+      floatingKeyboard: harness.floatingKeyboard,
+      navigation: harness.navigation,
+      screenMirroring: mirroring,
+      advanced: advanced,
+      openMainWindow: { harness.openedMainCount += 1 },
+      togglePasteTray: { harness.toggledTrayCount += 1 },
+      openSupport: { harness.openedSupportCount += 1 }
+    )
+
+    for (verb, feature) in [
+      ("open mirroring", AppFeature.screenMirroring),
+      ("open control", AppFeature.keyboardTrackpad),
+      ("open playback", AppFeature.playback),
+      ("open find", AppFeature.findDevice),
+    ] {
+      let outcome = await router.execute(query: verb, selected: nil, explicitSelection: false)
+      guard case .completed(let result) = outcome else {
+        return XCTFail("Expected completion for \(verb)")
+      }
+      XCTAssertEqual(result.disposition, .dismiss)
+      XCTAssertEqual(harness.navigation.destination, .features)
+      XCTAssertEqual(harness.navigation.featurePanel, feature)
+    }
+
+    let advOutcome = await router.execute(query: "open advanced", selected: nil, explicitSelection: false)
+    guard case .completed(let advResult) = advOutcome else {
+      return XCTFail("Expected completion for open advanced")
+    }
+    XCTAssertEqual(advResult.disposition, .dismiss)
+    XCTAssertEqual(harness.navigation.destination, .advanced)
+    XCTAssertEqual(harness.navigation.advancedTool, .scrcpy)
+
+    let mirrorOutcome = await router.execute(query: "mirror", selected: nil, explicitSelection: false)
+    guard case .completed(let mirrorResult) = mirrorOutcome else {
+      return XCTFail("Expected completion for mirror")
+    }
+    XCTAssertEqual(mirrorResult.tone, .warning)
+    XCTAssertEqual(mirrorResult.title, "Cannot request Screen Mirroring")
+
+    let audioSharing = MacAudioSharingModel()
+    let smsNotifier = MacSmsNotifier(preferences: SmsPreferences(storage: harness.storage))
+    let smsModel = MacSmsModel(notifier: smsNotifier)
+    let peer = try await harness.trustAndroidPeer(name: "Pixel 9")
+    let smsChannel = CommandBarSessionChannelFake(peer: peer)
+    smsModel.available(smsChannel)
+    let fullRouter = CommandRouter(
+      discovery: harness.discovery,
+      pairing: harness.pairing,
+      session: harness.session,
+      lan: harness.lan,
+      connectionPause: harness.connectionPause,
+      phonePower: harness.phonePower,
+      findDevice: harness.findDevice,
+      clipboard: harness.clipboard,
+      transfer: harness.transfer,
+      playback: harness.playback,
+      keyboardTrackpad: harness.keyboardTrackpad,
+      floatingKeyboard: harness.floatingKeyboard,
+      navigation: harness.navigation,
+      screenMirroring: mirroring,
+      advanced: advanced,
+      audioSharing: audioSharing,
+      sms: smsModel,
+      openMainWindow: { harness.openedMainCount += 1 },
+      togglePasteTray: { harness.toggledTrayCount += 1 },
+      openSupport: { harness.openedSupportCount += 1 }
+    )
+
+    let audioSpecs = fullRouter.suggestions(for: "audio start")
+    XCTAssertEqual(audioSpecs.first?.id, "audio.start")
+
+    let msgMissingArgs = await fullRouter.execute(query: "msg +15551234", selected: nil, explicitSelection: false)
+    guard case .completed(let msgUsageResult) = msgMissingArgs else {
+      return XCTFail("Expected usage warning for msg without body")
+    }
+    XCTAssertEqual(msgUsageResult.tone, .warning)
+    XCTAssertEqual(msgUsageResult.title, "Usage: msg <number> <message>")
+
+    let msgOutcome = await fullRouter.execute(query: "msg +15551234567 Hello from Command Bar", selected: nil, explicitSelection: false)
+    guard case .needsConfirmation(let smsConfirm) = msgOutcome else {
+      return XCTFail("Expected confirmation for msg")
+    }
+    XCTAssertEqual(smsConfirm.prompt, "Send SMS to +15551234567?")
+    XCTAssertEqual(smsConfirm.detail, "Hello from Command Bar")
+    let sentResult = await smsConfirm.execute()
+    XCTAssertEqual(sentResult.tone, .success)
+  }
 }
 
 @MainActor private final class CommandBarSessionChannelFake: SecuredChannel {

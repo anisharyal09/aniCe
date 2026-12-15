@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var findNotifier: MacFindDeviceNotifier?
     private var smsNotifier: MacSmsNotifier?
     private var notificationMirrorNotifier: MacNotificationMirrorNotifier?
+    private var mirroringNotifier: MacScreenMirroringNotifier?
     private var updateModel: MacUpdateModel = .shared
     private var iconAppearanceObservation: NSKeyValueObservation?
     private var companion: CompanionHost?
@@ -45,11 +46,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func configureNotifications(findDevice: MacFindDeviceNotifier, transfer: MacTransferNotifier, sms: MacSmsNotifier? = nil,
-        notificationMirror: MacNotificationMirrorNotifier? = nil, updates: MacUpdateModel = .shared) {
+        notificationMirror: MacNotificationMirrorNotifier? = nil, mirroring: MacScreenMirroringNotifier? = nil, updates: MacUpdateModel = .shared) {
         findNotifier = findDevice
         notifier = transfer
         smsNotifier = sms
         notificationMirrorNotifier = notificationMirror
+        mirroringNotifier = mirroring
         updateModel = updates
         let center = UNUserNotificationCenter.current()
         center.delegate = self
@@ -57,14 +59,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     static var notificationCategories: Set<UNNotificationCategory> {
-        MacTransferNotifier.notificationCategories().union([MacFindDeviceNotifier.notificationCategory,
-            MacSmsNotifier.notificationCategory, MacSmsNotifier.resultNotificationCategory,
-            UNNotificationCategory(identifier: MacUpdateModel.notificationCategory, actions: [], intentIdentifiers: [])])
+        MacTransferNotifier.notificationCategories()
+            .union(MacScreenMirroringNotifier.notificationCategories)
+            .union([MacFindDeviceNotifier.notificationCategory,
+                MacSmsNotifier.notificationCategory, MacSmsNotifier.resultNotificationCategory,
+                UNNotificationCategory(identifier: MacUpdateModel.notificationCategory, actions: [], intentIdentifiers: [])])
     }
 
     func handleNotificationAction(category: String, action: String, identifier: String, userText: String = "",
         mirrorEpoch: String? = nil, mirrorSequence: Int64? = nil, transferToken: String? = nil, smsToken: String? = nil,
-        updateTag: String? = nil) {
+        updateTag: String? = nil, scrcpySerial: String? = nil) {
         if category == MacUpdateModel.notificationCategory {
             if action == UNNotificationDefaultActionIdentifier, let updateTag,
                  updateModel.review(expectedTag: updateTag) {
@@ -80,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 userText: userText, sourceEpoch: mirrorEpoch, sourceSequence: mirrorSequence)
         } else if MacTransferNotifier.Category.isOffer(category) || category == MacTransferNotifier.Category.result {
             notifier?.handleAction(action, identifier: identifier, category: category, sourceToken: transferToken)
+        } else if category == MacScreenMirroringNotifier.builtInCategory || category == MacScreenMirroringNotifier.scrcpyCategory {
+            mirroringNotifier?.handleAction(category: category, action: action, identifier: identifier, scrcpySerial: scrcpySerial)
         }
     }
 
@@ -92,7 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let category = content.categoryIdentifier
         let known = category == MacFindDeviceNotifier.category || category == MacSmsNotifier.category || category == MacSmsNotifier.resultCategory ||
             MacTransferNotifier.Category.isOffer(category) || category == MacTransferNotifier.Category.result ||
-            category.hasPrefix(MacNotificationMirrorNotifier.categoryPrefix)
+            category.hasPrefix(MacNotificationMirrorNotifier.categoryPrefix) ||
+            category == MacScreenMirroringNotifier.builtInCategory || category == MacScreenMirroringNotifier.scrcpyCategory
         guard known else { return [] }
         // Reconnect snapshots and revisions remain quiet even while aniCe is the foreground app.
         guard content.interruptionLevel != .passive else { return [.list] }
@@ -112,11 +119,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let transferToken = userInfo["anice.transfer.token"] as? String
         let smsToken = userInfo["anice.sms.token"] as? String
         let updateTag = userInfo[MacUpdateModel.notificationTagKey] as? String
+        let scrcpySerial = userInfo[MacScreenMirroringNotifier.scrcpySerialUserInfoKey] as? String
         Task { @MainActor [weak self] in
             defer { completionHandler() }
             self?.handleNotificationAction(category: category, action: action, identifier: identifier,
                 userText: userText, mirrorEpoch: mirrorEpoch, mirrorSequence: mirrorSequence,
-                transferToken: transferToken, smsToken: smsToken, updateTag: updateTag)
+                transferToken: transferToken, smsToken: smsToken, updateTag: updateTag, scrcpySerial: scrcpySerial)
         }
     }
 

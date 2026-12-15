@@ -44,6 +44,9 @@ class RemoteScrcpyController(
     var busy by mutableStateOf(false); private set
     var hasReceivedStatus by mutableStateOf(false); private set
 
+    var allowRemoteScrcpy: () -> Boolean = { true }
+    var onStateChanged: (RemoteScrcpyState, DeviceIdentity?, RemoteScrcpyTransport) -> Unit = { _, _, _ -> }
+
     val hasUsbTransport: Boolean get() = (availableTransports and RemoteScrcpyTransport.USB.bitmask) != 0
     val hasWirelessTransport: Boolean get() = (availableTransports and RemoteScrcpyTransport.WIRELESS.bitmask) != 0
     val hasBothTransports: Boolean get() = hasUsbTransport && hasWirelessTransport
@@ -108,6 +111,7 @@ class RemoteScrcpyController(
                 detail = message.detail
                 clearInFlightRequest()
                 hasReceivedStatus = true
+                onStateChanged(state, peer, transport)
                 DataHandling.HANDLED
             }
             is RemoteScrcpyMessage.Query, is RemoteScrcpyMessage.Command -> DataHandling.HANDLED
@@ -123,9 +127,15 @@ class RemoteScrcpyController(
 
     fun queryStatus() = sendRequest(RemoteScrcpyMessage.Query(localModelProvider()))
 
-    fun start(preferredTransport: RemoteScrcpyTransport = RemoteScrcpyTransport.NONE) = sendRequest(
-        RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, localModelProvider(), preferredTransport)
-    )
+    fun start(preferredTransport: RemoteScrcpyTransport = RemoteScrcpyTransport.NONE) {
+        if (!allowRemoteScrcpy()) {
+            detail = "Remote scrcpy control is disabled on this phone."
+            return
+        }
+        sendRequest(
+            RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, localModelProvider(), preferredTransport)
+        )
+    }
 
     fun stop() = sendRequest(RemoteScrcpyMessage.Command(RemoteScrcpyAction.STOP, localModelProvider()))
 
@@ -151,6 +161,7 @@ class RemoteScrcpyController(
         availableTransports = 0
         detail = ""
         hasReceivedStatus = false
+        onStateChanged(state, peer, transport)
     }
 
     private fun sendRequest(message: RemoteScrcpyMessage) {

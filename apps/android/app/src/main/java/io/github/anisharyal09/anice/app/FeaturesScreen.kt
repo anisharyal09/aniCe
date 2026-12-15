@@ -57,7 +57,11 @@ fun FeaturesScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(panel.label, style = MaterialTheme.typography.titleMedium)
-            ScreenMirroringView(session.screenMirroring, remoteScrcpy = session.remoteScrcpy) {
+            ScreenMirroringView(
+                session.screenMirroring,
+                remoteScrcpy = session.remoteScrcpy,
+                settings = session.screenMirroringSettings,
+            ) {
                 navigation.select(AppDestination.Devices, unpaired = peers.none { it.active && it.peer.platform == "macos" })
             }
         }

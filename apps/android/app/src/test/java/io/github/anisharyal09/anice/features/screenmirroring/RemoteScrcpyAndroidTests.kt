@@ -147,4 +147,32 @@ class RemoteScrcpyAndroidTests {
         assertFalse(controller.macCapable)
         assertEquals(RemoteScrcpyState.DISABLED, controller.state)
     }
+
+    @Test
+    fun remoteScrcpyAccessControlBlocksStartAndNotifiesStateChanges() = runBlocking {
+        val controller = RemoteScrcpyController(localModelProvider = { "SM-A346E" }, dispatcher = Dispatchers.Unconfined)
+        val lan = FakeChannel(ChannelDescriptor("lan-1", "lan", macPeer))
+        var allowRemote = false
+        val observed = mutableListOf<RemoteScrcpyState>()
+        controller.allowRemoteScrcpy = { allowRemote }
+        controller.onStateChanged = { state, _, _ -> observed.add(state) }
+
+        controller.available(lan)
+        controller.handle(lan.descriptor, RemoteScrcpyMessage.Capability(true).encode())
+        controller.handle(
+            lan.descriptor,
+            RemoteScrcpyMessage.Status(RemoteScrcpyState.READY, RemoteScrcpyTransport.USB, "").encode(),
+        )
+        assertEquals(RemoteScrcpyState.READY, observed.last())
+
+        val sentBefore = lan.sent.size
+        controller.start()
+        assertEquals(sentBefore, lan.sent.size)
+        assertTrue(controller.detail.contains("disabled"))
+
+        allowRemote = true
+        controller.start()
+        assertEquals(sentBefore + 1, lan.sent.size)
+        assertEquals(RemoteScrcpyMessage.Command(RemoteScrcpyAction.START, "SM-A346E"), lan.sent.last())
+    }
 }

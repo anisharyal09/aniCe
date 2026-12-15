@@ -9,6 +9,8 @@ import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,11 +22,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +52,7 @@ import io.github.anisharyal09.anice.ui.AniCeActionButton
 internal fun ScreenMirroringView(
     controller: ScreenMirroringController,
     remoteScrcpy: RemoteScrcpyController? = null,
+    settings: ScreenMirroringSettings? = null,
     openDevices: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -116,7 +121,7 @@ internal fun ScreenMirroringView(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (scrcpyRecommendedFirst) {
-            RemoteScrcpyCard(remoteScrcpy, recommended = true)
+            RemoteScrcpyCard(remoteScrcpy, settings = settings, recommended = true)
         }
 
         Surface(
@@ -137,6 +142,17 @@ internal fun ScreenMirroringView(
                         stringResource(R.string.screen_mirroring_builtin_title),
                         style = MaterialTheme.typography.titleSmall,
                     )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            stringResource(R.string.screen_mirroring_beta_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
                     Spacer(Modifier.weight(1f))
                     Surface(
                         shape = RoundedCornerShape(6.dp),
@@ -211,7 +227,7 @@ internal fun ScreenMirroringView(
 
         if (!scrcpyRecommendedFirst) {
             if (scrcpyAvailable) {
-                RemoteScrcpyCard(remoteScrcpy, recommended = false)
+                RemoteScrcpyCard(remoteScrcpy, settings = settings, recommended = false)
             } else {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -235,12 +251,20 @@ internal fun ScreenMirroringView(
                 }
             }
         }
+
+        if (settings != null) {
+            MirroringAccessCard(settings)
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RemoteScrcpyCard(controller: RemoteScrcpyController, recommended: Boolean) {
+private fun RemoteScrcpyCard(
+    controller: RemoteScrcpyController,
+    settings: ScreenMirroringSettings? = null,
+    recommended: Boolean,
+) {
     val macName = controller.peer?.displayName ?: "Mac"
     var selectedTransportCode by rememberSaveable { mutableStateOf(RemoteScrcpyTransport.USB.code) }
     val selectedTransport = RemoteScrcpyTransport.fromCode(selectedTransportCode) ?: RemoteScrcpyTransport.USB
@@ -315,6 +339,13 @@ private fun RemoteScrcpyCard(controller: RemoteScrcpyController, recommended: Bo
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (settings?.allowRemoteScrcpy == false && controller.state != RemoteScrcpyState.RUNNING) {
+                Text(
+                    stringResource(R.string.screen_mirroring_remote_scrcpy_disabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (controller.state) {
                     RemoteScrcpyState.READY -> {
@@ -322,7 +353,7 @@ private fun RemoteScrcpyCard(controller: RemoteScrcpyController, recommended: Bo
                         AniCeActionButton(
                             onClick = { controller.start(preferred) },
                             prominent = true,
-                            enabled = !controller.busy,
+                            enabled = !controller.busy && settings?.allowRemoteScrcpy != false,
                         ) {
                             Text(stringResource(R.string.screen_mirroring_scrcpy_start))
                         }
@@ -352,5 +383,95 @@ private fun RemoteScrcpyCard(controller: RemoteScrcpyController, recommended: Bo
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun MirroringAccessCard(settings: ScreenMirroringSettings) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.screen_mirroring_access_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (expanded) "Hide" else "Show",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    MirroringSettingSwitchRow(
+                        title = stringResource(R.string.screen_mirroring_allow_mac_invites),
+                        subtitle = stringResource(R.string.screen_mirroring_allow_mac_invites_note),
+                        checked = settings.allowMacInvites,
+                        onCheckedChange = settings::updateAllowMacInvites,
+                    )
+                    MirroringSettingSwitchRow(
+                        title = stringResource(R.string.screen_mirroring_allow_remote_scrcpy),
+                        subtitle = stringResource(R.string.screen_mirroring_allow_remote_scrcpy_note),
+                        checked = settings.allowRemoteScrcpy,
+                        onCheckedChange = settings::updateAllowRemoteScrcpy,
+                    )
+                    MirroringSettingSwitchRow(
+                        title = stringResource(R.string.screen_mirroring_notifications_toggle),
+                        subtitle = stringResource(R.string.screen_mirroring_notifications_note),
+                        checked = settings.notificationsEnabled,
+                        onCheckedChange = settings::updateNotificationsEnabled,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MirroringSettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

@@ -27,6 +27,8 @@ struct MainWindowView: View {
   let keyboardTrackpad: MacKeyboardTrackpadModel
   let phoneInput: MacPhoneInputModel
   let smsPreferences: SmsPreferences
+  var onToggleFloatingKey: (() -> Void)? = nil
+  var onTogglePasteTray: (() -> Void)? = nil
   let onInitialRender: () -> Void
   @Bindable var dndSync: MacDndSyncModel
   @Bindable var deskDeck: MacDeskDeckModel
@@ -283,7 +285,7 @@ struct MainWindowView: View {
       destinationContent
     }
     .navigationTitle("aniCe")
-    .modifier(GuideToolbarModifier(button: guideToolbarButton))
+    .modifier(GuideToolbarModifier(commandBarButton: commandBarToolbarButton, button: guideToolbarButton))
     .toolbarBackground(nativeGlass && !reduceTransparency
       ? (NativeGlassStyle.stored(nativeGlassStyle) == .vibrant
         ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(.regularMaterial))
@@ -333,7 +335,9 @@ struct MainWindowView: View {
     case .advanced:
       AdvancedView(
         model: advanced,
-        onOpenBuiltInMirroring: { navigation.openFeature(.screenMirroring) }
+        onOpenBuiltInMirroring: { navigation.openFeature(.screenMirroring) },
+        selectedTool: navigation.advancedTool,
+        onSelectTool: { navigation.openAdvancedTool($0) }
       )
     case .about: aboutContent
     case .settings: settingsContent
@@ -355,20 +359,38 @@ struct MainWindowView: View {
     .disabled(navigation.destination == .guide)
   }
 
-  private struct GuideToolbarModifier<Item: View>: ViewModifier {
+  private var commandBarToolbarButton: some View {
+    Button {
+      CommandBarController.shared.toggle()
+    } label: {
+      Image(systemName: "terminal")
+        .font(.system(size: 13.5 * fontScale, weight: .regular))
+        .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+        .frame(width: 24, height: 24)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(AniCeHoverButtonStyle(feedbackPadding: 4))
+    .accessibilityLabel("Open Command Bar")
+    .help("Command Bar (\(GlobalShortcutPreferences.shared.binding(.commandBar).label))")
+  }
+
+  private struct GuideToolbarModifier<CommandBar: View, Item: View>: ViewModifier {
+    let commandBarButton: CommandBar
     let button: Item
 
     func body(content: Content) -> some View {
       if #available(macOS 26.0, *) {
         content.toolbar {
-          ToolbarItem(placement: .primaryAction) {
+          ToolbarItemGroup(placement: .primaryAction) {
+            commandBarButton
             button
           }
           .sharedBackgroundVisibility(.hidden)
         }
       } else {
         content.toolbar {
-          ToolbarItem(placement: .primaryAction) {
+          ToolbarItemGroup(placement: .primaryAction) {
+            commandBarButton
             button
           }
         }
@@ -431,8 +453,10 @@ struct MainWindowView: View {
       advanced: advanced,
       onOpenAdvancedScrcpy: {
         advancedToolsEnabled = true
-        navigation.select(.advanced)
-      })
+        navigation.openAdvancedTool(.scrcpy)
+      },
+      onToggleFloatingKey: onToggleFloatingKey,
+      onTogglePasteTray: onTogglePasteTray)
   }
 
   private func updateKeyboardTrackpadTargets() {

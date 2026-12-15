@@ -24,6 +24,11 @@ enum MinimizeWindowOutcome: Equatable {
   private let keyboardTrackpad: MacKeyboardTrackpadModel
   private let floatingKeyboard: FloatingKeyboardController
   private let navigation: ConnectionNavigation
+  private let screenMirroring: MacScreenMirroringModel?
+  private let advanced: MacAdvancedModel?
+  private let audioSharing: MacAudioSharingModel?
+  private let phoneAudio: MacPhoneAudioModel?
+  private let sms: MacSmsModel?
   private let openMainWindow: @MainActor () -> Void
   private let minimizeMainWindow: @MainActor () -> MinimizeWindowOutcome
   private let togglePasteTray: @MainActor () -> Void
@@ -43,6 +48,11 @@ enum MinimizeWindowOutcome: Equatable {
     keyboardTrackpad: MacKeyboardTrackpadModel,
     floatingKeyboard: FloatingKeyboardController,
     navigation: ConnectionNavigation,
+    screenMirroring: MacScreenMirroringModel? = nil,
+    advanced: MacAdvancedModel? = nil,
+    audioSharing: MacAudioSharingModel? = nil,
+    phoneAudio: MacPhoneAudioModel? = nil,
+    sms: MacSmsModel? = nil,
     openMainWindow: @escaping @MainActor () -> Void,
     minimizeMainWindow: @escaping @MainActor () -> MinimizeWindowOutcome = {
       let openMain = NSApp.windows.filter { $0.isAniCeMainWindow && $0.isVisible && !$0.isMiniaturized }
@@ -75,6 +85,11 @@ enum MinimizeWindowOutcome: Equatable {
     self.keyboardTrackpad = keyboardTrackpad
     self.floatingKeyboard = floatingKeyboard
     self.navigation = navigation
+    self.screenMirroring = screenMirroring
+    self.advanced = advanced
+    self.audioSharing = audioSharing
+    self.phoneAudio = phoneAudio
+    self.sms = sms
     self.openMainWindow = openMainWindow
     self.minimizeMainWindow = minimizeMainWindow
     self.togglePasteTray = togglePasteTray
@@ -462,14 +477,135 @@ enum MinimizeWindowOutcome: Equatable {
       priority: 48
     ))
 
+    if let screenMirroring {
+      if screenMirroring.active {
+        specs.append(CommandSpec(
+          id: "mirror.stop",
+          verb: "mirror stop",
+          aliases: ["stop mirror", "stop mirroring"],
+          title: "Stop Screen Mirroring",
+          subtitle: "End active built-in screen mirroring session",
+          symbol: "rectangle.on.rectangle.slash",
+          isMutatingOrRemote: true,
+          availability: .available,
+          priority: 74
+        ))
+      } else if screenMirroring.invitePending {
+        specs.append(CommandSpec(
+          id: "mirror.cancel",
+          verb: "mirror cancel",
+          aliases: ["cancel mirror"],
+          title: "Cancel Mirroring Request",
+          subtitle: "Cancel pending screen mirroring invitation",
+          symbol: "xmark.circle",
+          isMutatingOrRemote: true,
+          availability: .available,
+          priority: 74
+        ))
+      } else {
+        let mirrorAvail: CommandAvailability = screenMirroring.canRequestMirroring
+          ? .available
+          : .unavailable(screenMirroring.peer == nil ? "Connect your phone over LAN first" : screenMirroring.status)
+        specs.append(CommandSpec(
+          id: "mirror.start",
+          verb: "mirror",
+          aliases: ["mirror start", "start mirror"],
+          title: "Request Screen Mirroring",
+          subtitle: "Request encrypted screen mirroring from your phone",
+          symbol: AppFeature.screenMirroring.symbol,
+          isMutatingOrRemote: true,
+          availability: mirrorAvail,
+          priority: 69
+        ))
+      }
+    }
+
+    if let advanced, advanced.advancedToolsEnabled, advanced.installation != nil {
+      if !advanced.runningSerials.isEmpty {
+        specs.append(CommandSpec(
+          id: "scrcpy.stop",
+          verb: "scrcpy stop",
+          aliases: ["stop scrcpy"],
+          title: "Stop scrcpy",
+          subtitle: "Stop active ADB mirroring window",
+          symbol: "stop.circle",
+          isMutatingOrRemote: true,
+          availability: .available,
+          priority: 76
+        ))
+      } else {
+        let readyDevice = bestReadyScrcpyDevice(in: advanced)
+        specs.append(CommandSpec(
+          id: "scrcpy.start",
+          verb: "scrcpy",
+          aliases: ["scrcpy start", "start scrcpy"],
+          title: readyDevice.map { "Start scrcpy (\($0.displayName))" } ?? "Start scrcpy",
+          subtitle: "Start ADB mirroring with scrcpy",
+          symbol: "play.rectangle",
+          isMutatingOrRemote: true,
+          availability: readyDevice != nil ? .available : .unavailable("No ready ADB device — open Advanced to connect"),
+          priority: 72
+        ))
+      }
+    }
+
+    if audioSharing?.busy == true || phoneAudio?.busy == true {
+      specs.append(CommandSpec(
+        id: "audio.stop",
+        verb: "audio stop",
+        aliases: ["stop audio"],
+        title: "Stop Audio Sharing",
+        subtitle: "End active Mac/phone audio sharing session",
+        symbol: "speaker.slash",
+        isMutatingOrRemote: true,
+        availability: .available,
+        priority: 73
+      ))
+    } else if let audioSharing {
+      let audioReady = audioSharing.capturePrepared ? audioSharing.canStart : audioSharing.canPrepare
+      specs.append(CommandSpec(
+        id: "audio.start",
+        verb: "audio start",
+        aliases: ["listen", "start listening", "audio listen"],
+        title: audioSharing.capturePrepared ? "Start Listening (Audio Sharing)" : "Prepare Audio Sharing",
+        subtitle: "Stream Mac system audio to your phone",
+        symbol: "headphones",
+        isMutatingOrRemote: true,
+        availability: audioReady ? .available : .unavailable(audioSharing.status),
+        priority: 71
+      ))
+    }
+
+    if let sms {
+      let smsPeer = primaryPeer.flatMap { sms.connected($0) ? $0 : nil }
+        ?? androidPeers.first(where: { sms.connected($0) })
+      specs.append(CommandSpec(
+        id: "sms.send",
+        verb: "msg",
+        aliases: ["sms send", "send message", "text"],
+        title: "Send Message (SMS)",
+        subtitle: "Send an SMS via your connected phone",
+        symbol: "paperplane",
+        isMutatingOrRemote: true,
+        availability: smsPeer != nil ? .available : .unavailable("Connect your phone for SMS first"),
+        usage: "msg <number> <message>",
+        priority: 66
+      ))
+    }
+
     let navTargets: [(id: String, verb: String, aliases: [String], title: String, symbol: String, priority: Int)] = [
       ("open.messages", "open messages", ["messages", "sms"], "Open Messages", "message", 68),
       ("open.files", "open files", ["files", "transfer"], "Open Send Files", "arrow.up.doc", 67),
       ("open.clipboard", "open clipboard", ["clipboard"], "Open Clipboard", "doc.on.clipboard", 64),
       ("open.devices", "open devices", ["devices"], "Open Devices", "laptopcomputer.and.iphone", 62),
+      ("open.mirroring", "open mirroring", ["mirroring", "screen mirroring"], "Open Screen Mirroring", AppFeature.screenMirroring.symbol, 61),
       ("open.audio", "open audio", ["audio", "listen"], "Open Audio Sharing", "headphones", 60),
+      ("open.control", "open control", ["control", "control android", "trackpad"], "Open Control Android", AppFeature.keyboardTrackpad.symbol, 59),
       ("open.overview", "open overview", ["overview", "home"], "Open Overview", "house", 58),
+      ("open.playback", "open playback", ["playback", "now playing"], "Open Now Playing", AppFeature.playback.symbol, 57),
       ("open.features", "open features", ["features"], "Open Features", "square.grid.2x2", 56),
+      ("open.find", "open find", ["find device"], "Open Find Device", AppFeature.findDevice.symbol, 54),
+      ("open.advanced", "open advanced", ["advanced", "open scrcpy", "adb"], "Open Advanced (scrcpy)", "wrench.and.screwdriver", 53),
       ("open.settings", "open settings", ["settings"], "Open Settings", "gearshape", 52),
       ("open.about", "open about", ["about"], "Open About", "info.circle", 40),
       ("pair", "pair", ["pairing"], "Pair a Phone", "qrcode", androidPeers.isEmpty ? 95 : 63),
@@ -520,7 +656,7 @@ enum MinimizeWindowOutcome: Equatable {
     let catalog = allSpecs()
     guard !trimmed.isEmpty else {
       let filtered = androidPeers.isEmpty
-        ? catalog.filter { !["find", "clip.send", "clip.pause", "clip.resume", "lan.on", "lan.off", "connect", "pause", "resume"].contains($0.id) }
+        ? catalog.filter { !["find", "clip.send", "clip.pause", "clip.resume", "lan.on", "lan.off", "connect", "pause", "resume", "mirror.start", "mirror.stop", "mirror.cancel", "audio.start", "audio.stop", "sms.send"].contains($0.id) }
         : catalog
       return filtered.sorted {
         if $0.priority != $1.priority { return $0.priority > $1.priority }
@@ -601,7 +737,7 @@ enum MinimizeWindowOutcome: Equatable {
 
   private func validateArgs(_ args: [String], for spec: CommandSpec) -> CommandResult? {
     switch spec.id {
-    case "find", "connect", "lan.on":
+    case "find", "connect", "lan.on", "sms.send":
       return nil
     case "pause", "clip.pause":
       guard args.count <= 1 else {
@@ -909,6 +1045,86 @@ enum MinimizeWindowOutcome: Equatable {
         return .completed(CommandResult(title: "Playback command failed", detail: playback.feedback, tone: .warning))
       }
 
+    case "mirror.start":
+      guard let screenMirroring else {
+        return .completed(CommandResult(title: "Screen Mirroring unavailable", tone: .warning))
+      }
+      guard screenMirroring.canRequestMirroring else {
+        return .completed(CommandResult(
+          title: "Cannot request Screen Mirroring",
+          detail: screenMirroring.peer == nil ? "Connect your phone over LAN first." : screenMirroring.status,
+          tone: .warning
+        ))
+      }
+      screenMirroring.requestMirroring()
+      return .completed(CommandResult(title: "Requested Screen Mirroring", detail: screenMirroring.status, tone: .success))
+
+    case "mirror.stop":
+      screenMirroring?.stop()
+      return .completed(CommandResult(title: "Stopped Screen Mirroring", tone: .neutral))
+
+    case "mirror.cancel":
+      screenMirroring?.cancelInvite()
+      return .completed(CommandResult(title: "Cancelled mirroring request", tone: .neutral))
+
+    case "scrcpy.start":
+      guard let advanced, advanced.installation != nil else {
+        return .completed(CommandResult(title: "scrcpy is not installed", detail: "Open Advanced to set up scrcpy.", tone: .warning))
+      }
+      guard let device = bestReadyScrcpyDevice(in: advanced) else {
+        return .completed(CommandResult(title: "No ready ADB device", detail: "Connect via USB or Wireless ADB in Advanced.", tone: .warning))
+      }
+      advanced.startMirroring(device: device)
+      if let err = advanced.launchError {
+        return .completed(CommandResult(title: "Could not start scrcpy", detail: err, tone: .warning))
+      }
+      return .completed(CommandResult(title: "Started scrcpy for \(device.displayName)", tone: .success))
+
+    case "scrcpy.stop":
+      guard let advanced else {
+        return .completed(CommandResult(title: "scrcpy unavailable", tone: .warning))
+      }
+      for serial in advanced.runningSerials {
+        advanced.stopMirroring(serial: serial)
+      }
+      return .completed(CommandResult(title: "Stopped scrcpy", tone: .neutral))
+
+    case "audio.start":
+      guard let audioSharing else {
+        return .completed(CommandResult(title: "Audio Sharing unavailable", tone: .warning))
+      }
+      if audioSharing.capturePrepared {
+        guard audioSharing.canStart else {
+          return .completed(CommandResult(title: "Cannot start listening", detail: audioSharing.status, tone: .warning))
+        }
+        audioSharing.start()
+        return .completed(CommandResult(title: "Started Audio Sharing", detail: audioSharing.status, tone: .success))
+      } else {
+        guard audioSharing.canPrepare else {
+          return .completed(CommandResult(title: "Cannot prepare Audio Sharing", detail: audioSharing.status, tone: .warning))
+        }
+        audioSharing.prepareCapture()
+        return .completed(CommandResult(title: "Preparing Audio Sharing", detail: audioSharing.status, tone: .neutral))
+      }
+
+    case "audio.stop":
+      var stopped = false
+      if audioSharing?.busy == true {
+        audioSharing?.stop()
+        stopped = true
+      }
+      if phoneAudio?.busy == true {
+        phoneAudio?.stop()
+        stopped = true
+      }
+      return .completed(CommandResult(
+        title: stopped ? "Stopped Audio Sharing" : "Audio Sharing is not active",
+        tone: stopped ? .neutral : .warning
+      ))
+
+    case "sms.send":
+      return runSmsSend(args: args)
+
     case "open.messages":
       navigation.openFeature(.messages); openMainWindow()
       return .completed(CommandResult(title: "Opened Messages", disposition: .dismiss))
@@ -918,9 +1134,25 @@ enum MinimizeWindowOutcome: Equatable {
     case "open.clipboard":
       navigation.openFeature(.clipboard); openMainWindow()
       return .completed(CommandResult(title: "Opened Clipboard", disposition: .dismiss))
+    case "open.mirroring":
+      navigation.openFeature(.screenMirroring); openMainWindow()
+      return .completed(CommandResult(title: "Opened Screen Mirroring", disposition: .dismiss))
     case "open.audio":
       navigation.openFeature(.audioSharing); openMainWindow()
       return .completed(CommandResult(title: "Opened Audio Sharing", disposition: .dismiss))
+    case "open.control":
+      navigation.openFeature(.keyboardTrackpad); openMainWindow()
+      return .completed(CommandResult(title: "Opened Control Android", disposition: .dismiss))
+    case "open.playback":
+      navigation.openFeature(.playback); openMainWindow()
+      return .completed(CommandResult(title: "Opened Now Playing", disposition: .dismiss))
+    case "open.find":
+      navigation.openFeature(.findDevice); openMainWindow()
+      return .completed(CommandResult(title: "Opened Find Device", disposition: .dismiss))
+    case "open.advanced":
+      UserDefaults.standard.set(true, forKey: "ui.advancedToolsEnabled")
+      navigation.openAdvancedTool(.scrcpy); openMainWindow()
+      return .completed(CommandResult(title: "Opened Advanced (scrcpy)", disposition: .dismiss))
     case "open.devices":
       navigation.select(.devices); openMainWindow()
       return .completed(CommandResult(title: "Opened Devices", disposition: .dismiss))
@@ -958,6 +1190,11 @@ enum MinimizeWindowOutcome: Equatable {
     default:
       return .completed(CommandResult(title: "Unknown command", tone: .warning))
     }
+  }
+
+  private func bestReadyScrcpyDevice(in advanced: MacAdvancedModel) -> AdbDevice? {
+    let ready = advanced.devices.filter { $0.state == .ready }
+    return ready.first(where: { $0.transport == .usb }) ?? ready.first
   }
 
   private func buildStatusResult() -> CommandResult {
@@ -1107,5 +1344,41 @@ enum MinimizeWindowOutcome: Equatable {
     }
     let label = sensitive ? "Sending sensitive clipboard to \(name)" : "Sending clipboard to \(name)"
     return CommandResult(title: label, tone: .success)
+  }
+
+  private func runSmsSend(args: [String]) -> CommandExecutionOutcome {
+    guard let sms else {
+      return .completed(CommandResult(title: "Messages unavailable", tone: .warning))
+    }
+    guard let peer = (primaryPeer.flatMap { sms.connected($0) ? $0 : nil }
+      ?? androidPeers.first(where: { sms.connected($0) })) else {
+      return .completed(CommandResult(title: "Connect your phone for SMS first", tone: .warning))
+    }
+    guard args.count >= 2 else {
+      return .completed(CommandResult(
+        title: "Usage: msg <number> <message>",
+        detail: "Provide a recipient number or contact query and message text.",
+        tone: .warning
+      ))
+    }
+    let query = args[0]
+    let messageText = args.dropFirst().joined(separator: " ")
+    let matchingThreads = sms.threads(peer).filter {
+      $0.address.localizedCaseInsensitiveContains(query)
+    }
+    let recipient = matchingThreads.count == 1 ? matchingThreads[0].address : query
+    return .needsConfirmation(CommandConfirmation(
+      prompt: "Send SMS to \(recipient)?",
+      detail: messageText,
+      confirmLabel: "Send",
+      isDestructive: false,
+      execute: { [weak sms] in
+        guard let sms, sms.connected(peer) else {
+          return CommandResult(title: "Phone disconnected — SMS not sent", tone: .warning)
+        }
+        sms.send(peer, address: recipient, text: messageText)
+        return CommandResult(title: "Sending SMS to \(recipient)", tone: .success)
+      }
+    ))
   }
 }
