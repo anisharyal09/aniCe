@@ -284,7 +284,7 @@ struct FeaturesView: View {
         }
       }
     }
-    .frame(maxWidth: 680, alignment: .leading)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .onAppear { advanced?.setMirroringPanelVisible(true) }
     .onDisappear { advanced?.setMirroringPanelVisible(false) }
     .task(id: advancedToolsEnabled) {

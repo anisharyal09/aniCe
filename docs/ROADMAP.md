@@ -16,7 +16,6 @@
 - **Cross-device Voice Recorder:** Record on Mac from Android and vice versa alongside on-device recording controls, with explicit transfer/sync of recordings between devices over the existing File Transfer protocol.
 - **Push-to-Talk Intercom (Phone Mic ↔ Mac Speaker):** Use the phone microphone to announce through Mac speakers (and Mac microphone through phone speakers) over the existing secured LAN audio channel; push-to-talk avoids acoustic feedback, while acting as a virtual system microphone for other Mac apps would separately require driver signing/notarization.
 - **Auto lock / unlock Mac:** Proximity-based or biometric-gated Mac lock and unlock without storing recoverable plaintext secrets.
-- **Unlock phone with Mac Touch ID:** Biometric-gated Android unlock triggered from a trusted Mac over an authenticated proximity session, subject to Android keyguard and OS security constraints.
 - **Battery widgets & accessory battery:** Home/companion widgets and battery readouts extending beyond phone and Mac to connected accessories (such as watches and earbuds/AirPods where exposed by the OS).
 - **Android pointer refinements:** Tune movement and scrolling across Control Android and Screen Mirroring.
 - **USB / Wired transport for core data & Audio Sharing:** Expand wired transport beyond `scrcpy` ADB to low-latency file transfer and Audio Sharing.

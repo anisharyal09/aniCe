@@ -8,17 +8,17 @@ import XCTest
 
 final class ReleaseNotesTests: XCTestCase {
   func testBundledHighlightsAreReadableMarkdown() {
-    guard let notes = BundledWhatsNew.highlights(for: "1.1.0", developmentBuild: false) else {
-      return XCTFail("Missing bundled highlights for 1.1.0")
+    guard let notes = BundledWhatsNew.highlights(for: "1.2.0-beta.1", developmentBuild: false) else {
+      return XCTFail("Missing bundled highlights for 1.2.0-beta.1")
     }
-    XCTAssertEqual(notes.releaseTag, "v1.1.0")
+    XCTAssertEqual(notes.releaseTag, "v1.2.0-beta.1")
     XCTAssertFalse(notes.headline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     let blocks = ReleaseNotes.blocks(notes.markdown, version: notes.releaseTag)
     XCTAssertLessThan(blocks.count, ReleaseNotes.maxBlocks)
     XCTAssertGreaterThanOrEqual(blocks.filter { $0.marker == "•" }.count, 2)
-    XCTAssertNil(BundledWhatsNew.highlights(for: "1.1.0-beta.1", developmentBuild: false))
-    XCTAssertNil(BundledWhatsNew.highlights(for: "1.1.1", developmentBuild: false))
-    XCTAssertEqual(BundledWhatsNew.highlights(for: "1.1.1", developmentBuild: true)?.releaseTag, "v1.1.0")
+    XCTAssertNil(BundledWhatsNew.highlights(for: "1.2.0", developmentBuild: false))
+    XCTAssertNil(BundledWhatsNew.highlights(for: "1.2.1", developmentBuild: false))
+    XCTAssertEqual(BundledWhatsNew.highlights(for: "1.2.1", developmentBuild: true)?.releaseTag, "v1.2.0-beta.1")
   }
 
   func testBundledHighlightsRequireTheExactInstalledReleaseTag() {

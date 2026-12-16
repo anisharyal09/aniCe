@@ -11,10 +11,8 @@
   <strong>Connect your Android phone and Mac seamlessly, over Bluetooth and local Wi-Fi.</strong>
 </p>
 
-**aniCe** brings fast, native, peer-to-peer continuity with zero cloud relays, zero accounts, and zero telemetry.
-
 <p align="center">
-  <strong>Screen Mirroring</strong> (LAN &amp; <code>scrcpy</code>) · <strong>Two-way Audio Sharing</strong> · <strong>Now Playing</strong> · <strong>Notifications, Calls &amp; SMS</strong> · <strong>File Transfer &amp; Edge Drop</strong> · <strong>Clipboard Sync &amp; Quick Paste Tray</strong> · <strong>Two-way Keyboard &amp; Trackpad</strong> · <strong>Mac Desk Deck</strong> · <strong>DND Sync</strong> · <strong>Find Device</strong>
+  <strong>aniCe</strong> brings fast, native, peer-to-peer continuity with zero cloud relays, zero accounts, and zero telemetry—with <strong>Screen Mirroring</strong> (LAN &amp; <code>scrcpy</code>), two-way <strong>Audio Sharing</strong>, <strong>Now Playing</strong>, <strong>notifications, calls, and SMS</strong>, <strong>file transfer</strong> with <strong>Edge Drop</strong>, <strong>clipboard sync</strong> with <strong>Quick Paste Tray</strong>, two-way <strong>keyboard and trackpad</strong> control, <strong>Mac Desk Deck</strong>, <strong>macOS Command Bar</strong>, <strong>DND sync</strong>, and <strong>Find Device</strong>.
 </p>
 
 <p align="center">
@@ -33,7 +31,7 @@
 </p>
 
 <p align="center">
-  <sub>Source <strong>v1.1.0</strong> · <a href="https://github.com/anisharyal09/aniCe/releases">Releases</a></sub>
+  <sub>Source <strong>v1.2.0-beta.1</strong> · <a href="https://github.com/anisharyal09/aniCe/releases">Releases</a></sub>
   <br><a href="docs/FIRST_INSTALL_GUIDE.md">Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
   <br><sub>macOS 14.2+ (Apple silicon) · Android 10+</sub>
 </p>

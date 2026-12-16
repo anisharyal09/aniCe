@@ -31,21 +31,19 @@ internal data class BundledWhatsNew(
 
     companion object {
         val current = BundledWhatsNew(
-            releaseTag = "v1.1.0",
-            headline = "Desk Deck, clearer updates, and Mac shortcuts",
+            releaseTag = "v1.2.0-beta.1",
+            headline = "Screen Mirroring, scrcpy, and a cleaner workspace",
             notes = """
-                ## Fixed
+                ## New
 
-                - **Mac Desk Deck:** The audio output picker loads again. Tap **Refresh** if it doesn’t appear right away.
+                - **scrcpy mirroring (Recommended):** Prefer scrcpy for smoother video, scrolling, and 1:1 control. Enable Advanced in Mac Settings → Features for USB and Wireless ADB mirroring, and start or stop it right from Android.
+                - **Built-in Screen Mirroring (Beta):** Mirror your Android screen (with optional app audio) over encrypted local Wi-Fi into a native Mac window with optional Bluetooth mouse/keyboard control, live Stop rows, and notification Decline actions.
+                - **Command Bar & quick actions:** Run `mirror`, `scrcpy`, `audio start`, or `msg` from Mac Command Bar (`⌃⌘A`), and stop active mirroring or scrcpy sessions from Home, Overview, or the menu-bar companion.
 
-                ## Updates on Android
+                ## Improved
 
-                - **Update review (GitHub builds):** Read release notes above the download and install controls, or open the release on GitHub when notes aren’t available.
-                - **Offline highlights:** Open **Settings → Updates → What’s new** anytime, including in store builds.
-
-                ## New on Mac
-
-                - **Command Bar & navigation:** Press **⌃⌘A** (default) or **⌘K** inside aniCe (`status`, `find`, `open messages`), use **⌘[ / ⌘]** or **Navigate** for Back and Forward, and check for updates from the **aniCe** menu.
+                - **Navigation & UI:** Four-tab Android navigation (Home, Features, Devices, Settings), context-menu Quick access management, Material 3 segmented controls, Native Glass companion buttons, responsive Screen Mirroring cards, and refreshed Mac Dock and Android notification icons.
+                - **Fixes & hardening:** Open received folders directly in Finder from transfer notifications, plus tightened pairing, BLE teardown, session bounds, trust sync, and file transfer checks.
             """.trimIndent(),
         )
 

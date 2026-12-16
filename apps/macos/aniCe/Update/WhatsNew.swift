@@ -9,21 +9,21 @@ struct BundledWhatsNew {
   let guideTopic: GuideTopic?
 
   static let current = Self(
-    releaseTag: "v1.1.0",
-    headline: "A quicker way around aniCe",
+    releaseTag: "v1.2.0-beta.1",
+    headline: "Screen Mirroring, scrcpy, and a cleaner workspace",
     markdown: """
-    ## Fixed
+    ## New
 
-    - **Mac Desk Deck:** The audio output list loads again on your phone.
-    - **Updates & polish:** Stale update banners clear after upgrading, **Show in Finder** from file-received notifications opens Finder directly, and scrollbars are slimmer.
+    - **scrcpy mirroring (Recommended):** Prefer scrcpy for smoother video, scrolling, and 1:1 control. Enable Advanced in Mac Settings → Features for USB and Wireless ADB mirroring, and start or stop it right from Android.
+    - **Built-in Screen Mirroring (Beta):** Mirror your Android screen (with optional app audio) over encrypted local Wi-Fi into a native Mac window with optional Bluetooth mouse/keyboard control, live Stop rows, and notification Decline actions.
+    - **Command Bar & quick actions:** Run `mirror`, `scrcpy`, `audio start`, or `msg` from Mac Command Bar (`⌃⌘A`), and stop active mirroring or scrcpy sessions from Home, Overview, or the menu-bar companion.
 
-    ## New on Mac
+    ## Improved
 
-    - **Command Bar:** Press **⌃⌘A** (default) anywhere or **⌘K** inside aniCe. Try `status`, `find`, or `open messages`.
-    - **Navigate & shortcuts:** Use **⌘[** and **⌘]** (or **Navigate → Back / Forward**), **⌘1–⌘6** for sections, and **Esc** to close feature panels. Click any shortcut in Settings for its Guide topic.
-    - **Check for Updates:** Start a check from the **aniCe** menu and view results—and these offline highlights—in **Settings → Updates**.
+    - **Navigation & UI:** Four-tab Android navigation (Home, Features, Devices, Settings), context-menu Quick access management, Material 3 segmented controls, Native Glass companion buttons, responsive Screen Mirroring cards, and refreshed Mac Dock and Android notification icons.
+    - **Fixes & hardening:** Open received folders directly in Finder from transfer notifications, plus tightened pairing, BLE teardown, session bounds, trust sync, and file transfer checks.
     """,
-    guideTopic: .commandBar
+    guideTopic: .screenMirroring
   )
 
   static let installed: Self? = {
