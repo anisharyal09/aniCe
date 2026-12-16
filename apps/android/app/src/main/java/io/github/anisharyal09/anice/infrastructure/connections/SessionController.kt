@@ -180,7 +180,11 @@ class SessionController(application: Application) {
       },
       { _, _ -> },
       trustedSession = true,
-      changed = { maintenanceEvents.request(); scope.launch { app.features.capacityAvailable("ble") } },
+      changed = {
+        val op = operation
+        maintenanceEvents.request()
+        scope.launch { if (op == operation && state == ConnectionState.SECURED) app.features.capacityAvailable("ble") }
+      },
     )
   private val radio =
     object : BroadcastReceiver() {
@@ -474,7 +478,10 @@ class SessionController(application: Application) {
               drain = { withContext(Dispatchers.Main.immediate) {
                 if (op == operation) app.features.drain("ble", channelToken)
               } },
-              changed = { maintenanceEvents.request(); scope.launch { app.features.capacityAvailable("ble") } },
+              changed = {
+                maintenanceEvents.request()
+                scope.launch { if (op == operation && state == ConnectionState.SECURED) app.features.capacityAvailable("ble") }
+              },
             )
           connection = engine
           launch {
@@ -582,14 +589,22 @@ class SessionController(application: Application) {
     controlSupport = null
     status = "Disconnecting…"
     publishProgress()
-    scope.launch {
-      // Peer-close submission is bounded; synchronous retirement remains necessary if it stalls.
-      withTimeoutOrNull(2000) {
-        try {
-          engine?.disconnect()
-        } catch (_: Exception) {}
-      }
+    val watchdog = scope.launch {
+      delay(2000)
       if (op == operation) this@SessionController.cancel()
+    }
+    scope.launch {
+      try {
+        // Peer-close submission is bounded; synchronous retirement remains necessary if it stalls.
+        withTimeoutOrNull(2000) {
+          try {
+            engine?.disconnect()
+          } catch (_: Exception) {}
+        }
+      } finally {
+        watchdog.cancel()
+        if (op == operation) this@SessionController.cancel()
+      }
     }
   }
 
@@ -654,6 +669,10 @@ class SessionController(application: Application) {
     state = ConnectionState.CONNECTING
     status = "Renewing connection…"
     publishProgress()
+    val watchdog = scope.launch {
+      delay(2000)
+      if (op == operation) cancel()
+    }
     try {
       withTimeoutOrNull(2000) { withContext(Dispatchers.IO) { engine.disconnect() } }
     } catch (error: CancellationException) {
@@ -661,6 +680,7 @@ class SessionController(application: Application) {
     } catch (_: Exception) {
       // A failed close submission still retires this channel; the owned retry loop starts fresh.
     } finally {
+      watchdog.cancel()
       // Stop/cancellation wins over renewal; a retired operation cannot publish another attempt.
       if (op == operation) cancel()
       withContext(NonCancellable + Dispatchers.IO) { engine.close() }

@@ -15,8 +15,10 @@ import java.util.concurrent.Executor
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-internal class NsdResolutionFailure(val code: Int) :
-    Exception("Local-network discovery failed ($code). Retry.")
+internal class NsdResolutionFailure(
+    val code: Int,
+    message: String = "Local-network discovery failed ($code). Retry.",
+) : java.io.IOException(message)
 
 internal data class LanEndpoint(val network: Network, val address: InetAddress, val port: Int, val profile: SessionProfile = SessionProfile.STANDARD)
 
@@ -155,7 +157,10 @@ internal class AndroidLanDiscovery(context: Context, private val profile: Sessio
 
                     override fun onServiceLost() {
                         result.completeExceptionally(
-                            IllegalStateException("Local-network service disappeared.")
+                            NsdResolutionFailure(
+                                NsdManager.FAILURE_INTERNAL_ERROR,
+                                "Local-network service disappeared.",
+                            )
                         )
                     }
 

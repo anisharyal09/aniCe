@@ -69,7 +69,7 @@ class AtomicJournalTest {
     @Test fun directorySyncFailureIsReportedAfterCommitWithoutDestroyingCommittedBytes() {
         file.writeText("previous")
         val faulty = AtomicJournal(file, syncDirectory = { throw IOException("directory sync failed") })
-        assertThrows(IOException::class.java) { faulty.write("next".toByteArray()) }
+        assertThrows(JournalDirectorySyncException::class.java) { faulty.write("next".toByteArray()) }
         assertEquals("next", journal().read()!!.toString(Charsets.UTF_8))
         assertFalse(File(file.path + ".new").exists())
     }

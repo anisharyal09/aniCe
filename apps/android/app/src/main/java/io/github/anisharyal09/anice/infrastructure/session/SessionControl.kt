@@ -203,6 +203,10 @@ internal class SessionLiveness(private val responder: Boolean, private var nextI
     }
   }
 
+  data class IssuingPrior(val helloIssued: Boolean, val support: Boolean?, val outstanding: Long?)
+
+  fun issuingSnapshot(): IssuingPrior = IssuingPrior(helloIssued, support, outstanding)
+
   /** Called after queue preflight, before awaiting submission: a fast peer may respond immediately. */
   fun issuing(message: SessionControl, now: Long) {
     if (pending != message) stateFailure()
@@ -210,6 +214,17 @@ internal class SessionLiveness(private val responder: Boolean, private var nextI
       ControlKind.HELLO -> helloIssued = true
       ControlKind.HELLO_ACK -> support = true
       ControlKind.PING -> if (outstanding == null) { outstanding = message.value; pongDeadline = now + pongWithinMillis }
+      else -> Unit
+    }
+  }
+  fun revertIssuing(message: SessionControl, prior: IssuingPrior) {
+    when (message.kind) {
+      ControlKind.HELLO -> if (!prior.helloIssued && support == null) helloIssued = false
+      ControlKind.HELLO_ACK -> if (prior.support == null && pending == message) support = null
+      ControlKind.PING -> if (prior.outstanding == null && outstanding == message.value) {
+        outstanding = null
+        pongDeadline = null
+      }
       else -> Unit
     }
   }

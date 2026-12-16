@@ -197,6 +197,7 @@ actor SessionConnection {
     }
     processing = true
     var delivery: Data?
+    var peerDrain = false
     do {
       try ensure(op)
       let (kind, payload) = try SessionEnvelope.decode(envelope, profile: profile)
@@ -244,10 +245,9 @@ actor SessionConnection {
           }
         case .close:
           closedByPeer = true
-          await drain()
-          await close()
+          peerDrain = true
         }
-        if !closed { try await flushControl(op); try await flushRenewal(op) }
+        if !closed && !closedByPeer { try await flushControl(op); try await flushRenewal(op) }
       } else {
         guard channel == nil, kind == expected else { throw SessionFailure.state }
         switch kind {
@@ -276,6 +276,11 @@ actor SessionConnection {
     }
     if op == generation { processing = false }
     changed()
+    // Accepted feature work may send a final reply without deadlocking on the receive gate.
+    if peerDrain {
+      await drain()
+      await close()
+    }
     // Application delivery releases the maintenance gate; transport callers still await it in record order.
     if let delivery {
       let deliveryStart = SessionTiming.start()
@@ -307,7 +312,7 @@ actor SessionConnection {
     try ensure(op)
     return peer
   }
-  var applicationAvailable: Bool { !closed && channel != nil && deadline == nil && liveness?.renewalReason == nil && !isRenewing }
+  var applicationAvailable: Bool { !closed && !closedByPeer && channel != nil && deadline == nil && liveness?.renewalReason == nil && !isRenewing }
   func sendData(_ bytes: Data) async throws {
     let admissionStart = SessionTiming.start()
     try await dataAdmission.run(bulk: bytes.count > SessionProfile.standard.maximumPlaintext) {
@@ -406,6 +411,7 @@ actor SessionConnection {
       return
     }
     try ensure(op)
+    let prior = liveness?.issuingSnapshot()
     // Actor reentrancy may deliver the response before submit returns; issue before awaiting it.
     try liveness?.issuing(message, now())
     do {
@@ -413,7 +419,10 @@ actor SessionConnection {
       try ensure(op)
       liveness?.submitted(message, now())
       if renewalHandshake != nil, isRenewing { try liveness?.poll(now()) }
-    } catch is SessionBackpressure { if isRenewing { renewalBlocked = true } }
+    } catch is SessionBackpressure {
+      if let prior { liveness?.revertIssuing(message, prior: prior) }
+      if isRenewing { renewalBlocked = true }
+    }
   }
   private func beginRenewal(_ reason: Int64) throws {
     guard mutualRenewal, !isRenewing else { return }

@@ -164,6 +164,112 @@ extension PairingTests {
   func testPINDeclineSendsEncryptedCancellationWithoutTrust() async throws {
     try await fullPairing(.pin, decline: true)
   }
+  func testPINAbortAttemptAfterStage1RecreatesPakeHandleUntilAttemptCeiling() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "anice-pin-abort-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try PeerTrustStore(url: directory.appendingPathComponent("trust.json"))
+    let identity = IdentityService(
+      storage: PairingMemoryIdentity(), deviceName: "Mac test", tagPrefix: "test.")
+    let bus = PairingBus()
+    let engine = try await PairingEngine(
+      method: .pin, identity: identity, store: store, send: { await bus.send($0) },
+      event: { name, _ in await bus.event(name) })
+    let rawCode = await engine.pin
+    let code = try XCTUnwrap(rawCode)
+    let invitation = try PairingCodec.unpack(await engine.invitation(), type: 2, count: 3)
+
+    // Attempt 1 reaches Stage 1 (Op 5) and aborts in Stage 2 before identity disclosure.
+    let cn1 = Data(repeating: 4, count: 32)
+    let pakeClient1 = try PairingCodec.parse(NativePake.call(2, [Data(code.utf8)]))
+    try await engine.receive(PairingCodec.message(3, [Data([2]), invitation[1], cn1, pakeClient1[1]]))
+    let messages1 = await bus.take()
+    let hello1 = try PairingCodec.unpack(try XCTUnwrap(messages1.first), type: 4, count: 3)
+    let context1 = PairingCodec.fields([
+      Data("aniCe pin bootstrap v1".utf8), Data([2]), invitation[1], cn1, invitation[2],
+    ])
+    let out1 = try PairingCodec.parse(
+      NativePake.call(4, [pakeClient1[0], Data(code.utf8), hello1[1], context1]))
+    try await engine.receive(PairingCodec.message(5, [out1[0]]))
+    _ = await bus.take()
+    try await engine.abortAttempt()
+
+    // Attempt 2 must succeed on the same PIN invitation after Op 5 removed the prior Rust handle.
+    let cn2 = Data(repeating: 5, count: 32)
+    let pakeClient2 = try PairingCodec.parse(NativePake.call(2, [Data(code.utf8)]))
+    try await engine.receive(PairingCodec.message(3, [Data([2]), invitation[1], cn2, pakeClient2[1]]))
+    let messages2 = await bus.take()
+    let hello2 = try PairingCodec.unpack(try XCTUnwrap(messages2.first), type: 4, count: 3)
+    let t2 = PairingCodec.fields([
+      Data("aniCe pairing v1".utf8), Data([2]), invitation[1], cn2, invitation[2],
+      pakeClient2[1], hello2[1],
+    ])
+    let h2 = PairingCodec.hash(t2)
+    let context2 = PairingCodec.fields([
+      Data("aniCe pin bootstrap v1".utf8), Data([2]), invitation[1], cn2, invitation[2],
+    ])
+    let out2 = try PairingCodec.parse(
+      NativePake.call(4, [pakeClient2[0], Data(code.utf8), hello2[1], context2]))
+    let k2 = HKDF<SHA256>.deriveKey(
+      inputKeyMaterial: SymmetricKey(data: out2[1]), salt: h2,
+      info: Data("aniCe pin bootstrap v1".utf8), outputByteCount: 32
+    ).withUnsafeBytes { Data($0) }
+    let client2 = PairingChannel(key: k2, transcript: t2, server: false)
+    try await engine.receive(PairingCodec.message(5, [out2[0]]))
+    let initial = await bus.take()
+    XCTAssertEqual(try PairingCodec.unpack(initial[0], type: 6, count: 1)[0], client2.confirm())
+
+    // Exhausting the remaining 3 attempts (attempts == 5) throws PairingFailure.authentication.
+    for round in 3...5 {
+      try await engine.abortAttempt()
+      let cn = Data(repeating: UInt8(round + 10), count: 32)
+      let pc = try PairingCodec.parse(NativePake.call(2, [Data(code.utf8)]))
+      try await engine.receive(PairingCodec.message(3, [Data([2]), invitation[1], cn, pc[1]]))
+      _ = await bus.take()
+    }
+    do {
+      try await engine.abortAttempt()
+      XCTFail("Expected 5th abortAttempt to hit attempt ceiling")
+    } catch PairingFailure.authentication {}
+    await engine.close()
+  }
+
+  func testQRAndPINEnforceAttemptLeaseIsCurrent() async throws {
+    for method in [PairingMethod.qr, PairingMethod.pin] {
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        "anice-lease-\(method.rawValue)-" + UUID().uuidString)
+      defer { try? FileManager.default.removeItem(at: directory) }
+      let store = try PeerTrustStore(url: directory.appendingPathComponent("trust.json"))
+      let identity = IdentityService(
+        storage: PairingMemoryIdentity(), deviceName: "Mac test", tagPrefix: "test.")
+      let bus = PairingBus()
+      let lease = PairingLeaseFlag()
+      let engine = try await PairingEngine(
+        method: method, identity: identity, store: store, send: { await bus.send($0) },
+        event: { name, _ in await bus.event(name) }, isCurrent: { lease.active })
+      let invitation = try PairingCodec.unpack(await engine.invitation(), type: 2, count: 3)
+      lease.active = false
+      let ck = P256.KeyAgreement.PrivateKey()
+      let rawPin = await engine.pin
+      let cp = method == .qr ? ck.publicKey.x963Representation
+        : try PairingCodec.parse(NativePake.call(2, [Data(XCTUnwrap(rawPin).utf8)]))[1]
+      do {
+        try await engine.receive(
+          PairingCodec.message(3, [Data([method.rawValue]), invitation[1], Data(repeating: 9, count: 32), cp]))
+        XCTFail("Expected revoked lease to cancel \(method)")
+      } catch PairingFailure.cancelled {}
+      await engine.close()
+    }
+  }
+
+  private final class PairingLeaseFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = true
+    var active: Bool {
+      get { lock.lock(); defer { lock.unlock() }; return value }
+      set { lock.lock(); value = newValue; lock.unlock() }
+    }
+  }
   private func fullPairing(_ method: PairingMethod, decline: Bool = false) async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "anice-pairing-test-" + UUID().uuidString)
@@ -279,13 +385,46 @@ extension PairingTests {
     let names = await bus.names()
     XCTAssertTrue(names.contains("paired"))
     await engine.close()
-    let reopened = try PeerTrustStore(url: directory.appendingPathComponent("trust.json"))
+    let fileURL = directory.appendingPathComponent("trust.json")
+    let attrsBefore = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+    let modBefore = try XCTUnwrap(attrsBefore[.modificationDate] as? Date)
+    // Sleep briefly so an unintended rewrite would get a distinct filesystem timestamp.
+    try await Task.sleep(for: .milliseconds(25))
+    let reopened = try PeerTrustStore(url: fileURL)
+    let attrsAfter = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+    let modAfter = try XCTUnwrap(attrsAfter[.modificationDate] as? Date)
+    XCTAssertEqual(modBefore, modAfter)
     XCTAssertEqual(reopened.list(localFingerprint: mac.fingerprint).count, 1)
     XCTAssertTrue(reopened.list(localFingerprint: "changed").isEmpty)
     try reopened.remove(android.deviceId)
     XCTAssertTrue(reopened.list(localFingerprint: mac.fingerprint).isEmpty)
     // Creation, proof and receipt each sign once. Public access causes no extra signature.
     XCTAssertEqual(storage.signatures, 3)
+  }
+
+  func testPeerTrustStoreSkipsUnchangedInitRewriteAndSerializesAcrossInstances() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "anice-trust-lock-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let fileURL = directory.appendingPathComponent("trust.json")
+    let a = try PeerTrustStore(url: fileURL)
+    let b = try PeerTrustStore(url: fileURL)
+    let key = P256.Signing.PrivateKey()
+    let peer = try DeviceIdentity(
+      deviceId: UUID().uuidString.lowercased(), deviceName: "Android",
+      publicKey: key.publicKey.x963Representation)
+    let hash = Data(repeating: 3, count: 32)
+    try a.prepare(PeerTrustRecord(
+      peer: peer, localFingerprint: String(repeating: "a", count: 64),
+      method: .qr, pairedAt: Date(), transcriptHash: hash, active: false))
+    // Reopening a journal with an inactive pending record must prune and rewrite it.
+    let pruned = try PeerTrustStore(url: fileURL)
+    XCTAssertTrue(pruned.list(localFingerprint: String(repeating: "a", count: 64)).isEmpty)
+    // Concurrent reads across separate instances sharing a canonical URL must serialize cleanly.
+    DispatchQueue.concurrentPerform(iterations: 16) { _ in
+      _ = b.list(localFingerprint: String(repeating: "a", count: 64))
+      _ = a.list(localFingerprint: String(repeating: "a", count: 64))
+    }
   }
 }
 

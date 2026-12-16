@@ -586,5 +586,14 @@ class ScreenMirroringAndroidTests {
         controller.declineInvite()
         assertNull(controller.pendingInvite)
         assertNull(invitesObserved.lastOrNull())
+
+        // Stale-channel declineInvite() must still notify onPendingInviteChanged(null).
+        val staleStream = "33333333-3333-4333-8333-333333333333"
+        controller.handle(descriptor, ScreenMirroringMessage.invite(staleStream, 1600, 60).encode())
+        assertEquals(staleStream, controller.pendingInvite?.streamId)
+        controller.retired(descriptor)
+        controller.declineInvite()
+        assertNull(controller.pendingInvite)
+        assertNull(invitesObserved.lastOrNull())
     }
 }

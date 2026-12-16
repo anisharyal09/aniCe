@@ -37,7 +37,28 @@ final class PeerTrustStore: @unchecked Sendable {
   private let url: URL
   var location: URL { url.standardizedFileURL }
   private var journal: TrustJournal
-  private let lock = NSRecursiveLock()
+  private let lock: NSRecursiveLock
+
+  private final class LockRegistry: @unchecked Sendable {
+    private let guardLock = NSLock()
+    private var locksByURL: [URL: NSRecursiveLock] = [:]
+
+    func lock(for url: URL) -> NSRecursiveLock {
+      let key = url.standardizedFileURL
+      guardLock.lock()
+      defer { guardLock.unlock() }
+      if let existing = locksByURL[key] { return existing }
+      let created = NSRecursiveLock()
+      locksByURL[key] = created
+      return created
+    }
+  }
+
+  private static let lockRegistry = LockRegistry()
+
+  private static func lock(for url: URL) -> NSRecursiveLock {
+    lockRegistry.lock(for: url)
+  }
 
   /// Initializes the store, creating application directories and loading existing trusted peers.
   init(url: URL? = nil) throws {
@@ -47,9 +68,15 @@ final class PeerTrustStore: @unchecked Sendable {
     var values = URLResourceValues()
     values.isExcludedFromBackup = true
     try excluded.setResourceValues(values)
-    self.url = url ?? directory.appendingPathComponent("trusted_peers.json")
-    if FileManager.default.fileExists(atPath: self.url.path) {
-      let data = try Data(contentsOf: self.url)
+    let target = url ?? directory.appendingPathComponent("trusted_peers.json")
+    self.url = target
+    let sharedLock = Self.lock(for: target)
+    self.lock = sharedLock
+    sharedLock.lock()
+    defer { sharedLock.unlock() }
+    let existed = FileManager.default.fileExists(atPath: target.path)
+    if existed {
+      let data = try Data(contentsOf: target)
       do {
         guard data.count <= 1_048_576 else { throw PairingFailure.storage }
         journal = try JSONDecoder().decode(TrustJournal.self, from: data)
@@ -71,14 +98,20 @@ final class PeerTrustStore: @unchecked Sendable {
     } else {
       journal = TrustJournal()
     }
+    let beforeCount = journal.records.count
     journal.records.removeAll { !$0.active }
     guard journal.records.count <= 128 else { throw PairingFailure.storage }
-    try write()
+    if !existed || journal.records.count != beforeCount {
+      try write()
+    }
   }
 
   /// Recovers from a corrupted trust file by moving the damaged file to a quarantine path.
   static func recover(url: URL? = nil) throws -> PeerTrustStore {
     let target = url ?? MacAppStorage.directory.appendingPathComponent("trusted_peers.json")
+    let sharedLock = lock(for: target)
+    sharedLock.lock()
+    defer { sharedLock.unlock() }
     NotificationCenter.default.post(name: Self.invalidated, object: target.standardizedFileURL)
     if FileManager.default.fileExists(atPath: target.path) {
       try FileManager.default.moveItem(

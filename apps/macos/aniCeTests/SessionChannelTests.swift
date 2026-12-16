@@ -1431,4 +1431,66 @@ final class SessionChannelTests: XCTestCase, @unchecked Sendable {
     unsorted.insert(0x00, at: 0)
     try await reject(.malformed) { _ = try SessionCbor.decode(unsorted[1...], maximumBytes: 262144) }
   }
+
+  func testGcmBlockRenewalThresholdsAndReceiveTagBeforeValidation() async throws {
+    for profile in [SessionProfile.lanTransfer, SessionProfile.lanTransfer512] {
+      let blockThreshold = SecureSession.renewalBlockThreshold(for: profile)
+      XCTAssertLessThan(blockThreshold, SecureSession.maximumDirectionalBlocks)
+      XCTAssertNil(SecureSession.renewalReason(
+        age: 0, sent: 0, received: 0, sentBlocks: blockThreshold - 1, receivedBlocks: blockThreshold - 1, profile: profile))
+      XCTAssertEqual(SecureSession.renewalReason(
+        age: 0, sent: 0, received: 0, sentBlocks: blockThreshold, receivedBlocks: 0, profile: profile), 2)
+      XCTAssertEqual(SecureSession.renewalReason(
+        age: 0, sent: 0, received: 0, sentBlocks: 0, receivedBlocks: blockThreshold, profile: profile), 2)
+    }
+
+    // Tampered record must fail AEAD authentication synchronously before native validate() runs.
+    let counter = ChannelClock()
+    let validateCount = LockedCounter()
+    let v = try XCTUnwrap((helper.root("record-vectors")["valid"] as? [[String: Any]])?.first)
+    let session = try SecureSession(
+      responder: false, sendKey: b(v, "key"), receiveKey: b(v, "key"), sendIV: b(v, "iv"),
+      receiveIV: b(v, "iv"), sessionID: b(v, "session"),
+      validate: {
+        validateCount.increment()
+        counter.set(11)
+      },
+      capacity: { _ in true }, submit: { _ in }, now: { counter.read() })
+    var forged = try SessionRecordCodec.seal(
+      key: b(v, "key"), iv: b(v, "iv"), id: b(v, "session"),
+      direction: 2, kind: .readyAck, sequence: 0, plaintext: Data())
+    forged[forged.count - 1] ^= 0xff
+    try await reject(.authentication) { _ = try await session.receive(forged) }
+    XCTAssertEqual(validateCount.value, 0)
+
+    // Expiry that elapses while validate() is suspended must be caught before tick() returns.
+    let slowSession = try channel(
+      now: { counter.read() },
+      validate: {
+        counter.set(11)
+      }
+    )
+    try await reject(.expired) { try await slowSession.tick() }
+
+    // SessionLiveness.revertIssuing restores pre-issuing state on SessionBackpressure.
+    var control = SessionLiveness(responder: false)
+    try control.start(10)
+    let hello = try XCTUnwrap(control.pending)
+    let prior = control.issuingSnapshot()
+    try control.issuing(hello, 10)
+    XCTAssertTrue(control.issuingSnapshot().helloIssued)
+    control.revertIssuing(hello, prior: prior)
+    XCTAssertFalse(control.issuingSnapshot().helloIssued)
+    XCTAssertEqual(control.pending, hello)
+    XCTAssertThrowsError(try control.receive(SessionControl(kind: .helloAck), 11)) {
+      XCTAssertEqual($0 as? SessionFailure, .state)
+    }
+  }
+}
+
+private final class LockedCounter: @unchecked Sendable {
+  private let lock = NSLock()
+  private var count = 0
+  var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+  func increment() { lock.lock(); count += 1; lock.unlock() }
 }

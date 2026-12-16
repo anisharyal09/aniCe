@@ -6,10 +6,14 @@ import android.system.Os
 import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+
+internal class JournalDirectorySyncException(cause: Throwable) :
+    IOException("Journal committed but directory sync failed.", cause)
 
 internal class AtomicJournal(
     private val file: File,
@@ -44,11 +48,15 @@ internal class AtomicJournal(
                 syncFile(stream)
             }
             Files.move(temporary.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-            syncDirectory(directory)
         } catch (error: Exception) {
             try { Files.deleteIfExists(temporary.toPath()) }
             catch (cleanup: Exception) { error.addSuppressed(cleanup) }
             throw error
+        }
+        try {
+            syncDirectory(directory)
+        } catch (error: Exception) {
+            throw JournalDirectorySyncException(error)
         }
     }
 

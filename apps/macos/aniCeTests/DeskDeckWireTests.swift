@@ -513,6 +513,15 @@ final class DeskDeckWireTests: XCTestCase {
     let otherAck = try otherChannel.sentData.compactMap(MacDeskDeckMessage.decode).last { $0.kind == 5 }
     XCTAssertEqual(otherAck?.number(2), 5)
 
+    // Cancel requires empty revision and value == -1 on the owning channel too.
+    let badCancelBytes = try SessionCbor.encode(.array([
+      .text("aniCe desk deck"), .integer(7), .integer(4),
+      .array([.text(sub2), .integer(9), .integer(11), .text("cancel"), .text("default"), .integer(-1)]),
+    ]))
+    let badCancelResult = await model.handle(badCancelBytes, on: channel.descriptor)
+    XCTAssertEqual(badCancelResult, .discarded)
+    XCTAssertFalse(secondSelection.terminated)
+
     // Local Mac completion publishes a v7 sample with bit 256 cleared.
     let sampleCountBeforeExit = try channel.sentData.compactMap(MacDeskDeckMessage.decode).filter { $0.kind == 3 }.count
     secondSelection.isRunning = false

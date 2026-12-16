@@ -477,6 +477,7 @@ private struct DeskDeckAppCatalog: Codable {
       guard link.protocolVersion >= 6 else { return 2 }
       let descriptor = link.channel.descriptor
       if target == "cancel" {
+        guard revision.isEmpty, value == -1 else { return 2 }
         guard let owner = interactiveScreenshotOwner,
           owner.descriptor == descriptor, owner.subscription == link.subscription else { return 5 }
         let cancelled = screenshotRunner.cancelInteractiveSelection()

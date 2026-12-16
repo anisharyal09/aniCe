@@ -535,6 +535,9 @@ enum MinimizeWindowOutcome: Equatable {
         ))
       } else {
         let readyDevice = bestReadyScrcpyDevice(in: advanced)
+        let unavailableReason = advanced.devices.contains(where: { $0.state == .ready })
+          ? "No matching ADB device — open Advanced to choose"
+          : "No ready ADB device — open Advanced to connect"
         specs.append(CommandSpec(
           id: "scrcpy.start",
           verb: "scrcpy",
@@ -543,7 +546,7 @@ enum MinimizeWindowOutcome: Equatable {
           subtitle: "Start ADB mirroring with scrcpy",
           symbol: "play.rectangle",
           isMutatingOrRemote: true,
-          availability: readyDevice != nil ? .available : .unavailable("No ready ADB device — open Advanced to connect"),
+          availability: readyDevice != nil ? .available : .unavailable(unavailableReason),
           priority: 72
         ))
       }
@@ -1193,8 +1196,8 @@ enum MinimizeWindowOutcome: Equatable {
   }
 
   private func bestReadyScrcpyDevice(in advanced: MacAdvancedModel) -> AdbDevice? {
-    let ready = advanced.devices.filter { $0.state == .ready }
-    return ready.first(where: { $0.transport == .usb }) ?? ready.first
+    let pair = advanced.readyScrcpyDevices(forPeer: primaryPeer)
+    return pair.usb ?? pair.wireless
   }
 
   private func buildStatusResult() -> CommandResult {

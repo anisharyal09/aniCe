@@ -638,6 +638,59 @@ final class CommandBarTests: XCTestCase {
     XCTAssertEqual(msgUsageResult.tone, .warning)
     XCTAssertEqual(msgUsageResult.title, "Usage: msg <number> <message>")
 
+    // Command Bar scrcpy must not start an unrelated ready ADB device when the paired peer doesn't match.
+    let scrcpySuite = "CommandBarTests.scrcpy.\(UUID().uuidString)"
+    let scrcpyDefaults = UserDefaults(suiteName: scrcpySuite)!
+    scrcpyDefaults.set(true, forKey: "ui.advancedToolsEnabled")
+    defer { scrcpyDefaults.removePersistentDomain(forName: scrcpySuite) }
+    let tempRoot = FileManager.default.temporaryDirectory
+      .appendingPathComponent("anice-cmd-scrcpy-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+    try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+    let adbScript = """
+    #!/bin/sh
+    if [ "$1" = "devices" ]; then
+      echo "List of devices attached"
+      echo "SER_OTHER device usb:1-1 product:a34x model:SM_A346E device:a34x transport_id:1"
+    fi
+    exit 0
+    """
+    try adbScript.write(to: tempRoot.appendingPathComponent("adb"), atomically: true, encoding: .utf8)
+    try "#!/bin/sh\nexit 0\n".write(to: tempRoot.appendingPathComponent("scrcpy"), atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tempRoot.appendingPathComponent("adb").path)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tempRoot.appendingPathComponent("scrcpy").path)
+    try Data([0x50, 0x4B]).write(to: tempRoot.appendingPathComponent("scrcpy-server"))
+    let meta = AdbToolchainMetadata(tag: "v5.1", assetName: "scrcpy-macos-aarch64-v5.1.tar.gz", sha256: "abc", installedAt: Date())
+    try JSONEncoder().encode(meta).write(to: tempRoot.appendingPathComponent("install-meta.json"))
+    let mismatchedAdvanced = MacAdvancedModel(
+      toolchainManager: AdbToolchainManager(managedDirectory: tempRoot),
+      storage: scrcpyDefaults
+    )
+    await mismatchedAdvanced.ensureToolchainChecked(force: true)
+    await mismatchedAdvanced.refreshDevices()
+    let mismatchedRouter = CommandRouter(
+      discovery: harness.discovery,
+      pairing: harness.pairing,
+      session: harness.session,
+      lan: harness.lan,
+      connectionPause: harness.connectionPause,
+      phonePower: harness.phonePower,
+      findDevice: harness.findDevice,
+      clipboard: harness.clipboard,
+      transfer: harness.transfer,
+      playback: harness.playback,
+      keyboardTrackpad: harness.keyboardTrackpad,
+      floatingKeyboard: harness.floatingKeyboard,
+      navigation: harness.navigation,
+      screenMirroring: mirroring,
+      advanced: mismatchedAdvanced,
+      openMainWindow: { harness.openedMainCount += 1 },
+      togglePasteTray: { harness.toggledTrayCount += 1 },
+      openSupport: { harness.openedSupportCount += 1 }
+    )
+    let scrcpySpec = mismatchedRouter.suggestions(for: "scrcpy").first { $0.id == "scrcpy.start" }
+    XCTAssertEqual(scrcpySpec?.availability, .unavailable("No matching ADB device — open Advanced to choose"))
+
     let msgOutcome = await fullRouter.execute(query: "msg +15551234567 Hello from Command Bar", selected: nil, explicitSelection: false)
     guard case .needsConfirmation(let smsConfirm) = msgOutcome else {
       return XCTFail("Expected confirmation for msg")

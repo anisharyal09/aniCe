@@ -29,6 +29,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 ### Fixed
 
 - Open the received folder directly in Finder when choosing **Show in Finder** from a transfer notification, even if no Finder window is open.
+- Recreate consumed PIN PAKE server handles on aborted attempts, enforce attempt-lease checks across QR and PIN pairing, serialize trust-store access per file URL without redundant startup rewrites, verify AES-GCM tags before native validation and enforce `2^32`-block directional limits in `SecureSession`, align `SessionConnection` peer-close and `SessionLiveness` backpressure state, validate Desk Deck `cancel` arguments, prevent wrong-device `scrcpy` selection in Features and Command Bar, and fence active-mirroring notification posting against immediate stops.
 
 ## [v1.1.0]
 

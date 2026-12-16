@@ -56,8 +56,19 @@ struct AdbDevice: Identifiable, Sendable, Equatable {
   /// Matches Android's `Build.MODEL` (e.g. `SM-A346E`) against ADB's `model:` token (`SM_A346E`).
   func matchesAndroidModel(_ androidModel: String) -> Bool {
     guard let localModel = model else { return false }
-    let lhs = Self.normalizedModelKey(localModel)
-    let rhs = Self.normalizedModelKey(androidModel)
+    return Self.normalizedEqual(localModel, androidModel)
+  }
+
+  /// Matches a paired peer's displayed name against either the ADB model token or queried friendly name.
+  func matchesPeerName(_ name: String) -> Bool {
+    if matchesAndroidModel(name) { return true }
+    guard let friendlyName else { return false }
+    return Self.normalizedEqual(friendlyName, name)
+  }
+
+  private static func normalizedEqual(_ lhsRaw: String, _ rhsRaw: String) -> Bool {
+    let lhs = normalizedModelKey(lhsRaw)
+    let rhs = normalizedModelKey(rhsRaw)
     return !lhs.isEmpty && lhs == rhs
   }
 

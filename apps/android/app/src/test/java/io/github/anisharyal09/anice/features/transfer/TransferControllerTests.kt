@@ -383,11 +383,31 @@ class TransferControllerTests {
 
         assertFalse(requiresManualTransferConfirmation("photo.jpg"))
         assertFalse(requiresManualTransferConfirmation("archive.zip"))
-        assertFalse(requiresManualTransferConfirmation(".env"))
         assertFalse(requiresManualTransferConfirmation("README"))
-        for (name in listOf("app.apk", "UPPER.APK", "setup.apk. ", "installer.dmg", "tool.exe", "run.sh", "pkg.pkg")) {
+        for (name in listOf(".env", ".zshrc", ".gitconfig", "app.apk", "UPPER.APK", "setup.apk. ", "installer.dmg", "tool.exe", "run.sh", "pkg.pkg")) {
             assertTrue("Expected manual confirmation for $name", requiresManualTransferConfirmation(name))
         }
+
+        // Pre-capability offer must not auto-receive even when auto-receive is enabled for the peer.
+        val preCapOwner = TransferController(dispatcher = Dispatchers.Unconfined)
+        preCapOwner.autoReceivePreferences.set(channel.descriptor.peer, true)
+        preCapOwner.available(channel)
+        preCapOwner.handle(channel.descriptor, TransferMessage.offer(
+            batch = UUID.randomUUID().toString(),
+            sliceIndex = 0,
+            totalSlices = 1,
+            totalFiles = 1,
+            totalBytes = 1L,
+            files = listOf(Cbor.Array(listOf(
+                Cbor.Text(UUID.randomUUID().toString()),
+                Cbor.Text("photo.jpg"),
+                Cbor.Integer(1L),
+                Cbor.Bytes(MessageDigest.getInstance("SHA-256").digest()),
+            ))),
+        ).encode())
+        assertTrue(preCapOwner.state is TransferState.IncomingOffer)
+        assertNull(preCapOwner.pendingAutomaticReceive)
+        preCapOwner.dismiss()
 
         val batchId = UUID.randomUUID().toString()
         val digest = MessageDigest.getInstance("SHA-256").digest()

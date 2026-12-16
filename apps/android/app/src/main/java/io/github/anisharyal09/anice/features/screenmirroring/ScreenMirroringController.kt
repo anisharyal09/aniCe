@@ -215,6 +215,7 @@ class ScreenMirroringController internal constructor(
             stop(message = "Screen mirroring request declined.")
         } else {
             pendingInvite = null
+            onPendingInviteChanged(null)
         }
     }
 

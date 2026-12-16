@@ -314,11 +314,29 @@ final class TransferModelTests: XCTestCase {
 
     XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: "photo.jpg"))
     XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: "archive.zip"))
-    XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: ".env"))
     XCTAssertFalse(TransferBatch.requiresManualConfirmation(fileName: "README"))
-    for name in ["app.dmg", "pkg.pkg", "tool.app", "setup.exe", "UPPER.APK", "script.sh. "] {
+    for name in [".env", ".zshrc", ".gitconfig", "app.dmg", "pkg.pkg", "tool.app", "setup.exe", "UPPER.APK", "script.sh. "] {
       XCTAssertTrue(TransferBatch.requiresManualConfirmation(fileName: name), "Expected guard for \(name)")
     }
+
+    // Pre-capability offer must not auto-receive even when auto-receive is enabled for the peer.
+    let preCapOwner = MacTransferModel(
+      autoReceivePreferences: TransferAutoReceivePreferences(storage: defaults),
+      receiveDestinationPreferences: TransferReceiveDestinationPreferences(storage: defaults)
+    )
+    preCapOwner.autoReceivePreferences.setEnabled(true, for: channel.descriptor.peer)
+    preCapOwner.available(channel)
+    let preCapOffer = TransferMessage.offer(
+      batch: UUID().uuidString.lowercased(), sliceIndex: 0, totalSlices: 1, totalFiles: 1, totalBytes: 1,
+      files: [SessionCBOR.array([.text(UUID().uuidString.lowercased()), .text("photo.jpg"), .integer(1), .bytes(Data(repeating: 3, count: 32))])]
+    )
+    _ = await preCapOwner.handle(try preCapOffer.encode(), on: channel.descriptor)
+    if case .incomingOffer = preCapOwner.state {
+      XCTAssertNil(preCapOwner.pendingAutomaticReceive)
+    } else {
+      XCTFail("Expected IncomingOffer before capability")
+    }
+    preCapOwner.dismiss()
 
     let batchId = UUID().uuidString.lowercased()
     let offerMsg = TransferMessage.offer(

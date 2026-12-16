@@ -5,6 +5,7 @@ package io.github.anisharyal09.anice.infrastructure.pairing
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityCrypto
 import io.github.anisharyal09.anice.infrastructure.storage.AtomicJournal
+import io.github.anisharyal09.anice.infrastructure.storage.JournalDirectorySyncException
 import java.io.File
 import java.util.Base64
 import org.json.JSONArray
@@ -71,6 +72,7 @@ class PeerTrustStore(private val persistence: TrustPersistence) {
 
     init {
         val data = persistence.read()
+        var pruned = false
         if (data != null) {
             try {
                 require(data.size <= 1048576)
@@ -111,6 +113,8 @@ class PeerTrustStore(private val persistence: TrustPersistence) {
                                 )
                         )
                         records.add(row)
+                    } else {
+                        pruned = true
                     }
                 }
                 require(records.size <= 128)
@@ -118,7 +122,7 @@ class PeerTrustStore(private val persistence: TrustPersistence) {
                 throw TrustStoreCorruptException()
             }
         }
-        write()
+        if (data == null || pruned) write()
     }
 
     @Synchronized
@@ -172,7 +176,7 @@ class PeerTrustStore(private val persistence: TrustPersistence) {
         try {
             write()
         } catch (e: Exception) {
-            records = old
+            if (e !is JournalDirectorySyncException) records = old
             throw e
         }
     }

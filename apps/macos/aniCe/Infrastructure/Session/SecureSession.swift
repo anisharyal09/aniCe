@@ -134,15 +134,33 @@ actor SecureSession {
   private var receiving = false
   private var sendSequence = RecordSequence()
   private var receiveSequence = RecordSequence()
+  private(set) var sentBlocks: UInt64 = 0
+  private(set) var receivedBlocks: UInt64 = 0
   var sent: UInt64 { sendSequence.value }
   var received: UInt64 { receiveSequence.value }
-  func renewalReason() -> Int64? {
-    Self.renewalReason(age: now() - started, sent: sent, received: received)
+  static let maximumDirectionalBlocks: UInt64 = 1 << 32
+  static func gcmBlocks(plaintextBytes: Int) -> UInt64 {
+    UInt64((max(0, plaintextBytes) + 15) / 16) + 1
   }
-  // Renewal margins reserve time/records for close; hard channel bounds remain unchanged.
-  static func renewalReason(age: TimeInterval, sent: UInt64, received: UInt64) -> Int64? {
+  static func renewalBlockThreshold(for profile: SessionProfile) -> UInt64 {
+    maximumDirectionalBlocks - gcmBlocks(plaintextBytes: profile.maximumPlaintext) * 1024
+  }
+  func renewalReason() -> Int64? {
+    Self.renewalReason(
+      age: now() - started, sent: sent, received: received,
+      sentBlocks: sentBlocks, receivedBlocks: receivedBlocks, profile: profile)
+  }
+  // Renewal margins reserve time, records, and GCM blocks for close; hard channel bounds remain unchanged.
+  static func renewalReason(
+    age: TimeInterval, sent: UInt64, received: UInt64,
+    sentBlocks: UInt64 = 0, receivedBlocks: UInt64 = 0, profile: SessionProfile = .standard
+  ) -> Int64? {
     if age >= 55 * 60 { return 1 }
-    if sent >= (1 << 20) - 1024 || received >= (1 << 20) - 1024 { return 2 }
+    let blockThreshold = renewalBlockThreshold(for: profile)
+    if sent >= (1 << 20) - 1024 || received >= (1 << 20) - 1024 ||
+      sentBlocks >= blockThreshold || receivedBlocks >= blockThreshold {
+      return 2
+    }
     return nil
   }
   private(set) var stage: ChannelStage = .waiting
@@ -190,7 +208,7 @@ actor SecureSession {
     let validationStart = SessionTiming.start()
     defer { SessionTiming.end(self, "validation", validationStart, profile: profile.rawValue, direction: direction, sequence: sequence, generation: op) }
     try await validate()
-    try ensure(op)
+    try checkTime(op)
   }
   private func checkTime(_ op: Int) throws {
     try ensure(op)
@@ -236,7 +254,8 @@ actor SecureSession {
       case .data, .close: permitted = stage == .secured
       }
       guard permitted else { throw SessionFailure.state }
-      guard sent < 1 << 20 else {
+      let nextBlocks = Self.gcmBlocks(plaintextBytes: plaintext.count)
+      guard sent < 1 << 20, sentBlocks <= Self.maximumDirectionalBlocks - nextBlocks else {
         expiration = .recordLimit
         throw SessionFailure.expired
       }
@@ -245,6 +264,7 @@ actor SecureSession {
       try ensure(op)
       try Task.checkCancellation()
       let sequence = try sendSequence.reserve()
+      sentBlocks += nextBlocks
       reserved = true  // A reserved nonce remains burned even when encryption/submission fails.
       if kind == .ready { stage = .readySent }
       let sealStart = SessionTiming.start()
@@ -297,8 +317,9 @@ actor SecureSession {
     let op = generation
     defer { if op == generation { receiving = false } }
     do {
-      try await check(op, direction: "receive", sequence: received)
-      guard received < 1 << 20 else {
+      try checkTime(op)
+      let expectedBlocks = record.count >= 30 ? Self.gcmBlocks(plaintextBytes: record.count - 30) : 0
+      guard received < 1 << 20, receivedBlocks <= Self.maximumDirectionalBlocks - expectedBlocks else {
         expiration = .recordLimit
         throw SessionFailure.expired
       }
@@ -311,6 +332,8 @@ actor SecureSession {
           key: receiveKey, iv: receiveIV, id: sessionID, direction: responder ? 1 : 2,
           expected: received, record: record, profile: profile)
       }
+      // Native identity/trust validation gates delivery after synchronous tag verification.
+      try await check(op, direction: "receive", sequence: received)
       let allowed: Bool
       switch result.0 {
       case .ready: allowed = responder && stage == .waiting
@@ -320,6 +343,7 @@ actor SecureSession {
       guard allowed else { throw SessionFailure.state }
       // Advance only after tag verification and a valid readiness/state transition.
       _ = try receiveSequence.reserve()
+      receivedBlocks += Self.gcmBlocks(plaintextBytes: result.1.count)
       activity = now()
       switch result.0 {
       case .ready: stage = .readyReceived

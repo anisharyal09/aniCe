@@ -308,6 +308,52 @@ class PairingEngineTests {
     assertEquals("Peer 0 Renamed", peer0Record.peer.deviceName)
   }
 
+  @Test fun directorySyncFailureAfterMoveKeepsMemoryAlignedWithDiskOnRemove() {
+    val file = java.nio.file.Files.createTempFile("anice-trust-sync-", ".json").toFile()
+    file.delete()
+    try {
+      var failDirectorySync = false
+      val journal = io.github.anisharyal09.anice.infrastructure.storage.AtomicJournal(
+        file,
+        syncDirectory = { if (failDirectorySync) throw java.io.IOException("directory sync failed") },
+      )
+      val persistence = object : TrustPersistence {
+        override fun read(): ByteArray? = journal.read()
+        override fun write(bytes: ByteArray) = journal.write(bytes)
+        override fun quarantine() = journal.quarantine()
+      }
+      val store = PeerTrustStore(persistence)
+      val local = key()
+      val localFp = IdentityCrypto.fingerprint(IdentityCrypto.exportPublicKey(local.public))
+      val peerKey = key()
+      val rawPeerPub = IdentityCrypto.exportPublicKey(peerKey.public)
+      val peerId = DeviceIdentity.newId()
+      val peer = DeviceIdentity(
+        deviceId = peerId, deviceName = "Mac", platform = "macos",
+        publicKey = IdentityCrypto.encodeBase64(rawPeerPub),
+        fingerprint = IdentityCrypto.fingerprint(rawPeerPub),
+      ).validate()
+      val hash = ByteArray(32) { 7 }
+      val receipt = signature(peerKey, PairingCodec.receipt(hash, 2))
+      store.prepare(PeerTrustRecord(peer, localFp, PairingMethod.QR, 100L, hash, active = false))
+      store.activate(peerId, hash, receipt)
+      assertEquals(1, store.list(localFp).size)
+
+      failDirectorySync = true
+      assertThrows(
+        io.github.anisharyal09.anice.infrastructure.storage.JournalDirectorySyncException::class.java
+      ) {
+        store.remove(peerId)
+      }
+      // Removal was already moved atomically to disk; in-memory trust must stay revoked.
+      assertTrue(store.list(localFp).isEmpty())
+      failDirectorySync = false
+      assertTrue(PeerTrustStore(persistence).list(localFp).isEmpty())
+    } finally {
+      file.delete()
+    }
+  }
+
   companion object {
     private fun key() =
         KeyPairGenerator.getInstance("EC").run {

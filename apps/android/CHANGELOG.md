@@ -15,6 +15,10 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 - Streamline bottom navigation to four tabs (**Home**, **Features**, **Devices**, **Settings**), remove **Favourites** and inline feature-row star buttons, manage **Quick access** via long-press menus with tighter vertical row spacing, upgrade segmented controls across Clipboard, Desk Deck, and Screen Mirroring to Material 3 outlined style, and preserve existing saved clipboard history capacities on update while keeping the 20-item default for new installs.
 
+### Fixed
+
+- Bound BLE `SessionController` disconnect and renewal teardown to two seconds with generation-fenced capacity callbacks, keep `PeerTrustStore` memory aligned when post-commit directory sync fails, enforce `2^32`-block directional GCM limits in `SecureSession` and revert liveness issuing state on backpressure, report API 34+ NSD service loss as `IOException`, require capability negotiation and manual confirmation for leading-dot files in `TransferReceiver`, mark `ShareFilesActivity` with `FLAG_SECURE`, and notify invite clearance on stale-channel `declineInvite()`.
+
 ## [v1.1.0]
 
 Application release v1.1.0, build 1010099.

@@ -199,6 +199,14 @@ struct SessionLiveness {
       nextId += 1
     }
   }
+  struct IssuingPrior {
+    let helloIssued: Bool
+    let support: Bool?
+    let outstanding: Int64?
+  }
+  func issuingSnapshot() -> IssuingPrior {
+    IssuingPrior(helloIssued: helloIssued, support: support, outstanding: outstanding)
+  }
   /// Queue preflight precedes this mutation; mark issued before suspension so a fast reply can match.
   mutating func issuing(_ message: SessionControl, _ now: Int64) throws {
     guard pending == message else { throw SessionFailure.state }
@@ -207,6 +215,20 @@ struct SessionLiveness {
     case .helloAck: support = true
     case .ping:
       if outstanding == nil { outstanding = message.value; pongDeadline = now + pongWithinMillis }
+    default: break
+    }
+  }
+  mutating func revertIssuing(_ message: SessionControl, prior: IssuingPrior) {
+    switch message.kind {
+    case .hello:
+      if !prior.helloIssued && support == nil { helloIssued = false }
+    case .helloAck:
+      if prior.support == nil && pending == message { support = nil }
+    case .ping:
+      if prior.outstanding == nil && outstanding == message.value {
+        outstanding = nil
+        pongDeadline = nil
+      }
     default: break
     }
   }

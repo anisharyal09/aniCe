@@ -139,6 +139,13 @@ class NearbyRetryTests {
     assertEquals(1L, SecureSession.renewalReason(3300000, 0u, 0u))
     assertEquals(2L, SecureSession.renewalReason(0, threshold, 0u))
     assertEquals(2L, SecureSession.renewalReason(0, 0u, threshold))
+    for (profile in listOf(SessionProfile.LAN_TRANSFER, SessionProfile.LAN_TRANSFER_512)) {
+      val blockThreshold = SecureSession.renewalBlockThreshold(profile)
+      assertTrue(blockThreshold < SecureSession.MAXIMUM_DIRECTIONAL_BLOCKS)
+      assertNull(SecureSession.renewalReason(0, 0u, 0u, blockThreshold - 1u, blockThreshold - 1u, profile))
+      assertEquals(2L, SecureSession.renewalReason(0, 0u, 0u, blockThreshold, 0u, profile))
+      assertEquals(2L, SecureSession.renewalReason(0, 0u, 0u, 0u, blockThreshold, profile))
+    }
     val c = SessionLiveness(false); val s = SessionLiveness(true)
     c.start(0); s.start(0)
     val hello = requireNotNull(c.pending)
@@ -154,6 +161,18 @@ class NearbyRetryTests {
     assertNull(s.pending)
     c.poll(60000); assertNull(c.pending)
     try { s.receive(request, 3); fail("Responder accepted renewal request") }
+    catch (error: SessionException) { assertEquals(SessionFailure.STATE, error.reason) }
+
+    val reverted = SessionLiveness(false)
+    reverted.start(0)
+    val pendingHello = requireNotNull(reverted.pending)
+    val prior = reverted.issuingSnapshot()
+    reverted.issuing(pendingHello, 0)
+    assertTrue(reverted.issuingSnapshot().helloIssued)
+    reverted.revertIssuing(pendingHello, prior)
+    assertFalse(reverted.issuingSnapshot().helloIssued)
+    assertEquals(pendingHello, reverted.pending)
+    try { reverted.receive(SessionControl(ControlKind.HELLO_ACK), 1); fail("Reverted HELLO still accepted ACK") }
     catch (error: SessionException) { assertEquals(SessionFailure.STATE, error.reason) }
   }
 }

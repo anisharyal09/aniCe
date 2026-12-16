@@ -101,7 +101,7 @@ actor PairingEngine {
   }
 
   private func receiveMessage(_ data: Data) async throws {
-    guard stage >= 0, method != .sas || isCurrent() else { throw PairingFailure.cancelled }
+    guard stage >= 0, isCurrent() else { throw PairingFailure.cancelled }
     if method == .sas && stage != 2 {
       try await receiveSasBootstrap(data)
       return
@@ -157,6 +157,8 @@ actor PairingEngine {
       } else {
         guard let pake else { throw PairingFailure.authentication }
         var key = try NativePake.call(5, [pake, f[0]])
+        // Rust Op 5 removes the server PAKE handle on completion; clear our reference so close/abortAttempt know it is gone.
+        self.pake = nil
         defer { key.resetBytes(in: 0..<key.count) }
         let k = HKDF<SHA256>.deriveKey(
           inputKeyMaterial: SymmetricKey(data: key), salt: h,
@@ -200,7 +202,7 @@ actor PairingEngine {
         let signature = try await identity.sign(
           message: PairingCodec.proof(channel.hash, f[0], localBytes, 2))
         guard op == generation, signature.identity == local else { throw PairingFailure.cancelled }
-        if method == .sas, !isCurrent() { throw PairingFailure.cancelled }
+        guard isCurrent() else { throw PairingFailure.cancelled }
         await send(try channel.seal(PairingCodec.message(11, [signature.signature])))
 
       case 11:
@@ -228,7 +230,7 @@ actor PairingEngine {
           throw PairingFailure.authentication
         }
         let hash = PairingCodec.hash(PairingCodec.proof(channel.hash, peerBytes, localBytes))
-        if method == .sas, !isCurrent() { throw PairingFailure.cancelled }
+        guard isCurrent() else { throw PairingFailure.cancelled }
         try store.activate(peerID: peer.deviceId, hash: hash, receipt: f[0])
         receiptReceived = true
         await complete()
@@ -354,7 +356,7 @@ actor PairingEngine {
     }
     prepared = true
     await event("saving", peer)
-    if method == .sas, !isCurrent() { throw PairingFailure.cancelled }
+    guard isCurrent() else { throw PairingFailure.cancelled }
     let hash = PairingCodec.hash(PairingCodec.proof(channel.hash, peerBytes, localBytes))
     let op = generation
     try store.prepare(
@@ -364,7 +366,7 @@ actor PairingEngine {
     // Signing can suspend the actor; cancellation or identity replacement invalidates its result.
     let signature = try await identity.sign(message: PairingCodec.receipt(hash, 2))
     guard op == generation, signature.identity == local else { throw PairingFailure.cancelled }
-    if method == .sas, !isCurrent() { throw PairingFailure.cancelled }
+    guard isCurrent() else { throw PairingFailure.cancelled }
     await send(try channel.seal(PairingCodec.message(13, [signature.signature])))
     receiptSent = true
     await complete()
@@ -409,6 +411,9 @@ actor PairingEngine {
     stage = 0
     try store.discardPending()
     if attempts >= 5 { throw PairingFailure.authentication }
+    if method == .pin, pake == nil, let pin {
+      pake = try NativePake.call(1, [Data(pin.utf8), rendezvous])
+    }
   }
 
   /// Notify the authenticated peer before discarding the channel needed to encrypt cancellation.

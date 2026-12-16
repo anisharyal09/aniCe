@@ -10,6 +10,10 @@ Shared contract changes and compatibility implications, grouped by application v
 - Add optional `"aniCe remote scrcpy"` v1 envelopes (including optional `available-transports` status bitmask and `preferred-transport` command field) to [Screen Mirroring](screen-mirroring/README.md) so an Android phone can query readiness and start/stop Mac's opt-in `scrcpy` window over Bluetooth or LAN when USB or Wireless ADB is ready.
 - Add an optional PCM track to Screen Mirroring with a separate envelope tag for compatibility with video-only builds.
 
+### Fixed
+
+- Document the `2^32` 16-byte AES-256-GCM directional block ceiling and 1,024-full-record renewal reserve in the session and LAN transfer profile contracts.
+
 ## [v1.1.0]
 
 Protocol updates for `1.1.0`.

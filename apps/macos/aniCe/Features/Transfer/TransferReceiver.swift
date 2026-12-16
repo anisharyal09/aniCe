@@ -149,7 +149,8 @@ extension MacTransferModel {
       transferPeerFingerprint = descriptor.peer.fingerprint
       currentBatch = batch
       state = .incomingOffer(batch: batch)
-      if descriptor.peer.platform == "android", autoReceivePreferences.enabled(for: descriptor.peer),
+      if capabilities[descriptor.transport] != nil,
+         descriptor.peer.platform == "android", autoReceivePreferences.enabled(for: descriptor.peer),
          !batch.requiresManualConfirmation {
         pendingAutomaticReceive = MacPendingAutomaticReceive(batchId: batch.id,
           peerId: descriptor.peer.deviceId, peerFingerprint: descriptor.peer.fingerprint,
@@ -697,7 +698,8 @@ extension TransferBatch {
   static func requiresManualConfirmation(fileName: String) -> Bool {
     var trimmed = fileName[...]
     while let last = trimmed.last, last == "." || last.isWhitespace { trimmed = trimmed.dropLast() }
-    guard let dot = trimmed.lastIndex(of: "."), dot != trimmed.startIndex else { return false }
+    if trimmed.hasPrefix(".") { return true }
+    guard let dot = trimmed.lastIndex(of: ".") else { return false }
     let ext = trimmed[trimmed.index(after: dot)...].lowercased()
     return manualConfirmationExtensions.contains(ext)
   }

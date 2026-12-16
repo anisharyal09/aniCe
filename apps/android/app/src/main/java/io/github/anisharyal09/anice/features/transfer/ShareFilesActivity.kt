@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.text.format.Formatter
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -108,6 +109,7 @@ class ShareFilesActivity : ComponentActivity() {
     private lateinit var share: FileShareState
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         share = ViewModelProvider(this, viewModelFactory { initializer { FileShareState() } })[FileShareState::class.java]
         if (!share.initialized) {
             share.initialized = true

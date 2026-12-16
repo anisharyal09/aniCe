@@ -102,7 +102,7 @@ output = KDF(PRK_exporter, 32768, context, outputLength)
 
 AES-256-GCM record: `version:u8=1 | kind:u8 | sequence:u64BE | ciphertextLength:u32BE | ciphertext | tag:16B`. Kind: `1 ready`, `2 readyAck`, `3 data`, `4 close`. Ready, readyAck and close plaintexts are empty. Data plaintext is at most 4,000 bytes. Length excludes the tag. AAD is `header14 || sessionID32 || direction1`; nonce is `IVBase12 XOR (00000000 || sequence64BE)`.
 
-Directional counters start at zero. Receive only the exact next value and advance after authentication. Reserve/burn send sequence before encryption; failure after reservation closes the session. Do not reseal or roll back. Ready/readyAck consume the initial sequences. Initiator readiness requires verified readyAck; responder readiness requires verified ready and successful readyAck submission. Ten-second readiness, 120-second idle, one-hour age and `2^20` records per direction are hard bounds. Limits close the session; no in-place key update.
+Directional counters start at zero. Receive only the exact next value and advance after authentication. Reserve/burn send sequence before encryption; failure after reservation closes the session. Do not reseal or roll back. Ready/readyAck consume the initial sequences. Initiator readiness requires verified readyAck; responder readiness requires verified ready and successful readyAck submission. Ten-second readiness, 120-second idle, one-hour age, `2^20` records per direction, and `2^32` 16-byte AES-GCM blocks per direction (`ceil(plaintextBytes / 16) + 1` per record) are hard bounds. Limits close the session; no in-place key update.
 
 ## BLE binding
 

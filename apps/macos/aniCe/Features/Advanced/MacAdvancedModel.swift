@@ -68,6 +68,7 @@ import Observation
   @ObservationIgnored private var launchedModelsBySerial: [String: String] = [:]
   @ObservationIgnored private var remoteLinks: [String: any SecuredChannel] = [:]
   @ObservationIgnored private var remoteModelsByTransport: [String: String] = [:]
+  @ObservationIgnored private var remoteModelsByPeer: [String: String] = [:]
 
   init(
     toolchainManager: AdbToolchainManager = AdbToolchainManager(),
@@ -413,6 +414,7 @@ import Observation
     remoteBroadcastTask = nil
     remoteLinks.removeAll()
     remoteModelsByTransport.removeAll()
+    remoteModelsByPeer.removeAll()
   }
 
   func available(_ channel: any SecuredChannel) {
@@ -427,6 +429,10 @@ import Observation
     guard remoteLinks[descriptor.transport]?.descriptor == descriptor else { return }
     remoteLinks.removeValue(forKey: descriptor.transport)
     remoteModelsByTransport.removeValue(forKey: descriptor.transport)
+    let fingerprint = descriptor.peer.fingerprint
+    if !remoteLinks.values.contains(where: { $0.descriptor.peer.fingerprint == fingerprint }) {
+      remoteModelsByPeer.removeValue(forKey: fingerprint)
+    }
   }
 
   func capacityAvailable(_ descriptor: ChannelDescriptor) {}
@@ -449,6 +455,7 @@ import Observation
       return .handled
     case .query(let deviceModel):
       remoteModelsByTransport[descriptor.transport] = deviceModel
+      remoteModelsByPeer[descriptor.peer.fingerprint] = deviceModel
       Task { @MainActor [weak self] in
         guard let self else { return }
         await self.prepareRemoteProbe()
@@ -458,6 +465,7 @@ import Observation
       return .handled
     case .command(let action, let deviceModel, let preferredTransport):
       remoteModelsByTransport[descriptor.transport] = deviceModel
+      remoteModelsByPeer[descriptor.peer.fingerprint] = deviceModel
       Task { @MainActor [weak self] in
         guard let self else { return }
         let reply = await self.executeRemoteCommand(
@@ -470,6 +478,27 @@ import Observation
       }
       return .handled
     }
+  }
+
+  func readyScrcpyDevices(forPeer peer: DeviceIdentity?) -> (usb: AdbDevice?, wireless: AdbDevice?) {
+    guard advancedToolsEnabled, installation != nil else { return (nil, nil) }
+    let ready = devices.filter { $0.state == .ready }
+    let pool: [AdbDevice]
+    if let peer {
+      if let queriedModel = remoteModelsByPeer[peer.fingerprint] {
+        pool = ready.filter { $0.matchesAndroidModel(queriedModel) }
+      } else {
+        pool = ready.filter { $0.matchesPeerName(peer.deviceName) }
+      }
+    } else {
+      let distinctModels = Set(ready.compactMap { $0.model?.lowercased() }.filter { !$0.isEmpty })
+      let unambiguousSingleDevice = ready.count == 1 || (distinctModels.count == 1 && ready.allSatisfy { $0.model != nil })
+      pool = unambiguousSingleDevice ? ready : []
+    }
+    return (
+      usb: pool.first(where: { $0.transport == .usb }),
+      wireless: pool.first(where: { $0.transport == .wireless })
+    )
   }
 
   func resolveMatchingDevice(
@@ -609,11 +638,15 @@ import Observation
       broadcastRemoteStatusIfSubscribed()
       return
     }
-    guard advancedToolsEnabled, installation != nil, !remoteLinks.isEmpty else { return }
-    for (transport, channel) in remoteLinks {
-      let peerModel = model ?? channel.descriptor.peer.deviceName
-      sendRemote(buildRemoteStatus(forAndroidModel: peerModel), on: channel)
-      _ = transport
+    guard advancedToolsEnabled, installation != nil, !remoteLinks.isEmpty, let model else { return }
+    let probe = AdbDevice(serial: "", state: .ready, transport: .usb, model: model)
+    for (_, channel) in remoteLinks {
+      let peer = channel.descriptor.peer
+      let targetModel = remoteModelsByPeer[peer.fingerprint]
+      let matchesPeer = targetModel.map { AdbDevice(serial: "", state: .ready, transport: .usb, model: $0).matchesAndroidModel(model) }
+        ?? probe.matchesAndroidModel(peer.deviceName)
+      guard matchesPeer else { continue }
+      sendRemote(buildRemoteStatus(forAndroidModel: targetModel ?? model), on: channel)
     }
   }
 

@@ -478,12 +478,16 @@ class SessionConnection(
     // Queue refusal is recoverable only before sealing; retain one logical control for a capacity event.
     if (!capacity(bytes.size + 31)) return
     requireOpen()
+    val prior = policy.issuingSnapshot()
     policy.issuing(message, now())
     try {
       ch.send(RecordKind.DATA, bytes)
       requireOpen()
       policy.submitted(message, now())
-    } catch (_: SessionBackpressure) { /* No sequence consumed; the pending control remains bounded. */ }
+    } catch (_: SessionBackpressure) {
+      policy.revertIssuing(message, prior)
+      /* No sequence consumed; the pending control remains bounded. */
+    }
   }
 
   suspend fun disconnect() {

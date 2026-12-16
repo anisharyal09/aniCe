@@ -50,6 +50,9 @@ extension UNUserNotificationCenter: ScreenMirroringNotificationCenter {
   private let center: any ScreenMirroringNotificationCenter
   // Tracks delivered per-serial scrcpy notification IDs so clearScrcpy(serial: nil) can dismiss all of them.
   private var postedScrcpyIdentifiers = Set<String>()
+  // Fencing tokens prevent a suspended authorizationStatus() check from posting after a clear.
+  private var postGenerations: [String: UInt64] = [:]
+  private var postTasks: [String: Task<Void, Never>] = [:]
 
   var onStopBuiltIn: @MainActor () -> Void = {}
   var onStopScrcpy: @MainActor (String?) -> Void = { _ in }
@@ -104,6 +107,7 @@ extension UNUserNotificationCenter: ScreenMirroringNotificationCenter {
   }
 
   func clearBuiltIn() {
+    _ = bumpGeneration(for: Self.builtInIdentifier)
     center.removePendingNotificationRequests(withIdentifiers: [Self.builtInIdentifier])
     center.removeDeliveredNotifications(withIdentifiers: [Self.builtInIdentifier])
   }
@@ -124,6 +128,7 @@ extension UNUserNotificationCenter: ScreenMirroringNotificationCenter {
   func clearScrcpy(serial: String? = nil) {
     if let serial {
       let identifier = Self.scrcpyIdentifier(for: serial)
+      _ = bumpGeneration(for: identifier)
       postedScrcpyIdentifiers.remove(identifier)
       center.removePendingNotificationRequests(withIdentifiers: [identifier])
       center.removeDeliveredNotifications(withIdentifiers: [identifier])
@@ -132,6 +137,7 @@ extension UNUserNotificationCenter: ScreenMirroringNotificationCenter {
     let ids = Array(postedScrcpyIdentifiers)
     postedScrcpyIdentifiers.removeAll()
     guard !ids.isEmpty else { return }
+    for id in ids { _ = bumpGeneration(for: id) }
     center.removePendingNotificationRequests(withIdentifiers: ids)
     center.removeDeliveredNotifications(withIdentifiers: ids)
   }
@@ -164,13 +170,26 @@ extension UNUserNotificationCenter: ScreenMirroringNotificationCenter {
     scrcpyIdentifierPrefix + serial
   }
 
+  private func bumpGeneration(for identifier: String) -> UInt64 {
+    postTasks.removeValue(forKey: identifier)?.cancel()
+    let next = (postGenerations[identifier] ?? 0) &+ 1
+    postGenerations[identifier] = next
+    return next
+  }
+
   private func post(identifier: String, content: UNMutableNotificationContent) {
+    let token = bumpGeneration(for: identifier)
     let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
-    Task { @MainActor [weak self] in
+    postTasks[identifier] = Task { @MainActor [weak self] in
       guard let self else { return }
       let status = await self.center.authorizationStatus()
-      guard status == .authorized || status == .provisional else { return }
+      guard !Task.isCancelled, self.postGenerations[identifier] == token,
+        status == .authorized || status == .provisional else { return }
       try? await self.center.add(request)
+      if self.postGenerations[identifier] != token {
+        self.center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        self.center.removeDeliveredNotifications(withIdentifiers: [identifier])
+      }
     }
   }
 }

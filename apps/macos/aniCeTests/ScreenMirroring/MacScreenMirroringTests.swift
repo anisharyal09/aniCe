@@ -585,6 +585,16 @@ final class MacScreenMirroringTests: XCTestCase {
     )
     XCTAssertEqual(stoppedBuiltIn, 1)
     XCTAssertEqual(stoppedScrcpySerial, "SER123")
+
+    // Clearing while authorizationStatus() is suspended must prevent a stale notification from sticking.
+    let slowCenter = FakeMirroringNotificationCenter()
+    let slowNotifier = MacScreenMirroringNotifier(preferences: prefs, center: slowCenter)
+    slowCenter.suspendAuth = true
+    slowNotifier.notifyBuiltInStarted(peerName: "Pixel 9", streamID: "s2")
+    slowNotifier.clearBuiltIn()
+    slowCenter.resumeAuth()
+    try await Task.sleep(for: .milliseconds(20))
+    XCTAssertTrue(slowCenter.added.isEmpty)
   }
 }
 
@@ -592,6 +602,8 @@ final class MacScreenMirroringTests: XCTestCase {
   var added: [UNNotificationRequest] = []
   var removedDelivered: [[String]] = []
   var removedPending: [[String]] = []
+  var suspendAuth = false
+  private var authContinuations: [CheckedContinuation<UNAuthorizationStatus, Never>] = []
 
   func add(_ request: UNNotificationRequest) async throws {
     added.append(request)
@@ -605,5 +617,16 @@ final class MacScreenMirroringTests: XCTestCase {
     removedPending.append(identifiers)
   }
 
-  func authorizationStatus() async -> UNAuthorizationStatus { .authorized }
+  func authorizationStatus() async -> UNAuthorizationStatus {
+    if suspendAuth {
+      return await withCheckedContinuation { authContinuations.append($0) }
+    }
+    return .authorized
+  }
+
+  func resumeAuth(_ status: UNAuthorizationStatus = .authorized) {
+    let pending = authContinuations
+    authContinuations.removeAll()
+    for cont in pending { cont.resume(returning: status) }
+  }
 }

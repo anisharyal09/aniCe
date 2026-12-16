@@ -565,6 +565,79 @@ final class AdvancedScrcpyTests: XCTestCase {
     XCTAssertEqual(state, .unavailable)
     XCTAssertTrue(detail.contains("disabled"))
   }
+
+  @MainActor func testReadyScrcpyDevicesMatchesTargetPeerWithoutWrongDeviceFallback() async throws {
+    let suiteName = "AdvancedScrcpyTests.peerMatch.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.set(true, forKey: "ui.advancedToolsEnabled")
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let tempRoot = FileManager.default.temporaryDirectory
+      .appendingPathComponent("anice-peer-match-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: tempRoot) }
+    try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+    let adbScript = """
+    #!/bin/sh
+    if [ "$1" = "devices" ]; then
+      echo "List of devices attached"
+      echo "SER_OTHER device usb:1-1 product:p9 model:Pixel_9 device:tokay transport_id:1"
+      echo "SER_TARGET device usb:1-2 product:a34x model:SM_A346E device:a34x transport_id:2"
+    fi
+    exit 0
+    """
+    try adbScript.write(to: tempRoot.appendingPathComponent("adb"), atomically: true, encoding: .utf8)
+    try "#!/bin/sh\nexit 0\n".write(to: tempRoot.appendingPathComponent("scrcpy"), atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tempRoot.appendingPathComponent("adb").path)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tempRoot.appendingPathComponent("scrcpy").path)
+    try Data([0x50, 0x4B]).write(to: tempRoot.appendingPathComponent("scrcpy-server"))
+    let meta = AdbToolchainMetadata(tag: "v5.1", assetName: "scrcpy-macos-aarch64-v5.1.tar.gz", sha256: "abc", installedAt: Date())
+    try JSONEncoder().encode(meta).write(to: tempRoot.appendingPathComponent("install-meta.json"))
+
+    let model = MacAdvancedModel(
+      toolchainManager: AdbToolchainManager(managedDirectory: tempRoot),
+      storage: defaults
+    )
+    await model.ensureToolchainChecked(force: true)
+    await model.refreshDevices()
+    XCTAssertEqual(model.devices.count, 2)
+
+    let renamedTargetJSON = """
+    {
+      "identitySchemaVersion": 1,
+      "deviceId": "11111111-2222-4333-8444-555555555555",
+      "deviceName": "My Renamed Phone",
+      "platform": "android",
+      "algorithm": "ECDSA_P256_SHA256",
+      "publicKey": "AQID",
+      "fingerprint": "\(String(repeating: "c", count: 64))"
+    }
+    """
+    let renamedTarget = try JSONDecoder().decode(DeviceIdentity.self, from: Data(renamedTargetJSON.utf8))
+
+    // Renamed peer with no queried model must NOT fall back to the unrelated Pixel_9 device.
+    let beforeQuery = model.readyScrcpyDevices(forPeer: renamedTarget)
+    XCTAssertNil(beforeQuery.usb)
+    XCTAssertNil(beforeQuery.wireless)
+
+    // Standalone (peer == nil) with two distinct ready phones must not pick an arbitrary one.
+    let ambiguous = model.readyScrcpyDevices(forPeer: nil)
+    XCTAssertNil(ambiguous.usb)
+    XCTAssertNil(ambiguous.wireless)
+
+    // Once the renamed phone queries its Build.MODEL, readyScrcpyDevices resolves its exact ADB device.
+    let features = FeatureDispatch()
+    features.register(model)
+    let descriptor = ChannelDescriptor(instance: "match-lan", transport: "lan", peer: renamedTarget, maximumDataBytes: 65536)
+    features.available(descriptor) { _ in }
+    try await Task.sleep(for: .milliseconds(20))
+    _ = await features.handle(
+      try RemoteScrcpyMessage.query(deviceModel: "SM-A346E").encode(),
+      transport: "lan",
+      instance: "match-lan"
+    )
+    let afterQuery = model.readyScrcpyDevices(forPeer: renamedTarget)
+    XCTAssertEqual(afterQuery.usb?.serial, "SER_TARGET")
+  }
 }
 
 private final class UntrustedRedirectURLProtocol: URLProtocol {

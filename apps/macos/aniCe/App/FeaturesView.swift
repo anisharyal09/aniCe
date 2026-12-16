@@ -251,15 +251,8 @@ struct FeaturesView: View {
   }
 
   private var readyScrcpyDevices: (usb: AdbDevice?, wireless: AdbDevice?) {
-    guard advancedToolsEnabled, let advanced, advanced.installation != nil else { return (nil, nil) }
-    let ready = advanced.devices.filter { $0.state == .ready }
-    let modelName = screenMirroring.peer?.deviceName ?? selectedPhone?.deviceName
-    let matched = modelName.map { name in ready.filter { $0.matchesAndroidModel(name) } } ?? []
-    let pool = matched.isEmpty ? ready : matched
-    return (
-      usb: pool.first(where: { $0.transport == .usb }),
-      wireless: pool.first(where: { $0.transport == .wireless })
-    )
+    guard let advanced else { return (nil, nil) }
+    return advanced.readyScrcpyDevices(forPeer: screenMirroring.peer ?? selectedPhone)
   }
 
   private var selectedScrcpyDevice: AdbDevice? {

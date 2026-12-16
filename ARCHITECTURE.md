@@ -28,7 +28,7 @@ Pairing and transport owners share identity and trust services. BLE and LAN reus
 ## Authenticated Secure Sessions
 
 - **EDHOC Handshake:** RFC 9528 EDHOC (method 0, cipher suite 5: P-256, SHA-256, ChaCha20-Poly1305) with mandatory message 4 authenticating pinned active trust.
-- **Directional Record Channel:** Exporter-derived AES-256-GCM keys, strict ordered 64-bit counters, plaintext bounds of 4,000 bytes for standard records and 262,144 bytes for legacy LAN profile 3 or 524,416 bytes for LAN profile 4, one-hour lifetime, and a hard limit of `2^20` records per direction. AES-GCM is aniCe's application profile; EDHOC suite 5 uses ChaCha20-Poly1305.
+- **Directional Record Channel:** Exporter-derived AES-256-GCM keys, strict ordered 64-bit counters, plaintext bounds of 4,000 bytes for standard records and 262,144 bytes for legacy LAN profile 3 or 524,416 bytes for LAN profile 4, one-hour lifetime, and hard limits of `2^20` records and `2^32` 16-byte AES-GCM blocks per direction. AES-GCM is aniCe's application profile; EDHOC suite 5 uses ChaCha20-Poly1305.
 - **Encrypted Readiness:** Strict `ready` / `readyAck` handshake completion before any application payload can be submitted.
 - **Specifications & Decisions:** Detailed wire envelopes, CBOR structures, and crypto derivation rules are specified in the [Session Protocol Contract](protocol/session/README.md), recorded in [ADR 0005 (EDHOC Secure Sessions)](docs/decisions/0005-edhoc-secure-sessions.md), and tested against [Session Test Vectors](protocol/test-vectors/session/).
 

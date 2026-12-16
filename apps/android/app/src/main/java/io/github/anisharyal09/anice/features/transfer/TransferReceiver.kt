@@ -152,8 +152,9 @@ internal val MANUAL_CONFIRMATION_EXTENSIONS = setOf(
 
 internal fun requiresManualTransferConfirmation(fileName: String): Boolean {
     val trimmed = fileName.trimEnd { it == '.' || it.isWhitespace() }
+    if (trimmed.startsWith('.')) return true
     val dot = trimmed.lastIndexOf('.')
-    if (dot <= 0 || dot == trimmed.lastIndex) return false
+    if (dot < 0 || dot == trimmed.lastIndex) return false
     return trimmed.substring(dot + 1).lowercase() in MANUAL_CONFIRMATION_EXTENSIONS
 }
 
@@ -162,7 +163,8 @@ internal fun TransferBatch.requiresManualConfirmation(): Boolean =
 
 private fun TransferController.captureAutomaticReceive(batch: TransferBatch, descriptor: ChannelDescriptor) {
     val peer = descriptor.peer
-    if (peer.platform != "macos" || !autoReceivePreferences.enabled(peer) || batch.requiresManualConfirmation()) {
+    if (capabilities[descriptor.transport] == null || peer.platform != "macos" ||
+        !autoReceivePreferences.enabled(peer) || batch.requiresManualConfirmation()) {
         pendingAutomaticReceive = null
         automaticReceiveNeedsApp = false
         return

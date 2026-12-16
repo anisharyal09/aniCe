@@ -230,13 +230,18 @@ internal constructor(
 
   private val sendSequence = RecordSequence()
   private val receiveSequence = RecordSequence()
+  @Volatile internal var sentBlocks: ULong = 0uL
+    private set
+  @Volatile internal var receivedBlocks: ULong = 0uL
+    private set
   internal val sent
     get() = sendSequence.value
 
   internal val received
     get() = receiveSequence.value
 
-  internal fun renewalReason(): Long? = renewalReason(now() - started, sent, received)
+  internal fun renewalReason(): Long? =
+    renewalReason(now() - started, sent, received, sentBlocks, receivedBlocks, profile)
 
 
   @Volatile
@@ -292,8 +297,7 @@ internal constructor(
     checkTime(op)
     val validationStart = SessionTiming.start()
     try { validate() } finally { SessionTiming.end(this@SecureSession, "validation", validationStart, profile = profile.wire, direction = direction, sequence = sequence, generation = op) }
-    if (stage == ChannelStage.CLOSED || generation.get() != op)
-      throw SessionException(SessionFailure.CANCELLED)
+    checkTime(op)
   }
 
   private fun checkTime(op: Long) {
@@ -341,7 +345,8 @@ internal constructor(
               RecordKind.CLOSE -> stage == ChannelStage.SECURED
             }
           if (!permitted) throw SessionException(SessionFailure.STATE)
-          if (sent >= (1uL shl 20)) {
+          val nextBlocks = gcmBlocks(plaintext.size)
+          if (sent >= (1uL shl 20) || sentBlocks > MAXIMUM_DIRECTIONAL_BLOCKS - nextBlocks) {
             transition(op) { expiration = SessionExpiry.RECORD_LIMIT }
             throw SessionException(SessionFailure.EXPIRED)
           }
@@ -354,6 +359,7 @@ internal constructor(
               transition(op) {
                 if (kind == RecordKind.READY) stage = ChannelStage.READY_SENT
                 sendSequence.reserve().also {
+                  sentBlocks += nextBlocks
                   reserved = true
                 } // Burn before invoking encryption; failures are terminal.
               }
@@ -396,7 +402,8 @@ internal constructor(
         val op = generation.get()
         try {
           checkTime(op)
-          if (received >= (1uL shl 20)) {
+          val expectedBlocks = if (record.size >= 30) gcmBlocks(record.size - 30) else 0uL
+          if (received >= (1uL shl 20) || receivedBlocks > MAXIMUM_DIRECTIONAL_BLOCKS - expectedBlocks) {
             transition(op) { expiration = SessionExpiry.RECORD_LIMIT }
             throw SessionException(SessionFailure.EXPIRED)
           }
@@ -416,6 +423,7 @@ internal constructor(
             if (!allowed) throw SessionException(SessionFailure.STATE)
             // Advance only after tag verification and a valid readiness/state transition.
             receiveSequence.advance()
+            receivedBlocks += gcmBlocks(result.second.size)
             activity = now()
             when (result.first) {
               RecordKind.READY -> stage = ChannelStage.READY_RECEIVED
@@ -441,11 +449,30 @@ internal constructor(
     }
 
   companion object {
-    // Leave 1,024 records and five minutes for retirement; these margins never extend hard limits.
-    internal fun renewalReason(age: Long, sent: ULong, received: ULong): Long? = when {
-      age >= 55 * 60_000L -> 1
-      sent >= (1uL shl 20) - 1024u || received >= (1uL shl 20) - 1024u -> 2
-      else -> null
+    internal const val MAXIMUM_DIRECTIONAL_BLOCKS: ULong = 4_294_967_296uL
+
+    internal fun gcmBlocks(plaintextBytes: Int): ULong =
+      ((maxOf(0, plaintextBytes) + 15) / 16).toULong() + 1uL
+
+    internal fun renewalBlockThreshold(profile: SessionProfile): ULong =
+      MAXIMUM_DIRECTIONAL_BLOCKS - gcmBlocks(profile.maximumPlaintext) * 1024uL
+
+    // Leave 1,024 records/full-record blocks and five minutes for retirement; never extend hard limits.
+    internal fun renewalReason(
+      age: Long,
+      sent: ULong,
+      received: ULong,
+      sentBlocks: ULong = 0uL,
+      receivedBlocks: ULong = 0uL,
+      profile: SessionProfile = SessionProfile.STANDARD,
+    ): Long? {
+      val blockThreshold = renewalBlockThreshold(profile)
+      return when {
+        age >= 55 * 60_000L -> 1
+        sent >= (1uL shl 20) - 1024u || received >= (1uL shl 20) - 1024u ||
+          sentBlocks >= blockThreshold || receivedBlocks >= blockThreshold -> 2
+        else -> null
+      }
     }
     suspend fun fromHandshake(
       handshake: SessionHandshakeEngine,
