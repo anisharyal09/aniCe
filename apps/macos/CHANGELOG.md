@@ -25,9 +25,11 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 - Keep video rendering and steady-state VideoToolbox decoding off the input and LAN receive threads with zero-copy NV12 Metal presentation, periodic texture cache flushing, coalesced LAN session updates, closed-loop post-decode feedback ACKs, underrun-fade audio recovery, and 64 KiB / 128 KiB LAN file-transfer pacing with 20 ms inter-chunk spacing and inline small-record transfer ACK decoding during mirroring.
 - Use a native `NSMenu` for the viewer's Control options menu (`⋯`), balanced viewer pointer/drag scaling with cursor-rect tracking, smooth paced single-tick viewer trackpad scrolling with immediate direction-reversal response, and responsive two-finger horizontal swipe with fling release.
 - Keep the video’s aspect ratio when resizing the Screen Mirroring window.
+- Render the macOS Dock and App icon in a curvier continuous-squircle silhouette with a top/bottom specular rim glint in Dark mode and a subtle perimeter rim in Light mode.
 
 ### Fixed
 
+- Stop reading orphaned `screenMirroring.allowIncoming` and notification-preference `UserDefaults` in `AniCeApp` so phone-initiated built-in Screen Mirroring is admitted by default.
 - Open the received folder directly in Finder when choosing **Show in Finder** from a transfer notification, even if no Finder window is open.
 - Recreate consumed PIN PAKE server handles on aborted attempts, enforce attempt-lease checks across QR and PIN pairing, serialize trust-store access per file URL without redundant startup rewrites, verify AES-GCM tags before native validation and enforce `2^32`-block directional limits in `SecureSession`, align `SessionConnection` peer-close and `SessionLiveness` backpressure state, validate Desk Deck `cancel` arguments, prevent wrong-device `scrcpy` selection in Features and Command Bar, and fence active-mirroring notification posting against immediate stops.
 

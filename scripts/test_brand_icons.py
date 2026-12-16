@@ -39,7 +39,7 @@ class BrandIconTests(unittest.TestCase):
                        if call.args[-1] == exporter.ANDROID_DARK_BACKGROUND]
         self.assertEqual(len(backgrounds), 1)
         self.assertEqual(backgrounds[0][0].name, "mac-dock-dark-highlighted-background.png")
-        self.assertIn("880x880+72+72", backgrounds[0])
+        self.assertIn("824x824+100+100", backgrounds[0])
         self.assertIn("#171A1C", backgrounds[0])
         self.assertIn("remove", backgrounds[0])
 

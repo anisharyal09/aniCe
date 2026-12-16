@@ -3,8 +3,10 @@
 """Render application-sized assets from the path-only aniCe SVG master."""
 
 import json
+import struct
 import subprocess
 import tempfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,6 +34,49 @@ def menu_template_mask(source, size, output, temp):
     magick(source, "-alpha", "extract", alpha)
     magick(gray, alpha, "-compose", "Multiply", "-composite",
            "-filter", "Lanczos", "-resize", f"{size}x{size}", output)
+
+
+def write_squircle_mask(path, size=1024, inset=100, power=4.2, rim_width=0.0, glint=False):
+    """Write an anti-aliased superellipse mask (or edge ring when rim_width > 0) as an 8-bit grayscale PNG."""
+    half = size / 2.0
+    a = (size - 2 * inset) / 2.0
+    rows = []
+    for y in range(size):
+        dy = abs((y + 0.5) - half) / a
+        dy_p = dy ** power
+        row = bytearray(size + 1)
+        row[0] = 0
+        for x in range(size):
+            dx = abs((x + 0.5) - half) / a
+            r = (dx ** power + dy_p) ** (1.0 / power)
+            dist_px = (r - 1.0) * a
+            if rim_width > 0:
+                inner = -rim_width
+                if dist_px <= inner - 1.0 or dist_px >= 1.0:
+                    alpha = 0
+                else:
+                    a_out = max(0.0, min(1.0, 0.5 - dist_px))
+                    a_in = max(0.0, min(1.0, dist_px - inner + 0.5))
+                    ring = min(a_out, a_in)
+                    if glint:
+                        v = (dy * dy) / max(1e-6, dx * dx + dy * dy)
+                        peak = v ** 3.0
+                        boost = 0.72 * peak if y < half else 0.44 * peak
+                        ring *= min(1.0, 0.28 + boost)
+                    alpha = int(round(255 * ring))
+            else:
+                alpha = int(round(255 * max(0.0, min(1.0, 0.5 - dist_px))))
+            row[x + 1] = alpha
+        rows.append(bytes(row))
+
+    raw = b"".join(rows)
+
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b"")
+    path.write_bytes(png)
 
 
 def export():
@@ -64,29 +109,33 @@ def export():
 
         # Packaged icons reuse the inset dark Dock tile without shrinking the mark.
         app_mask = temp / "mac-app-rounded-mask.png"
-        magick("-size", "1024x1024", "xc:black", "-fill", "white",
-               "-draw", "roundrectangle 0,0 1023,1023 160,160", "-alpha", "off", app_mask)
+        write_squircle_mask(app_mask, size=1024, inset=0, power=4.2, rim_width=0.0)
         dock_mask = temp / "mac-dock-inset-mask.png"
-        magick("-size", "1024x1024", "xc:black", "-fill", "white",
-               "-draw", "roundrectangle 72,72 951,951 140,140", "-alpha", "off", dock_mask)
+        write_squircle_mask(dock_mask, size=1024, inset=100, power=4.2, rim_width=0.0)
+        dock_dark_rim_mask = temp / "mac-dock-dark-rim-mask.png"
+        write_squircle_mask(dock_dark_rim_mask, size=1024, inset=100, power=4.2, rim_width=6.0, glint=True)
+        dock_light_rim_mask = temp / "mac-dock-light-rim-mask.png"
+        write_squircle_mask(dock_light_rim_mask, size=1024, inset=100, power=4.2, rim_width=5.0, glint=False)
         android_mask = temp / "android-launcher-mask.png"
         magick("-size", "1024x1024", "xc:black", "-fill", "white",
                "-draw", "roundrectangle 0,0 1023,1023 160,160", "-alpha", "off", android_mask)
         mac_mark = temp / "mac-mark-standard-size.png"
-        magick(master, "-resize", "78%", "-gravity", "center", "-background", "none",
+        magick(master, "-resize", "76%", "-gravity", "center", "-background", "none",
                "-extent", "1024x1024", mac_mark)
         dark_dock_gradient = temp / "mac-dock-dark-gradient.png"
-        magick("-size", "1024x1024", "radial-gradient:#2C3133-#171A1C",
+        magick("-size", "1024x1024", "radial-gradient:#2E3336-#171A1C",
                dark_dock_gradient)
-        # Keep the Dark tile near-black; a faint rim and top/bottom glints define its edge.
+        # Subtle translucent edge rims with top/bottom specular glint define the squircle in Dark and Light mode.
         dark_dock_rim = temp / "mac-dock-dark-edge-highlight.png"
-        magick("-size", "1024x1024", "xc:none",
-               "-fill", "none", "-stroke", "rgba(220,224,228,0.12)",
-               "-strokewidth", "8",
-               "-draw", "roundrectangle 76,76 947,947 136,136",
-               "-stroke", "none", "-fill", "rgba(245,247,248,0.22)",
-               "-draw", "roundrectangle 220,76 803,84 4,4 roundrectangle 220,939 803,947 4,4",
+        magick("-size", "1024x1024", "xc:#F2F5F8", dock_dark_rim_mask,
+               "-compose", "CopyOpacity", "-composite",
+               "-channel", "A", "-evaluate", "multiply", "0.36", "+channel",
                dark_dock_rim)
+        light_dock_rim = temp / "mac-dock-light-edge-highlight.png"
+        magick("-size", "1024x1024", "xc:#171A1C", dock_light_rim_mask,
+               "-compose", "CopyOpacity", "-composite",
+               "-channel", "A", "-evaluate", "multiply", "0.08", "+channel",
+               light_dock_rim)
         for appearance in ("light", "dark"):
             app_icon = temp / f"mac-app-icon-{appearance}-rounded.png"
             if appearance == "light":
@@ -105,12 +154,16 @@ def export():
                        "-compose", "Over", "-composite", highlighted_background)
                 dock_background = highlighted_background
                 # Android applies its own mask, so crop Dock padding and fill transparent corners.
-                magick(dock_background, "-crop", "880x880+72+72", "+repage",
+                magick(dock_background, "-crop", "824x824+100+100", "+repage",
                        "-background", "#171A1C", "-alpha", "remove", "-alpha", "off",
                        "-resize", "1024x1024", "-depth", "8", ANDROID_DARK_BACKGROUND)
             else:
                 magick("-size", "1024x1024", "xc:#F1F0EC", dock_mask,
                        "-compose", "CopyOpacity", "-composite", dock_background)
+                highlighted_light = temp / "mac-dock-light-highlighted-background.png"
+                magick(dock_background, light_dock_rim,
+                       "-compose", "Over", "-composite", highlighted_light)
+                dock_background = highlighted_light
             magick(dock_background, mac_mark, "-compose", "Over", "-composite", dock_icon)
             dock_set = MAC / "DockIcon.imageset"
             name = f"DockIcon-{appearance}.png"

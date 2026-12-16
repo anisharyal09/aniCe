@@ -18,6 +18,7 @@ Shared product changes, repository structure, documentation and development conv
 
 ### Changed
 
+- Use a curvier continuous-squircle macOS Dock and App icon silhouette across Dark and Light appearances.
 - Streamline navigation across Android and macOS by removing **Favourites**, ordering Android's bottom bar as **Home**, **Features**, **Devices**, **Settings**, moving **Advanced** below **Features** in the macOS sidebar with a compact **Settings → Features** toggle, managing **Quick access** via context menus with tighter row spacing, upgrading Android segmented controls to Material 3 style, softening matte button styling, using Native Glass button styling in the macOS menu-bar companion, and defaulting clipboard history capacity to 20 items on Android and 50 on macOS (preserving existing saved capacities).
 
 ### Fixed

@@ -104,11 +104,11 @@ struct AniCeApp: App {
     _keyboardTrackpad = State(initialValue: keyboardTrackpad)
     let screenMirroring = MacScreenMirroringModel(windowFactory: {
       ScreenMirroringWindowController(keyboardTrackpad: keyboardTrackpad)
-    }, storage: .standard)
+    })
     _screenMirroring = State(initialValue: screenMirroring)
     let advanced = MacAdvancedModel()
     _advanced = State(initialValue: advanced)
-    let mirroringNotifier = MacScreenMirroringNotifier(preferences: ScreenMirroringNotificationPreferences(storage: .standard))
+    let mirroringNotifier = MacScreenMirroringNotifier(preferences: ScreenMirroringNotificationPreferences())
     self.mirroringNotifier = mirroringNotifier
     screenMirroring.audioConflict = { [weak audioSharing, weak phoneAudio] in
       audioSharing?.busy == true || phoneAudio?.busy == true
