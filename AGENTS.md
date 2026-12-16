@@ -10,9 +10,3 @@ Before making changes:
 For any UI or frontend task, read [docs/design/DESIGN.md](docs/design/DESIGN.md) before writing code.
 
 Human documentation records product and architecture intent. `protocol/` owns communication contracts. `.agents/RULES.md` provides operational coding constraints.
-
-## Git commit authorization
-
-Do not create Git commits unless the user gives an explicit, unambiguous instruction to perform the commit. Questions, suggestions, commit-message discussions, and statements such as "good to go" or "looks good" are not authorization. If intent is ambiguous, ask for explicit authorization and leave changes uncommitted.
-
-Authorization applies only to the specified changes; it is not ongoing authorization for later commits. Do not amend existing commits unless explicitly instructed.

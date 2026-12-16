@@ -33,13 +33,13 @@
 - [Protocol index](protocol/README.md) — Wire contracts, schemas and shared fixtures.
 - [LAN rendezvous](protocol/lan/AUTOMATIC.md) — Authenticated BLE endpoint hints and bounded discovery.
 - [LAN renewal](protocol/lan/RENEWAL.md) — Drain barriers and fresh sessions on the retained socket.
-- [Third-party notices](THIRD_PARTY_NOTICES.md) — Summary of third-party crates, adapted files, reference vectors, and optional runtime tools.
+- [Third-party notices](docs/THIRD_PARTY_NOTICES.md) — Summary of third-party crates, adapted files, reference vectors, and optional runtime tools.
 - [Architecture decisions](docs/decisions/README.md) — Decision rationale and superseded behavior.
 
 ## Development
 
 - [Contributing](CONTRIBUTING.md)
-- [Roadmap](ROADMAP.md) — Ongoing work and upcoming feature directions.
+- [Roadmap](docs/ROADMAP.md) — Ongoing work and upcoming feature directions.
 - [Android](apps/android/README.md) — Gradle, preview packages and native builds.
 - [macOS](apps/macos/README.md) — Xcode, preview bundles and signing.
 - [Rust pairing bridge](core/rust/pairing/README.md) — PAKE interface and toolchain setup.

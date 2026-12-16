@@ -8,18 +8,22 @@
 </h2>
 
 <p align="center">
-  <strong>Connect your Android phone and Mac over Bluetooth and local Wi-Fi.</strong>
+  <strong>Connect your Android phone and Mac seamlessly, over Bluetooth and local Wi-Fi.</strong>
 </p>
 
-**aniCe** lets you share files and clipboard text, act on phone notifications and SMS from your Mac, and control either device from the other. On your phone, **Mac Desk Deck** shows live Mac stats and lets you switch audio outputs.
+**aniCe** brings fast, native, peer-to-peer continuity with zero cloud relays, zero accounts, and zero telemetry.
+
+<p align="center">
+  <strong>Screen Mirroring</strong> (LAN &amp; <code>scrcpy</code>) · <strong>Two-way Audio Sharing</strong> · <strong>Now Playing</strong> · <strong>Notifications, Calls &amp; SMS</strong> · <strong>File Transfer &amp; Edge Drop</strong> · <strong>Clipboard Sync &amp; Quick Paste Tray</strong> · <strong>Two-way Keyboard &amp; Trackpad</strong> · <strong>Mac Desk Deck</strong> · <strong>DND Sync</strong> · <strong>Find Device</strong>
+</p>
 
 <p align="center">
   <a href="https://github.com/anisharyal09/aniCe/releases/latest/download/aniCe-android.apk">
-    <img src="https://img.shields.io/badge/Stable-Android_APK-47534D?style=for-the-badge&amp;logo=android&amp;logoColor=FFFDF9&amp;labelColor=282E2A" alt="Download stable Android APK">
+    <img src="https://img.shields.io/badge/Download-Android_APK-47534D?style=for-the-badge&amp;logo=android&amp;logoColor=FFFDF9&amp;labelColor=282E2A" alt="Download Android APK">
   </a>
   &nbsp;
   <a href="https://github.com/anisharyal09/aniCe/releases/latest/download/aniCe-mac.zip">
-    <img src="https://img.shields.io/badge/Stable-Mac_ZIP-47534D?style=for-the-badge&amp;logo=apple&amp;logoColor=FFFDF9&amp;labelColor=282E2A" alt="Download stable Mac ZIP (Apple Silicon)">
+    <img src="https://img.shields.io/badge/Download-Mac_ZIP-47534D?style=for-the-badge&amp;logo=apple&amp;logoColor=FFFDF9&amp;labelColor=282E2A" alt="Download Mac ZIP (Apple Silicon)">
   </a>
 </p>
 
@@ -36,8 +40,8 @@
 
 <p align="center">
   <img src="https://komarev.com/ghpvc/?username=anisharyal09&amp;repo=aniCe&amp;label=Visitors&amp;color=47534D&amp;style=flat" alt="Visitors">
+  <a href="https://github.com/anisharyal09/aniCe/releases"><img src="https://img.shields.io/github/downloads/anisharyal09/aniCe/total?style=flat&amp;labelColor=282E2A&amp;color=47534D" alt="Downloads"></a>
   <a href="https://github.com/anisharyal09/aniCe/stargazers"><img src="https://img.shields.io/github/stars/anisharyal09/aniCe?style=flat&amp;labelColor=282E2A&amp;color=47534D" alt="GitHub stars"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/anisharyal09/aniCe?style=flat&amp;labelColor=282E2A&amp;color=47534D" alt="License"></a>
   <a href="https://github.com/anisharyal09/aniCe/commits/main"><img src="https://img.shields.io/github/last-commit/anisharyal09/aniCe?style=flat&amp;labelColor=282E2A&amp;color=47534D" alt="Last commit"></a>
 </p>
 
@@ -49,13 +53,13 @@
 
 #### Quick access without opening the main app
 
-- **[Mac Command Bar](docs/GETTING_STARTED.md#command-bar--keyboard-navigation-on-mac):** A floating keyboard launcher for checking connections, ringing your phone, and jumping straight to aniCe features. Press `⌃⌘A` from any Mac app while aniCe is running, or `⌘K` inside aniCe. Try `status`, `find`, or `open messages`.
-- **Mac Menu Bar Companion:** Check phone battery and connection state, control active media playback, track file transfers, stop active Audio Sharing, Screen Mirroring, or `scrcpy`, access pinned features, and quickly send files or clipboard text.
 - **[Mac Edge Drop](docs/features/FILE_TRANSFER.md#sending):** On by default at the right edge—drag Finder files to the screen edge to send them straight to your phone.
-- **[Mac Floating Key](docs/features/KEYBOARD_TRACKPAD.md#floating-key):** Use your Mac keyboard and trackpad as input for your Android phone—`⌥⌘K` toggles the floating button and `⌃⌘K` starts/stops typing directly, with an expandable trackpad control.
+- **[Mac Quick Paste Tray](docs/features/CLIPBOARD.md#quick-paste-tray-on-macos):** `⌥⌘V` opens searchable local clipboard history with previews, filters, and pins—even offline.
 - **[Android Share Sheet & Quick Settings Tile](docs/features/CLIPBOARD.md):** Send files or links straight from Android's Share menu (**Share → Send to Mac** or **Open in Mac**), or pin the **Send to Mac** Quick Settings tile to push clipboard text from any app.
 - **[Android Notification & Lock-Screen Controls](docs/features/NOW_PLAYING.md):** Control Mac playback, adjust volume, monitor or stop active file transfers and Audio Sharing, and decline or stop Screen Mirroring and `scrcpy` sessions right from Android notifications.
-- **[Mac Quick Paste Tray](docs/features/CLIPBOARD.md#quick-paste-tray-on-macos):** `⌥⌘V` opens searchable local clipboard history with previews, filters, and pins—even offline.
+- **Mac Menu Bar Companion:** Check phone battery and connection state, control active media playback, track file transfers, stop active Audio Sharing, Screen Mirroring, or `scrcpy`, access pinned features, and quickly send files or clipboard text.
+- **[Mac Floating Key](docs/features/KEYBOARD_TRACKPAD.md#floating-key):** Use your Mac keyboard and trackpad as input for your Android phone—`⌥⌘K` toggles the floating button and `⌃⌘K` starts/stops typing directly, with an expandable trackpad control.
+- **[Mac Command Bar](docs/GETTING_STARTED.md#command-bar--keyboard-navigation-on-mac):** A floating keyboard launcher for checking connections, starting screen mirroring or audio sharing, ringing your phone, and jumping straight to aniCe features. Press `⌃⌘A` from any Mac app while aniCe is running, or `⌘K` inside aniCe. Try `status`, `mirror`, `scrcpy`, `audio start`, `find`, or `open messages`.
 
 <details>
 <summary>All built-in Command Bar commands</summary>
@@ -174,11 +178,11 @@ scripts/            Build, release and verification tools
 docs/               Feature guides, design, decisions and architecture
 ```
 
-- [Architecture](ARCHITECTURE.md) · [Decisions](docs/decisions/README.md) · [Protocol contracts](protocol/README.md) · [Roadmap](ROADMAP.md)
+- [Architecture](ARCHITECTURE.md) · [Decisions](docs/decisions/README.md) · [Protocol contracts](protocol/README.md) · [Roadmap](docs/ROADMAP.md)
 - [Design](docs/design/DESIGN.md) · [Performance](docs/PERFORMANCE.md)
 - [Background Bluetooth](docs/BACKGROUND_CONNECTIONS.md) · [LAN ownership](docs/LAN_CONNECTIONS.md)
 - [Changelog](CHANGELOG.md) · [Android changes](apps/android/CHANGELOG.md) · [Mac changes](apps/macos/CHANGELOG.md) · [Protocol changes](protocol/CHANGELOG.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
 
 ## Support and feedback
 
