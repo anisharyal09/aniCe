@@ -19,7 +19,7 @@ REVIEW = LOGO_ASSETS / "review"
 
 
 def magick(*args):
-    subprocess.run(["magick", *map(str, args)], check=True)
+    subprocess.run(["magick", *map(str, args[:-1]), "-define", "png:exclude-chunk=date,time", str(args[-1])], check=True)
 
 
 def white_glyph(mask, size, output):
@@ -88,9 +88,7 @@ def export():
     with tempfile.TemporaryDirectory(prefix="anice-brand-") as temp_name:
         temp = Path(temp_name)
         master = temp / "master.png"
-        alpha = temp / "alpha.png"
         magick("-background", "none", FINAL, "-resize", "1024x1024", master)
-        magick(master, "-alpha", "extract", alpha)
 
         # Sidebar and About marks keep the source canvas and transparency.
         brand_set = MAC / "BrandMark.imageset"
@@ -212,10 +210,10 @@ def export():
                    "-gravity", "center", "-compose", "Over", "-composite",
                    REVIEW / f"android-app-icon-{appearance}-review.png")
         foreground_alpha = temp / "foreground-alpha.png"
-        magick(foreground, "-alpha", "extract", foreground_alpha)
+        menu_template_mask(foreground, 1024, foreground_alpha, temp)
         white_glyph(foreground_alpha, 1024, ANDROID / "ic_brand_monochrome.png")
         notification_alpha = temp / "notification-alpha.png"
-        magick(alpha, "-filter", "Lanczos", "-resize", "256x256", notification_alpha)
+        menu_template_mask(master, 256, notification_alpha, temp)
         white_glyph(notification_alpha, 256, ANDROID / "ic_notification_small.png")
 
         # Boundary proof on a neutral checkerboard.
