@@ -16,7 +16,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -28,6 +32,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
@@ -93,8 +98,9 @@ internal fun UpdateReviewSheet(
     onGitHub: () -> Unit,
 ) {
     val density = LocalDensity.current
-    val height = with(density) { LocalWindowInfo.current.containerSize.height.toDp() * 0.9f }
+    val height = with(density) { LocalWindowInfo.current.containerSize.height.toDp() * 0.85f }
     val notesScroll = rememberScrollState()
+    val isolateSheetScroll = rememberSheetContentScrollIsolation()
     var moreActions by remember { mutableStateOf(false) }
     val dismissSheet = {
         moreActions = false
@@ -118,7 +124,9 @@ internal fun UpdateReviewSheet(
                 UpdateSheetHeader("Review update", release.version.tag, "Close update review", dismissSheet)
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp))
-                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(notesScroll)
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth()
+                    .nestedScroll(isolateSheetScroll)
+                    .verticalScroll(notesScroll)
                     .padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     UpdateReviewStatus(status)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -221,6 +229,23 @@ private fun UpdateReviewStatus(status: UpdateStatus) {
                 color = if (failed) colors.onErrorContainer else colors.onSecondaryContainer)
             Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
         }
+    }
+}
+
+@Composable
+internal fun rememberSheetContentScrollIsolation(): NestedScrollConnection = remember {
+    // Absorb residual scroll and fling deltas from scrollable sheet content so Material 3's
+    // ModalBottomSheet drag anchor does not jitter or bounce when scrolling release notes;
+    // the drag handle and header still dismiss the sheet via swipe.
+    object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset = Offset(0f, available.y)
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+            Velocity(0f, available.y)
     }
 }
 

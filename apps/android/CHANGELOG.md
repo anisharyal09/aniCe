@@ -18,6 +18,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Fixed
 
+- Isolate scrollable release-note content inside the **Review update** and **What’s new** bottom sheets from Material 3’s sheet drag anchor so scrolling does not bounce or jitter the sheet while preserving swipe-to-dismiss on the handle and header.
 - Bound BLE `SessionController` disconnect and renewal teardown to two seconds with generation-fenced capacity callbacks, keep `PeerTrustStore` memory aligned when post-commit directory sync fails, enforce `2^32`-block directional GCM limits in `SecureSession` and revert liveness issuing state on backpressure, report API 34+ NSD service loss as `IOException`, require capability negotiation and manual confirmation for leading-dot files in `TransferReceiver`, mark `ShareFilesActivity` with `FLAG_SECURE`, and notify invite clearance on stale-channel `declineInvite()`.
 
 ## [v1.1.0]

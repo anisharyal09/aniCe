@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
@@ -59,7 +60,8 @@ internal data class BundledWhatsNew(
 @Composable
 internal fun WhatsNewSheet(notes: BundledWhatsNew, onDismiss: () -> Unit, onGitHub: (() -> Unit)?) {
     val density = LocalDensity.current
-    val height = with(density) { LocalWindowInfo.current.containerSize.height.toDp() * 0.9f }
+    val height = with(density) { LocalWindowInfo.current.containerSize.height.toDp() * 0.85f }
+    val isolateSheetScroll = rememberSheetContentScrollIsolation()
     ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         CompositionLocalProvider(LocalDensity provides density) {
@@ -67,7 +69,9 @@ internal fun WhatsNewSheet(notes: BundledWhatsNew, onDismiss: () -> Unit, onGitH
                 UpdateSheetHeader("What’s new", notes.versionLabel(BuildConfig.VERSION_NAME), "Close What’s new", onDismiss)
                 Spacer(Modifier.height(12.dp))
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp))
-                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth()
+                    .nestedScroll(isolateSheetScroll)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(notes.headline, style = MaterialTheme.typography.titleSmall)
                     ReleaseNotesBody(notes.notes, version = notes.releaseTag)
