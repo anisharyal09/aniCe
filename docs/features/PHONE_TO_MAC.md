@@ -5,7 +5,7 @@
 
 ## Use
 
-1. On the Mac, open **aniCe Settings → Permissions**, request Event Posting access, then allow it in **System Settings → Privacy & Security → Accessibility** (**Device Control and Data Access** on newer macOS).
+1. On the Mac, open **aniCe Settings → Permissions**, request Event Posting access, then approve aniCe in **System Settings → Privacy & Security → System & App Protection Override** (macOS 27.3+, with **Control Your Entire Mac and All Apps** enabled), **Device Control and Data Access** (macOS 27.0–27.2), or **Accessibility** (earlier macOS).
 2. Connect the trusted phone and Mac over Bluetooth.
 3. On Android, open **Features → Control Mac** and tap **Start control**. If Mac permission is blocked, aniCe shows the recovery status on the phone.
 4. Use one finger to move, tap to click, hold and move to drag, move two fingers to scroll, or tap with two fingers to right-click.
@@ -40,8 +40,8 @@ See the [Phone-to-Mac v1 contract](../../protocol/phone-input/README.md) for mes
 If access stays blocked after a restart:
 
 1. Use **Settings → Permissions → Show this app in Finder**, then quit aniCe with **Command-Q**.
-2. Remove the old aniCe entry from System Settings → Privacy & Security → Device Control and Data Access (Accessibility on older macOS).
-3. Add the revealed app, enable access and reopen it.
+2. Remove the old aniCe entry (**Remove Access** on macOS 27.3+) from **System Settings → Privacy & Security → System & App Protection Override** (**Device Control and Data Access** on macOS 27.0–27.2; **Accessibility** on earlier macOS).
+3. Add the revealed app, enable access (**Control Your Entire Mac and All Apps** on macOS 27.3+), and reopen it.
 
 Run one aniCe copy at a time. Branch folders share app identity and device state. Development and distribution signatures can need separate approval.
 

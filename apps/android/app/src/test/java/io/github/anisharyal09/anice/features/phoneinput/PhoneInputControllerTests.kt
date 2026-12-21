@@ -157,7 +157,7 @@ class PhoneInputControllerTests {
 
         assertEquals(PhoneInputState.IDLE, owner.state)
         assertEquals(
-            "On your Mac, allow aniCe in Privacy & Security → Accessibility (Device Control and Data Access on newer macOS), then try again.",
+            "On your Mac, open aniCe Settings → Permissions → Event Posting to allow input in Privacy & Security (Accessibility, Device Control and Data Access, or System & App Protection Override), then try again.",
             owner.status,
         )
     }

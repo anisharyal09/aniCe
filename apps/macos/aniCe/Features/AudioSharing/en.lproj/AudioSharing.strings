@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Supplies macOS Audio Sharing preparation and privacy-control labels.
-"Experimental" = "Experimental";
+"Beta" = "Beta";
 "listening_overview" = "Play Mac audio on your phone, or receive eligible phone audio on this Mac.";
 "listening_send_mac_audio" = "Send Mac audio to phone";
 "listening_lan_title" = "Local network";

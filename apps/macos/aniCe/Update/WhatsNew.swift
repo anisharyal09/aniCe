@@ -9,19 +9,19 @@ struct BundledWhatsNew {
   let guideTopic: GuideTopic?
 
   static let current = Self(
-    releaseTag: "v1.2.0-beta.1",
+    releaseTag: "v1.2.0",
     headline: "Screen Mirroring, scrcpy, and a cleaner workspace",
     markdown: """
     ## New
 
-    - **scrcpy mirroring (Recommended):** Prefer scrcpy for smoother video, scrolling, and 1:1 control. Enable Advanced in Mac Settings → Features for USB and Wireless ADB mirroring, and start or stop it right from Android.
+    - **scrcpy mirroring (Recommended):** Prefer scrcpy for smoother video, scrolling, and 1:1 control. Enable Advanced in Mac Settings → Features for USB and Wireless ADB mirroring (one-time Android Developer options setup), and start or stop it right from Android.
     - **Built-in Screen Mirroring (Beta):** Mirror your Android screen (with optional app audio) over encrypted local Wi-Fi into a native Mac window with optional Bluetooth mouse/keyboard control, live Stop rows, and notification Decline actions.
     - **Command Bar & quick actions:** Run `mirror`, `scrcpy`, `audio start`, or `msg` from Mac Command Bar (`⌃⌘A`), and stop active mirroring or scrcpy sessions from Home, Overview, or the menu-bar companion.
 
     ## Improved
 
-    - **Navigation & UI:** Four-tab Android navigation (Home, Features, Devices, Settings), context-menu Quick access management, Material 3 segmented controls, Native Glass companion buttons, responsive Screen Mirroring cards, and refreshed Mac Dock and Android notification icons.
-    - **Fixes & hardening:** Open received folders directly in Finder from transfer notifications, plus tightened pairing, BLE teardown, session bounds, trust sync, and file transfer checks.
+    - **Navigation & UI:** Four-tab Android navigation (Home, Features, Devices, Settings), context-menu Quick access management, **Audio Sharing (Beta)** label, Material 3 segmented controls, Native Glass companion buttons, and refreshed Mac Dock and Android notification icons.
+    - **Setup & fixes:** Smoother Android update-sheet scrolling, macOS 27.3 Event Posting (**System & App Protection Override**) guidance, direct Finder reveal from transfer notifications, plus tightened pairing, BLE teardown, session bounds, trust sync, and file transfer checks.
     """,
     guideTopic: .screenMirroring
   )

@@ -6,14 +6,14 @@ Kotlin, Jetpack Compose, and Material 3. Persistent identity uses Android Keysto
 
 Android 10 / API 29 or newer; compile/target API 36, JDK 21 and NDK r27d (`27.3.13750724`). Kotlin/Java target JVM 17. Background companion ownership requires API 31 or newer.
 
-Source version: **v1.2.0-beta.1 · build 1020021**. See [installation and updates](../../docs/GETTING_STARTED.md), [feature guides](../../README.md#features) and [architecture](../../ARCHITECTURE.md).
+Source version: **v1.2.0 · build 1020099**. See [installation and updates](../../docs/GETTING_STARTED.md), [feature guides](../../README.md#features) and [architecture](../../ARCHITECTURE.md).
 
 ## Using the Android app
 
 - **Home** shows the trusted Mac, peer battery/charging status, current transfers and playback. **Devices** owns pairing, trusted devices, transport controls and diagnostics.
 - **Features** opens Control Mac, Mac Desk Deck, Send files, Clipboard, Now Playing, Messages and Audio Sharing; Control Mac includes a **Clear** local-buffer action and cursor-aware mid-text reconciliation, and **Send to Mac** Quick Settings tile, shortcuts, pairing modes and device nicknames are covered in the offline **aniCe Guide** (top bar `?`, Features footer, and **Settings → Guide**). **Favourites** keeps your chosen shortcuts and saved order. **Mac Desk Deck → Find Mac** sends a native alert independently of telemetry freshness; former Find Device routes and shortcuts migrate to one Desk Deck entry.
 - **Now Playing** brings Mac track details, album artwork, player selection and supported transport/volume controls to Home and the full player. Phone volume buttons can adjust supported Mac output; notification and lock-screen controls require eligible background ownership. Artwork travels over LAN, and audio stays on the Mac. See [playback and background limits](../../docs/features/NOW_PLAYING.md).
-- **[Audio Sharing](../../docs/features/AUDIO_SHARING.md)** (Experimental) plays Mac audio on your phone or shares eligible phone audio with your Mac over the local network.
+- **[Audio Sharing](../../docs/features/AUDIO_SHARING.md)** (Beta) plays Mac audio on your phone or shares eligible phone audio with your Mac over the local network.
 - **Share → Send to Mac** accepts supported files, literal text and links. Compatible text-selection menus also expose Send to Mac. A single HTTP(S) link offers Open in Mac when supported; other applications decide whether the selection action is visible.
 - **Settings → Features → Clipboard** and **Clipboard → Share → More options** offer setup for the **Send to Mac** Quick Settings tile on Android 13+. Its panel reads copied text once it has focus. Automatic sharing and local history are separate, default-off preferences.
 - **Settings → Notification sync** configures Notification Access, selected source apps, incoming-call controls and optional caller ID. **Settings → Do Not Disturb** enables phone-to-Mac sync after the Mac Shortcuts are configured. Desk Deck's DND button is a separate Mac-local action.

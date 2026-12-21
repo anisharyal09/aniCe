@@ -2,7 +2,7 @@
 <!-- Describes the setup, output choices and constraints for local audio in both directions. -->
 # Audio Sharing
 
-Audio Sharing is **Experimental**. Send Mac system audio to Android or share
+Audio Sharing is **Beta**. Send Mac system audio to Android or share
 eligible phone media and game audio to your Mac over an encrypted local
 connection. Requires trusted devices, macOS 14.2+ and Android 10+.
 

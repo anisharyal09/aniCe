@@ -75,10 +75,9 @@ enum MacSettingsCategory: String, CaseIterable {
 }
 // Stable identifiers belong to local presentation preferences, never peer capabilities.
 enum AppFeature: String, CaseIterable, Identifiable {
-  case keyboardTrackpad, messages, files, clipboard, findDevice
+  case keyboardTrackpad, screenMirroring, messages, files, clipboard
   case audioSharing = "privateListening"
-  case playback
-  case screenMirroring
+  case findDevice, playback
   static let defaultFavourites = "keyboardTrackpad,clipboard,privateListening"
   static let defaultPinnedToCompanion = "keyboardTrackpad,messages,privateListening"
   static let defaultPinnedToSidebar = "messages,keyboardTrackpad"

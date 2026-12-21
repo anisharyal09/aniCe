@@ -258,10 +258,10 @@ class AudioSharingSurfaceTests {
             }
             runner.waitForIdleSync()
             val root = awaitTree(runner) {
-                find(it, "Audio Sharing") != null && find(it, "Experimental") != null
+                find(it, "Audio Sharing") != null && find(it, "Beta") != null
             }
             assertNotNull("Feature row shows Audio Sharing: ${describe(root)}", find(root, "Audio Sharing"))
-            assertNotNull("Audio Sharing exposes its Experimental label: ${describe(root)}", find(root, "Experimental"))
+            assertNotNull("Audio Sharing exposes its Beta label: ${describe(root)}", find(root, "Beta"))
             val home = requireNotNull(clickable(find(root, "Home action")))
             val listening = requireNotNull(clickable(find(root, "Listening action")))
             assertEquals(bounds(home).height(), bounds(listening).height())

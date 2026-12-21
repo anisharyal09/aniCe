@@ -6,7 +6,9 @@ Shared product changes, repository structure, documentation and development conv
 - [macOS](apps/macos/CHANGELOG.md)
 - [Protocol](protocol/CHANGELOG.md)
 
-## [Unreleased]
+## [v1.2.0]
+
+Application release v1.2.0, build 1020099.
 
 ### Added
 
@@ -19,6 +21,7 @@ Shared product changes, repository structure, documentation and development conv
 ### Changed
 
 - Use a curvier continuous-squircle macOS Dock and App icon silhouette across Dark and Light appearances.
+- Relabel Audio Sharing from **Experimental** to **Beta**, move **Screen Mirroring** up to the second default slot in **Features** (and place **Audio Sharing** before **Find Device** on macOS), and add concise Guide and setup notes for macOS 27.3 Event Posting (**System & App Protection Override**) and Android Developer options (`scrcpy`).
 - Streamline navigation across Android and macOS by removing **Favourites**, ordering Android's bottom bar as **Home**, **Features**, **Devices**, **Settings**, moving **Advanced** below **Features** in the macOS sidebar with a compact **Settings → Features** toggle, managing **Quick access** via context menus with tighter row spacing, upgrading Android segmented controls to Material 3 style, softening matte button styling, using Native Glass button styling in the macOS menu-bar companion, and defaulting clipboard history capacity to 20 items on Android and 50 on macOS (preserving existing saved capacities).
 
 ### Fixed

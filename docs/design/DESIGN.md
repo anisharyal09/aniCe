@@ -140,7 +140,7 @@ Connection, trust, support, permission, and enabled states are separate facts. N
 - Centered track metadata (title, artist, album), fixed-dimension artwork placeholder to prevent layout shifts, transport controls (play/pause/skip), and volume slider.
 
 ### Audio Sharing
-- Mark Audio Sharing **Experimental** in the feature list with a quiet text label.
+- Mark Audio Sharing **Beta** in the feature list with a quiet text label.
 - Before LAN is secured, show one local-network setup section with the shared automatic preference and the native manual action. Use Devices for peer selection or pause recovery. Opening the panel can request enabled automatic LAN; it does not start audio.
 - Use the shared compact rectangular action style for preparation, Start, Stop,
   route confirmation and output refresh. Keep native Android 48 dp interaction

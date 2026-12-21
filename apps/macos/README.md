@@ -6,7 +6,7 @@ Swift 6 and SwiftUI provide persistent device identity, a main window and a menu
 
 Apple Silicon and macOS 14.2 or newer; Intel is unsupported. Swift 6, SwiftUI/AppKit and a native Rust pairing bridge.
 
-Source version: **v1.2.0-beta.1 · build 1020021**. See [installation and updates](../../docs/GETTING_STARTED.md), [feature guides](../../README.md#features) and [architecture](../../ARCHITECTURE.md).
+Source version: **v1.2.0 · build 1020099**. See [installation and updates](../../docs/GETTING_STARTED.md), [feature guides](../../README.md#features) and [architecture](../../ARCHITECTURE.md).
 
 ## Using the Mac app
 
@@ -17,7 +17,7 @@ Source version: **v1.2.0-beta.1 · build 1020021**. See [installation and update
 - **Command Bar** opens globally with `⌃⌘A` (customizable in **Settings → Shortcuts**, plus `⌘K` and **Navigate → Command Bar…** inside the app) for `status`, `find`, `open messages`, and other device, LAN, clipboard, and window actions (full command list in **Guide → Command Bar & Shortcuts**). Drag it anywhere on screen or collapse empty-prompt suggestions with the header toggle. Inside the main window, `⌘1`–`⌘6` switch destinations, `⌃Tab` / `⌃⇧Tab` cycle sections, `Tab` / `Shift+Tab` move focus across controls, and `Esc` closes a visible feature panel.
 - **Send files** accepts local file drops and the native picker. Edge Drop is on by default at the right edge and can be moved or turned off. Choose a local save folder and configure automatic receiving per trusted sender. [File transfer](../../docs/features/FILE_TRANSFER.md) documents approval, recovery and unsupported inputs.
 - **Now Playing → Playback setup** configures supported playback controls for Android. Showing playback in Mac Overview/companion is separately optional and off by default. This controls local Mac players; it does not receive an audio stream from the phone.
-- **[Audio Sharing](../../docs/features/AUDIO_SHARING.md)** (Experimental) sends Mac system audio to Android or plays eligible phone audio on the Mac over the local network.
+- **[Audio Sharing](../../docs/features/AUDIO_SHARING.md)** (Beta) sends Mac system audio to Android or plays eligible phone audio on the Mac over the local network.
 - **Settings → Desk Deck** approves apps separately for each trusted phone. **Settings → Do Not Disturb** selects the phone-sync On/Off Shortcuts and the separate Desk Deck toggle. **Settings → Permissions** contains the Event Posting setup needed for Control Mac and supported lock requests, Screen Recording setup for Desk Deck full-screen screenshots, plus notes on Notifications, automatic pasteboard reading, and Login Keychain prompts.
 - **Settings → Updates → What’s new** shows offline highlights for the installed release. Click outside the panel in the aniCe window, click **×**, or press Escape to close it.
 

@@ -2,7 +2,9 @@
 
 Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root changelog](../../CHANGELOG.md).
 
-## [Unreleased]
+## [v1.2.0]
+
+Application release v1.2.0, build 1020099.
 
 ### Added
 
@@ -17,7 +19,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Changed
 
-- Remove the **Favourites** destination and inline star buttons; manage Overview **Quick access** shortcuts via feature context menus (**Add to Quick access** / **Remove from Quick access**) with tighter vertical row spacing, and place **Advanced** directly below **Features** in the sidebar with a compact toggle under **Settings → Features**.
+- Remove the **Favourites** destination and inline star buttons; move **Screen Mirroring** to the second default slot and **Audio Sharing** before **Find Device** in **Features**; manage Overview **Quick access** shortcuts via feature context menus (**Add to Quick access** / **Remove from Quick access**) with tighter vertical row spacing, and place **Advanced** directly below **Features** in the sidebar with a compact toggle under **Settings → Features**.
 - Soften matte button fills and Built-in **Beta** badge opacity, and apply translucent Native Glass button styling inside the menu-bar companion popover when Native Glass is active, while keeping main-window and non-glass buttons solid.
 - Default macOS clipboard history capacity to 50 items while preserving existing saved capacities on update.
 - Slim the Screen Mirroring viewer toolbar to 30 pt with a minimal borderless control/Pause button, keep phone control active automatically while the viewer window has focus, bridge exit-to-entry pointer deltas on re-entry, hide the Mac pointer over the video, isolate Mac Command shortcuts from Android, and preserve control across toolbar navigation and video reconfigurations (`⌘⇧Esc` or Pause stops control).
@@ -26,6 +28,7 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 - Use a native `NSMenu` for the viewer's Control options menu (`⋯`), balanced viewer pointer/drag scaling with cursor-rect tracking, smooth paced single-tick viewer trackpad scrolling with immediate direction-reversal response, and responsive two-finger horizontal swipe with fling release.
 - Keep the video’s aspect ratio when resizing the Screen Mirroring window.
 - Render the macOS Dock and App icon in a curvier continuous-squircle silhouette with a top/bottom specular rim glint in Dark mode and a subtle perimeter rim in Light mode.
+- Show macOS 27.3’s **System & App Protection Override** pane name and **Control Your Entire Mac and All Apps** instruction in **Settings → Permissions → Event Posting**.
 
 ### Fixed
 

@@ -142,7 +142,7 @@ struct FeaturesView: View {
           VStack(alignment: .leading, spacing: 2) {
             Text(feature.title).font(.system(size: 14 * fontScale, weight: .medium)).foregroundStyle(AniCePalette.primaryText(colorScheme))
             if feature == .audioSharing {
-              Text("Experimental", tableName: "AudioSharing")
+              Text("Beta", tableName: "AudioSharing")
                 .font(.system(size: 11 * fontScale, weight: .medium))
                 .foregroundStyle(AniCePalette.secondaryText(colorScheme))
             }

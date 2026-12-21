@@ -445,7 +445,7 @@ class PhoneInputController(
             2L -> {
                 state = PhoneInputState.IDLE
                 macInputSetupNeeded = true
-                status = "On your Mac, allow aniCe in Privacy & Security → Accessibility (Device Control and Data Access on newer macOS), then try again."
+                status = "On your Mac, open aniCe Settings → Permissions → Event Posting to allow input in Privacy & Security (Accessibility, Device Control and Data Access, or System & App Protection Override), then try again."
             }
             else -> { state = PhoneInputState.IDLE; status = "Update aniCe on your Mac to enable phone typing." }
         }

@@ -206,7 +206,7 @@ internal fun FeatureEntry(
     canMoveUp: Boolean, canMoveDown: Boolean,
 ) {
     var actionsExpanded by remember(feature) { mutableStateOf(false) }
-    val maturity = if (feature == AppFeature.AudioSharing) stringResource(R.string.listening_experimental) else null
+    val maturity = if (feature == AppFeature.AudioSharing) stringResource(R.string.listening_beta) else null
     val icon = when (feature) { AppFeature.Playback -> R.drawable.ic_media_play; AppFeature.Files -> R.drawable.ic_file_send; AppFeature.Clipboard -> R.drawable.ic_clipboard; AppFeature.DeskDeck, AppFeature.ScreenMirroring -> R.drawable.ic_laptop; AppFeature.PhoneInput -> R.drawable.ic_keyboard; AppFeature.Sms -> R.drawable.ic_sms; AppFeature.AudioSharing -> R.drawable.ic_headphones }
     Box(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth()) {

@@ -16,8 +16,16 @@ struct MacPhoneInputView: View {
   }
 
   private var permissionPaneName: String {
+    if #available(macOS 27.3, *) { return "System & App Protection Override" }
     if #available(macOS 27, *) { return "Device Control and Data Access" }
     return "Accessibility"
+  }
+
+  private var permissionInstructions: String {
+    if #available(macOS 27.3, *) {
+      return "Allow keyboard and pointer input in Privacy & Security → \(permissionPaneName), then enable Control Your Entire Mac and All Apps."
+    }
+    return "Allow keyboard and pointer input in Privacy & Security → \(permissionPaneName)."
   }
 
   // Device selection stays in Devices; status follows the live authenticated phone.
@@ -35,7 +43,7 @@ struct MacPhoneInputView: View {
             Text("Not allowed").foregroundStyle(AniCePalette.secondaryText(colorScheme))
           }
           if showGranted {
-            Text("Allow keyboard and pointer input in Privacy & Security → \(permissionPaneName).")
+            Text(permissionInstructions)
               .font(.system(size: 12 * fontScale))
               .foregroundStyle(AniCePalette.secondaryText(colorScheme))
               .fixedSize(horizontal: false, vertical: true)
@@ -54,7 +62,7 @@ struct MacPhoneInputView: View {
           }
 #endif
           if model.permissionGrantMayBeStale {
-            Text("Accessibility is allowed, but macOS still blocks Events for \(appDisplayName).")
+            Text("\(permissionPaneName) is allowed, but macOS still blocks Events for \(appDisplayName).")
               .font(.system(size: 12 * fontScale))
               .foregroundStyle(AniCePalette.secondaryText(colorScheme))
           }

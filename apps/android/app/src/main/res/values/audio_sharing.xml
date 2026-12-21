@@ -9,7 +9,7 @@
     <string name="listening_speaker_allow">Allow speaker fallback</string>
     <string name="listening_speaker_active">Playing on phone speaker · from %1$s</string>
     <string name="listening_title">Audio Sharing</string>
-    <string name="listening_experimental">Experimental</string>
+    <string name="listening_beta">Beta</string>
     <string name="listening_overview">Play Mac audio on your phone, or send eligible phone audio to your Mac.</string>
     <string name="listening_from_mac">Listen to Mac audio</string>
     <string name="listening_stopping">Stopping audio…</string>

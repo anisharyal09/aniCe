@@ -30,6 +30,8 @@ aniCe does **not** bundle `scrcpy` or `adb` inside `aniCe-mac.zip`. Instead:
 
 ## Connecting a phone (USB & Wireless)
 
+First-time Android setup can be tedious: Android hides **Developer options** by default (**Settings → About phone → tap Build number 7 times**), and some phones require extra prompts to enable USB or Wireless debugging.
+
 - **USB cable:** Enable **Settings → Developer options → USB debugging** on Android, plug in the phone, and tap **Allow USB debugging** on the phone screen. Click **Start mirroring** once the device shows **Ready**.
 - **One-click USB to Wireless:** With a USB device connected on the same Wi-Fi network, click **Use wirelessly**. aniCe reads the phone's Wi-Fi IP, switches `adbd` to TCP port `5555`, and connects wirelessly so you can unplug the cable.
 - **Cable-free Android 11+ Wireless Debugging:** Click **Pair over Wi-Fi…**. While the sheet is open, aniCe passively discovers `_adb-tls-pairing._tcp` and `_adb-tls-connect._tcp` services over mDNS so you can click to fill the address, enter the 6-digit pairing code once, and connect directly.

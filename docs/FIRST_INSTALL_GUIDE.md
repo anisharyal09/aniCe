@@ -62,7 +62,7 @@ Approved transfers use their own connected-device foreground service. See [Bluet
 | Phone state / answer calls | Detects live SIM calls and permits Answer/Decline; audio stays on the phone. |
 | Call log / contacts | Optional incoming-number and contact-name lookup. The displayed number/name can be shared with the paired Mac; aniCe keeps no call history. |
 | Do Not Disturb access | Observes phone DND for the selected Mac Shortcuts. |
-| Record audio / Screen capture | Single-use consent for [Audio Sharing](features/AUDIO_SHARING.md) (Phone Audio). Captures eligible app audio only; no screen pixels or video are sent. |
+| Record audio / Screen capture | Single-use consent for [Screen Mirroring](features/SCREEN_MIRRORING.md) and [Audio Sharing](features/AUDIO_SHARING.md) (Phone Audio). Standalone Phone Audio captures eligible app audio only (never microphone audio, screen pixels, or video). |
 | Install packages | Hands verified in-app update downloads to Android's installer. |
 
 Permissions are requested through the relevant feature. Denying an optional permission leaves unrelated features available.
@@ -97,7 +97,13 @@ Current Mac builds store this Mac's P-256 device identity signing key in the log
 
 ### Input and system controls
 
-Configure **Settings → Permissions** in aniCe for phone-to-Mac input and supported Mac lock controls. Enable the exact app copy in macOS **Accessibility**; newer systems may label the pane **Device Control and Data Access**. aniCe does not require Input Monitoring.
+Event Posting is optional and only needed for **Control Mac** and **Lock Mac**. Configure it under **Settings → Permissions** in aniCe and approve the exact app copy under **System Settings → Privacy & Security**:
+
+- **macOS 27.3+:** **System & App Protection Override** — enable **Control Your Entire Mac and All Apps** (restricting access to specific apps blocks system-wide pointer and keyboard control).
+- **macOS 27.0–27.2:** **Device Control and Data Access**.
+- **Earlier macOS:** **Accessibility**.
+
+aniCe does not require Input Monitoring. If macOS still blocks input after approval, remove the old entry (**Remove Access** on macOS 27.3+), re-add the app shown by **Show this app in Finder**, and restart aniCe.
 
 [Audio Sharing](features/AUDIO_SHARING.md) (Mac → Android) requests **System Audio Recording** access when you choose **Prepare system audio…** (under **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only** on newer macOS releases). Playback scripting controls can require separate Automation permission from an explicit Mac action. Mac notification visibility follows notification and Focus settings.
 

@@ -2,7 +2,9 @@
 
 Shared contract changes and compatibility implications, grouped by application version. Protocol contracts remain independently versioned. See the [root changelog](../CHANGELOG.md) for product changes.
 
-## [Unreleased]
+## [v1.2.0]
+
+Protocol updates for `1.2.0`.
 
 ### Added
 

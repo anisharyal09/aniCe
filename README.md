@@ -31,7 +31,7 @@
 </p>
 
 <p align="center">
-  <sub>Source <strong>v1.2.0-beta.1</strong> · <a href="https://github.com/anisharyal09/aniCe/releases">Releases</a></sub>
+  <sub>Source <strong>v1.2.0</strong> · <a href="https://github.com/anisharyal09/aniCe/releases">Releases</a></sub>
   <br><a href="docs/FIRST_INSTALL_GUIDE.md">Installation Guide</a> · <a href="docs/GETTING_STARTED.md">Getting Started</a>
   <br><sub>macOS 14.2+ (Apple silicon) · Android 10+</sub>
 </p>
@@ -91,7 +91,7 @@
 - **[Screen Mirroring](docs/features/SCREEN_MIRRORING.md):** View and control your Android screen on Mac in two modes:
   - **[`scrcpy` (Recommended, opt-in via Advanced)](docs/features/ADVANCED_SCRCPY.md):** USB or Wireless ADB mirroring with 1:1 mouse-to-touch, smooth scrolling, audio forwarding, and on-demand verified downloads—start or stop from Mac, Android, or the Command Bar, with active-session notifications.
   - **Built-in (Beta):** Zero-ADB end-to-end encrypted LAN mirroring in a native Mac window with Android capture consent, optional phone audio, and Bluetooth HID viewer control.
-- **[Audio Sharing](docs/features/AUDIO_SHARING.md) (Experimental):** Stream audio in either direction over your local network with encrypted LAN sessions:
+- **[Audio Sharing](docs/features/AUDIO_SHARING.md) (Beta):** Stream audio in either direction over your local network with encrypted LAN sessions:
   - **Mac → Phone:** Listen to Mac system audio through Android headphones or the phone speaker, with **Balanced** and **Lower delay** buffering options.
   - **Phone → Mac:** Share eligible phone media and game audio to your Mac speakers or headphones; phone playback stays on, and calls and the microphone stay excluded.
 - **[Now Playing](docs/features/NOW_PLAYING.md):** Control your Mac’s playback from your phone with live track details, album artwork, automatic or manual player selection, and supported play/pause, skip and seek controls. Adjust supported player and Mac output volume, including with the phone’s volume buttons. Use the full player or Android notification/lock-screen controls when background ownership permits; optionally show playback in the Mac companion. Artwork uses LAN; audio keeps playing on the Mac.

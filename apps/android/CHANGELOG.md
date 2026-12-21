@@ -2,7 +2,9 @@
 
 Changes to the aniCe Android app. Repository-wide changes are recorded in the [root changelog](../../CHANGELOG.md).
 
-## [Unreleased]
+## [v1.2.0]
+
+Application release v1.2.0, build 1020099.
 
 ### Added
 
@@ -14,7 +16,7 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 ### Changed
 
 - Use a sculpted luma-alpha glyph for `ic_notification_small` and `ic_brand_monochrome` so Android notification tinting and themed launcher icons preserve internal ribbon folds.
-- Streamline bottom navigation to four tabs (**Home**, **Features**, **Devices**, **Settings**), remove **Favourites** and inline feature-row star buttons, manage **Quick access** via long-press menus with tighter vertical row spacing, upgrade segmented controls across Clipboard, Desk Deck, and Screen Mirroring to Material 3 outlined style, and preserve existing saved clipboard history capacities on update while keeping the 20-item default for new installs.
+- Streamline bottom navigation to four tabs (**Home**, **Features**, **Devices**, **Settings**), move **Screen Mirroring** to the second default slot in **Features**, remove **Favourites** and inline feature-row star buttons, manage **Quick access** via long-press menus with tighter vertical row spacing, upgrade segmented controls across Clipboard, Desk Deck, and Screen Mirroring to Material 3 outlined style, and preserve existing saved clipboard history capacities on update while keeping the 20-item default for new installs.
 
 ### Fixed
 
