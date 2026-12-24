@@ -142,6 +142,11 @@
 		A391955247C39A54B8DAE439 /* aniCe/Infrastructure/Connections/MacLanSessionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088E75AB91963156C23260D5 /* aniCe/Infrastructure/Connections/MacLanSessionModel.swift */; };
 		FD60488BDC5E40231B8C60BB /* aniCeTests/LanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB65A7E003DC10544E89E3FA /* aniCeTests/LanTests.swift */; };
 		20D75B5CC79C143EB93C72B8 /* ../../protocol/test-vectors/lan/lan-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = C64BCC11C65D266FBF1EF09A /* ../../protocol/test-vectors/lan/lan-vectors.json */; };
+		EB0100000000000000000001 /* aniCe/Infrastructure/Pairing/GuestPairingCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0100000000000000000002 /* aniCe/Infrastructure/Pairing/GuestPairingCodec.swift */; };
+		EB0100000000000000000003 /* aniCe/Infrastructure/Pairing/EphemeralPeerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0100000000000000000004 /* aniCe/Infrastructure/Pairing/EphemeralPeerStore.swift */; };
+		EB0100000000000000000005 /* aniCe/Infrastructure/Pairing/GuestPairingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0100000000000000000006 /* aniCe/Infrastructure/Pairing/GuestPairingEngine.swift */; };
+		EB0100000000000000000007 /* aniCeTests/GuestPairingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0100000000000000000008 /* aniCeTests/GuestPairingTests.swift */; };
+		EB0100000000000000000009 /* ../../protocol/test-vectors/lan/guest-lan-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = EB010000000000000000000A /* ../../protocol/test-vectors/lan/guest-lan-vectors.json */; };
 		AEFDB145607840AA801D2345 /* ../../protocol/test-vectors/lan/bulk-probe-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = BEFDB145607840AA801D2345 /* ../../protocol/test-vectors/lan/bulk-probe-vectors.json */; };
 		AEFDB145607840AA801D2346 /* ../../protocol/test-vectors/lan/lan-transfer-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = BEFDB145607840AA801D2346 /* ../../protocol/test-vectors/lan/lan-transfer-vectors.json */; };
 		AEFDB145607840AA801D2347 /* ../../protocol/test-vectors/lan/lan-512-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = BEFDB145607840AA801D2347 /* ../../protocol/test-vectors/lan/lan-512-vectors.json */; };
@@ -393,6 +398,11 @@
 		088E75AB91963156C23260D5 /* aniCe/Infrastructure/Connections/MacLanSessionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCe/Infrastructure/Connections/MacLanSessionModel.swift; sourceTree = SOURCE_ROOT; };
 		CB65A7E003DC10544E89E3FA /* aniCeTests/LanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "aniCeTests/LanTests.swift"; sourceTree = SOURCE_ROOT; };
 		C64BCC11C65D266FBF1EF09A /* ../../protocol/test-vectors/lan/lan-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/lan/lan-vectors.json"; sourceTree = SOURCE_ROOT; };
+		EB0100000000000000000002 /* aniCe/Infrastructure/Pairing/GuestPairingCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCe/Infrastructure/Pairing/GuestPairingCodec.swift; sourceTree = SOURCE_ROOT; };
+		EB0100000000000000000004 /* aniCe/Infrastructure/Pairing/EphemeralPeerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCe/Infrastructure/Pairing/EphemeralPeerStore.swift; sourceTree = SOURCE_ROOT; };
+		EB0100000000000000000006 /* aniCe/Infrastructure/Pairing/GuestPairingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCe/Infrastructure/Pairing/GuestPairingEngine.swift; sourceTree = SOURCE_ROOT; };
+		EB0100000000000000000008 /* aniCeTests/GuestPairingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCeTests/GuestPairingTests.swift; sourceTree = SOURCE_ROOT; };
+		EB010000000000000000000A /* ../../protocol/test-vectors/lan/guest-lan-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/lan/guest-lan-vectors.json"; sourceTree = SOURCE_ROOT; };
 		BEFDB145607840AA801D2345 /* ../../protocol/test-vectors/lan/bulk-probe-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/lan/bulk-probe-vectors.json"; sourceTree = SOURCE_ROOT; };
 		BEFDB145607840AA801D2346 /* ../../protocol/test-vectors/lan/lan-transfer-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/lan/lan-transfer-vectors.json"; sourceTree = SOURCE_ROOT; };
 		BEFDB145607840AA801D2347 /* ../../protocol/test-vectors/lan/lan-512-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/lan/lan-512-vectors.json"; sourceTree = SOURCE_ROOT; };
@@ -650,6 +660,7 @@
 				1C2BA8C8461E82EE4511F509 /* ../../protocol/test-vectors/session/session-vectors.json */,
 				543555DA645C37CC884E3341 /* aniCeTests/SessionTests.swift */,
 				88FFC4482694BD876043669A /* aniCeTests/PairingTests.swift */,
+				EB0100000000000000000008 /* aniCeTests/GuestPairingTests.swift */,
 				E50100000000000000000008 /* PairingSasTests.swift */,
 				E5010000000000000000000A /* sas-vectors.json */,
 				04E1689DBE5CE27F2E4DE8D6 /* ../../protocol/test-vectors/pairing-vectors.json */,
@@ -830,6 +841,7 @@
 			isa = PBXGroup;
 			children = (
 				C64BCC11C65D266FBF1EF09A /* ../../protocol/test-vectors/lan/lan-vectors.json */,
+				EB010000000000000000000A /* ../../protocol/test-vectors/lan/guest-lan-vectors.json */,
 				BEFDB145607840AA801D2345 /* ../../protocol/test-vectors/lan/bulk-probe-vectors.json */,
 				BEFDB145607840AA801D2346 /* ../../protocol/test-vectors/lan/lan-transfer-vectors.json */,
 				BEFDB145607840AA801D2347 /* ../../protocol/test-vectors/lan/lan-512-vectors.json */,
@@ -855,6 +867,9 @@
 				10A95CA8384F875E996F9139 /* aniCe/Infrastructure/Pairing/PeerTrustStore.swift */,
 				CD07081F7ADD4C099951B7A4 /* aniCe/Infrastructure/Pairing/PairingCodec.swift */,
 				268EC69CB50F448DB38013F1 /* aniCe/Infrastructure/Pairing/PairingEngine.swift */,
+				EB0100000000000000000002 /* aniCe/Infrastructure/Pairing/GuestPairingCodec.swift */,
+				EB0100000000000000000004 /* aniCe/Infrastructure/Pairing/EphemeralPeerStore.swift */,
+				EB0100000000000000000006 /* aniCe/Infrastructure/Pairing/GuestPairingEngine.swift */,
 				E50100000000000000000002 /* PairingSas.swift */,
 				E50200000000000000000002 /* PeerNickname.swift */,
 				E50200000000000000000004 /* PeerNames.swift */,
@@ -971,6 +986,7 @@
 				ABCA12000000000000000002,
 				AA1100000000000000000002,
 				20D75B5CC79C143EB93C72B8 /* ../../protocol/test-vectors/lan/lan-vectors.json in Resources */,
+				EB0100000000000000000009 /* ../../protocol/test-vectors/lan/guest-lan-vectors.json in Resources */,
 				AEFDB145607840AA801D2345 /* ../../protocol/test-vectors/lan/bulk-probe-vectors.json in Resources */,
 				AEFDB145607840AA801D2346 /* ../../protocol/test-vectors/lan/lan-transfer-vectors.json in Resources */,
 				AEFDB145607840AA801D2347 /* ../../protocol/test-vectors/lan/lan-512-vectors.json in Resources */,
@@ -1086,6 +1102,9 @@
 				D8D003F789CFE6CBB27FC01E /* aniCe/Infrastructure/Pairing/PeerTrustStore.swift in Sources */,
 				C0703186165FF0C5D2612FF7 /* aniCe/Infrastructure/Pairing/PairingCodec.swift in Sources */,
 				CC2537F76576ED2CBAF9A80F /* aniCe/Infrastructure/Pairing/PairingEngine.swift in Sources */,
+				EB0100000000000000000001 /* aniCe/Infrastructure/Pairing/GuestPairingCodec.swift in Sources */,
+				EB0100000000000000000003 /* aniCe/Infrastructure/Pairing/EphemeralPeerStore.swift in Sources */,
+				EB0100000000000000000005 /* aniCe/Infrastructure/Pairing/GuestPairingEngine.swift in Sources */,
 				E50100000000000000000001 /* PairingSas.swift in Sources */,
 				E50200000000000000000001 /* PeerNickname.swift in Sources */,
 				E50200000000000000000003 /* PeerNames.swift in Sources */,
@@ -1196,6 +1215,7 @@
 				E3487FED9B21BFAE7A90130C /* aniCeTests/SessionChannelTests.swift in Sources */,
 				FAA584EDF2DE5163EB1443FE /* aniCeTests/SessionTests.swift in Sources */,
 				5AC4A19CBFF38BE42CBB0A83 /* aniCeTests/PairingTests.swift in Sources */,
+				EB0100000000000000000007 /* aniCeTests/GuestPairingTests.swift in Sources */,
 				E50100000000000000000007 /* PairingSasTests.swift in Sources */,
 				000000000000000000000451 /* aniCeTests/DiscoveryTests.swift in Sources */,
 				F40100000000000000000019 /* MacUpdateStagingTests.swift in Sources */,
