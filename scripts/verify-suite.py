@@ -86,6 +86,7 @@ VECTOR_CHECKS = (
     ("Bulk probe vectors", "lan/generate_bulk_probe_vectors.py", ()),
     ("LAN transfer vectors", "lan/generate_bulk_probe_vectors.py", ("--lan-transfer",)),
     ("LAN profile 4 vectors", "lan/generate_bulk_probe_vectors.py", ("--lan-512",)),
+    ("Guest LAN vectors", "lan/generate_guest_lan_vectors.py", ()),
     ("SMS vectors", "sms/generate_sms_vectors.py", ()),
 )
 

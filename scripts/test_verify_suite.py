@@ -1083,6 +1083,8 @@ class VectorGateTests(unittest.TestCase):
         self.assertIn(("Phone Audio vectors", "phone-audio/generate.py", ()), suite.VECTOR_CHECKS)
         self.assertIn(("Screen Mirroring vectors",
                        "screen-mirroring/generate_screen_mirroring_vectors.py", ()), suite.VECTOR_CHECKS)
+        self.assertIn(("Guest LAN vectors",
+                       "lan/generate_guest_lan_vectors.py", ()), suite.VECTOR_CHECKS)
         with tempfile.TemporaryDirectory() as directory:
             artifacts = Path(directory)
             with patch.object(suite, 'run_step', return_value=artifacts / 'oracle.log') as command, \

@@ -2,6 +2,12 @@
 
 Shared contract changes and compatibility implications, grouped by application version. Protocol contracts remain independently versioned. See the [root changelog](../CHANGELOG.md) for product changes.
 
+## [Unreleased]
+
+### Added
+
+- Define [Guest LAN Sessions v1](lan/GUEST_LAN.md) with two-port `0x10`/`0x04` boundary separation, `anice:guest:1:` QR URI, `_anice-guest._tcp` (`v=1`) PIN discovery, six-domain guest cryptographic separation without type-13 receipts, symmetric `+300 s / 15 s-stall` TTL drain, and independent fixtures in `protocol/test-vectors/lan/guest-lan-vectors.json`.
+
 ## [v1.2.0]
 
 Protocol updates for `1.2.0`.
