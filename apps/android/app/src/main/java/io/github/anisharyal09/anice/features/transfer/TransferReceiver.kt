@@ -106,7 +106,7 @@ internal fun TransferController.handleOffer(message: TransferMessage, peerName: 
 
             val isBusy = this.isBusy
 
-            if (isBusy) {
+            if (isBusy || !acceptingNewOffers()) {
                 scope.launch {
                     val reject = TransferMessage.reject(batch = batchId, reason = 3L) // Busy
                     runCatching { sendWithBackpressure(reject.encode(), sourceChannel, jobBound = false) }
@@ -163,7 +163,7 @@ internal fun TransferBatch.requiresManualConfirmation(): Boolean =
 
 private fun TransferController.captureAutomaticReceive(batch: TransferBatch, descriptor: ChannelDescriptor) {
     val peer = descriptor.peer
-    if (capabilities[descriptor.transport] == null || peer.platform != "macos" ||
+    if (!allowAutoReceive || capabilities[descriptor.transport] == null || peer.platform != "macos" ||
         !autoReceivePreferences.enabled(peer) || batch.requiresManualConfirmation()) {
         pendingAutomaticReceive = null
         automaticReceiveNeedsApp = false
@@ -441,6 +441,7 @@ internal suspend fun TransferController.handleChunk(message: TransferMessage): D
         pauseExpiresAt = null; pauseDeadline = null
         receiverWrittenBytes += data.size
         receiverTotalTransferred += data.size
+        onAuthenticatedProgress()
         receiverAckChunkBytes = data.size.toLong()
 
         val now = clock()

@@ -46,6 +46,14 @@ extension MacTransferModel {
       }
       return
     }
+    guard acceptingNewOffers() else {
+      if let dropReservation {
+        failDrop(reservation: dropReservation, message: "Guest session is ending. New transfers are disabled.")
+      } else {
+        state = .failed(reason: "Guest session is ending. New transfers are disabled.")
+      }
+      return
+    }
     guard (1...128).contains(urls.count) else {
       if let dropReservation {
         failDrop(reservation: dropReservation, message: "Choose 1 to 128 files. No files were sent.")
@@ -579,6 +587,7 @@ extension MacTransferModel {
     if written > acknowledgedBytes {
       pauseExpiresAt = nil; pauseDeadline = nil
       sendWindow?.acknowledged(ProcessInfo.processInfo.systemUptime, fullyConfirmed: written == sentBytes)
+      onAuthenticatedProgress()
     }
     acknowledgedBytes = written
     lastAckAt = ProcessInfo.processInfo.systemUptime

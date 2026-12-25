@@ -35,6 +35,9 @@ class ClipboardController(
     val history: ClipboardHistory = ClipboardHistory(dispatcher = dispatcher),
     private val now: () -> Long = android.os.SystemClock::elapsedRealtime,
     private val wait: suspend (Long) -> Unit = { delay(it) },
+    private val allowAutomatic: Boolean = true,
+    private val allowOpenLink: Boolean = true,
+    private val acceptingNewSends: () -> Boolean = { true },
 ) : FeatureHandler {
     private class Link(val channel: SecuredChannel) {
         var epoch: String? by mutableStateOf(null)
@@ -96,7 +99,7 @@ class ClipboardController(
     internal val sharePeer: DeviceIdentity? get() = links.values.firstOrNull()?.channel?.descriptor?.peer
     fun connected(peer: DeviceIdentity) = links.values.any { key(it.channel.descriptor.peer) == key(peer) }
     fun supports(peer: DeviceIdentity) = candidates(peer).isNotEmpty()
-    fun supportsOpenLink(peer: DeviceIdentity) = candidates(peer).any { it.remoteOpenLink }
+    fun supportsOpenLink(peer: DeviceIdentity) = allowOpenLink && candidates(peer).any { it.remoteOpenLink }
     fun enabled(peer: DeviceIdentity) = preferences.enabled(peer)
     private fun key(peer: DeviceIdentity) = preferences.key(peer)
     private fun live(d: ChannelDescriptor) = links[d.transport]?.channel?.descriptor == d
@@ -104,11 +107,12 @@ class ClipboardController(
     fun select(peer: DeviceIdentity?) {
         if (selected?.let(::key) == peer?.let(::key)) return
         val firstSelectionFocus = selected == null && pendingFocusSample
-        cancel(); selected = peer; automatic = peer?.let(preferences::enabled) ?: false
+        cancel(); selected = peer; automatic = if (allowAutomatic) peer?.let(preferences::enabled) ?: false else false
         pendingFocusSample = firstSelectionFocus
         preview = null; observedToken = null; updateObservation()
     }
     fun setAutomaticEnabled(value: Boolean) {
+        if (!allowAutomatic) return
         val peer = selected ?: return
         preferences.set(peer, value); automatic = value
         pendingFocusSample = value && focused
@@ -134,13 +138,14 @@ class ClipboardController(
         updateObservation()
     }
     private fun updateObservation() {
-        native.observe(focused && (history.enabled || automatic && selected?.let(::supports) == true)) { if (!applying) sampleAutomatic() }
+        val sharing = allowAutomatic && automatic && selected?.let(::supports) == true
+        native.observe(focused && (history.enabled || sharing)) { if (!applying) sampleAutomatic() }
         if (pendingFocusSample) sampleAutomatic()
     }
     private fun sampleAutomatic() {
         if (!focused) return
         val peer = selected
-        val sharing = automatic && peer != null && candidates(peer).any { it.remoteAutomatic }
+        val sharing = allowAutomatic && automatic && peer != null && candidates(peer).any { it.remoteAutomatic }
         if (!history.enabled && !sharing) return
         val sample = native.read()
         if (sharing) pendingFocusSample = false
@@ -196,6 +201,8 @@ class ClipboardController(
         val operation = ClipboardSendOperation()
         fun reject(result: ClipboardSendResult): ClipboardSendOperation { operation.completion.complete(result); return operation }
         if (sample == null || !validHistoryText(sample.text)) return reject(ClipboardSendResult.INVALID)
+        if (!acceptingNewSends()) return reject(ClipboardSendResult.UNAVAILABLE)
+        if (mode == 2L && !allowOpenLink) return reject(ClipboardSendResult.UNAVAILABLE)
         if (mode == 0L) history.record(sample, "phone")
         if (busy || selectionOperation != null) return reject(ClipboardSendResult.BUSY)
         val peer = sharePeer ?: return reject(ClipboardSendResult.UNAVAILABLE)
@@ -236,6 +243,13 @@ class ClipboardController(
     }
     private fun submit(sample: ClipboardSample, mode: Long) {
         val auto = mode == 1L
+        if (!allowAutomatic && auto) return
+        if (!allowOpenLink && mode == 2L) return
+        if (!acceptingNewSends()) {
+            if (!auto) status = "Guest session is ending. New sends are disabled."
+            if (mode == 2L) completeSelection(ClipboardSendResult.UNAVAILABLE)
+            return
+        }
         val peer = selected ?: return
         if (candidates(peer).none { when (mode) { 0L -> true; 1L -> it.remoteAutomatic; 2L -> it.remoteOpenLink; else -> false } }) {
             status = if (mode == 2L) "Connect to a Mac that supports Open Link" else "Connect first, or enable automatic sharing on both devices"
@@ -282,7 +296,7 @@ class ClipboardController(
         val peer = link.channel.descriptor.peer
         val rev = settingRevisions.getOrPut(key(peer)) { 1 }
         link.queue.removeAll { it.kind == 2L }
-        enqueue(link, ClipboardMessage.of(2, Cbor.Integer(rev), Cbor.Bool(preferences.enabled(peer))))
+        enqueue(link, ClipboardMessage.of(2, Cbor.Integer(rev), Cbor.Bool(allowAutomatic && preferences.enabled(peer))))
     }
     override fun retired(descriptor: ChannelDescriptor) {
         if (!live(descriptor)) return
@@ -384,7 +398,7 @@ class ClipboardController(
             updateObservation()
             return DataHandling.HANDLED
         }
-        if (m.kind == 8L) { link.remoteOpenLink = true; return DataHandling.HANDLED }
+        if (m.kind == 8L) { if (allowOpenLink) link.remoteOpenLink = true; return DataHandling.HANDLED }
         if (m.kind == 6L) {
             val o = outgoing ?: return DataHandling.DISCARDED
             if (key(o.peer) != k || o.begin.text(2) != m.text(0) || descriptor !in o.attempted) return DataHandling.DISCARDED
@@ -401,7 +415,7 @@ class ClipboardController(
                 if (!h.incoming!!.begin.encode().contentEquals(m.encode())) { enqueue(link, ClipboardMessage.result(id, 6)); return DataHandling.DISCARDED }
                 return DataHandling.HANDLED
             }
-            val code = when { m.text(0) != h.epoch || m.number(1) <= h.floor -> 3L; m.number(3) == 2L -> 6L; m.number(3) == 1L && !preferences.enabled(descriptor.peer) -> 1L; h.incoming != null || h.terminal.size >= 32 -> 2L; else -> null }
+            val code = when { m.text(0) != h.epoch || m.number(1) <= h.floor -> 3L; m.number(3) == 2L -> 6L; m.number(3) == 1L && (!allowAutomatic || !preferences.enabled(descriptor.peer)) -> 1L; h.incoming != null || h.terminal.size >= 32 -> 2L; else -> null }
             if (code != null) { enqueue(link, ClipboardMessage.result(id, code)); return DataHandling.HANDLED }
             h.floor = m.number(1); h.incoming = Incoming(m, native.token(), now() + 30000); schedule(); return DataHandling.HANDLED
         }
@@ -431,7 +445,7 @@ class ClipboardController(
         val current = native.token()
         val code = when {
             text == null -> 6L
-            incoming.begin.number(3) == 1L && !preferences.enabled(descriptor.peer) -> 1L
+            incoming.begin.number(3) == 1L && (!allowAutomatic || !preferences.enabled(descriptor.peer)) -> 1L
             incoming.baseline != null && current != null && current != incoming.baseline -> 4L
             else -> {
                 applying = true
@@ -488,6 +502,10 @@ class ClipboardController(
     fun invalidate() {
         recent = null
         cancel(); native.observe(false) {}; links.values.toList().forEach { retired(it.channel.descriptor) }; histories.clear(); preview = null; schedule()
+    }
+    fun shutdown() {
+        invalidate()
+        scope.cancel()
     }
     fun prune(peers: List<DeviceIdentity>, confirmedTrust: Boolean = false) {
         preferences.prune(peers)

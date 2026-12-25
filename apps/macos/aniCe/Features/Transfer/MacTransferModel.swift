@@ -108,6 +108,9 @@ enum TransferEvent: Equatable {
 @Observable @MainActor final class MacTransferModel: FeatureHandler {
   let notificationPreferences: TransferNotificationPreferences
   let autoReceivePreferences: TransferAutoReceivePreferences
+  let allowAutoReceive: Bool
+  let acceptingNewOffers: @MainActor () -> Bool
+  let onAuthenticatedProgress: @MainActor () -> Void
   let receiveDestinationPreferences: TransferReceiveDestinationPreferences
   @ObservationIgnored let checkReceiveCapacity: @Sendable (URL, Int64) async throws -> Void
   var state: TransferState = .idle {
@@ -393,11 +396,17 @@ enum TransferEvent: Equatable {
        notificationPreferences: TransferNotificationPreferences = TransferNotificationPreferences(),
        autoReceivePreferences: TransferAutoReceivePreferences = TransferAutoReceivePreferences(),
        receiveDestinationPreferences: TransferReceiveDestinationPreferences = TransferReceiveDestinationPreferences(),
+       allowAutoReceive: Bool = true,
+       acceptingNewOffers: @escaping @MainActor () -> Bool = { true },
+       onAuthenticatedProgress: @escaping @MainActor () -> Void = {},
        checkReceiveCapacity: @escaping @Sendable (URL, Int64) async throws -> Void = TransferReceiveStorage.checkCapacity,
        closeSource: @escaping @Sendable (FileHandle) throws -> Void = { try $0.close() }) {
     self.notificationPreferences = notificationPreferences
     self.autoReceivePreferences = autoReceivePreferences
     self.receiveDestinationPreferences = receiveDestinationPreferences
+    self.allowAutoReceive = allowAutoReceive
+    self.acceptingNewOffers = acceptingNewOffers
+    self.onAuthenticatedProgress = onAuthenticatedProgress
     self.checkReceiveCapacity = checkReceiveCapacity
     precondition(recoveryURL == nil || identity != nil)
     self.pauseTimeout = pauseTimeout

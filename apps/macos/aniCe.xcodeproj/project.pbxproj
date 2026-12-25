@@ -149,6 +149,7 @@
 		EB0100000000000000000009 /* ../../protocol/test-vectors/lan/guest-lan-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = EB010000000000000000000A /* ../../protocol/test-vectors/lan/guest-lan-vectors.json */; };
 		EB0200000000000000000001 /* aniCe/Infrastructure/Connections/GuestLanModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0200000000000000000002 /* aniCe/Infrastructure/Connections/GuestLanModel.swift */; };
 		EB0200000000000000000003 /* aniCeTests/GuestLanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0200000000000000000004 /* aniCeTests/GuestLanTests.swift */; };
+		EB0300000000000000000001 /* aniCeTests/GuestFeatureSafetyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0300000000000000000002 /* aniCeTests/GuestFeatureSafetyTests.swift */; };
 		AEFDB145607840AA801D2345 /* ../../protocol/test-vectors/lan/bulk-probe-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = BEFDB145607840AA801D2345 /* ../../protocol/test-vectors/lan/bulk-probe-vectors.json */; };
 		AEFDB145607840AA801D2346 /* ../../protocol/test-vectors/lan/lan-transfer-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = BEFDB145607840AA801D2346 /* ../../protocol/test-vectors/lan/lan-transfer-vectors.json */; };
 		AEFDB145607840AA801D2347 /* ../../protocol/test-vectors/lan/lan-512-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = BEFDB145607840AA801D2347 /* ../../protocol/test-vectors/lan/lan-512-vectors.json */; };
@@ -407,6 +408,7 @@
 		EB010000000000000000000A /* ../../protocol/test-vectors/lan/guest-lan-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/lan/guest-lan-vectors.json"; sourceTree = SOURCE_ROOT; };
 		EB0200000000000000000002 /* aniCe/Infrastructure/Connections/GuestLanModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCe/Infrastructure/Connections/GuestLanModel.swift; sourceTree = SOURCE_ROOT; };
 		EB0200000000000000000004 /* aniCeTests/GuestLanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCeTests/GuestLanTests.swift; sourceTree = SOURCE_ROOT; };
+		EB0300000000000000000002 /* aniCeTests/GuestFeatureSafetyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCeTests/GuestFeatureSafetyTests.swift; sourceTree = SOURCE_ROOT; };
 		BEFDB145607840AA801D2345 /* ../../protocol/test-vectors/lan/bulk-probe-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/lan/bulk-probe-vectors.json"; sourceTree = SOURCE_ROOT; };
 		BEFDB145607840AA801D2346 /* ../../protocol/test-vectors/lan/lan-transfer-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/lan/lan-transfer-vectors.json"; sourceTree = SOURCE_ROOT; };
 		BEFDB145607840AA801D2347 /* ../../protocol/test-vectors/lan/lan-512-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/lan/lan-512-vectors.json"; sourceTree = SOURCE_ROOT; };
@@ -666,6 +668,7 @@
 				88FFC4482694BD876043669A /* aniCeTests/PairingTests.swift */,
 				EB0100000000000000000008 /* aniCeTests/GuestPairingTests.swift */,
 				EB0200000000000000000004 /* aniCeTests/GuestLanTests.swift */,
+				EB0300000000000000000002 /* aniCeTests/GuestFeatureSafetyTests.swift */,
 				E50100000000000000000008 /* PairingSasTests.swift */,
 				E5010000000000000000000A /* sas-vectors.json */,
 				04E1689DBE5CE27F2E4DE8D6 /* ../../protocol/test-vectors/pairing-vectors.json */,
@@ -1224,6 +1227,7 @@
 				5AC4A19CBFF38BE42CBB0A83 /* aniCeTests/PairingTests.swift in Sources */,
 				EB0100000000000000000007 /* aniCeTests/GuestPairingTests.swift in Sources */,
 				EB0200000000000000000003 /* aniCeTests/GuestLanTests.swift in Sources */,
+				EB0300000000000000000001 /* aniCeTests/GuestFeatureSafetyTests.swift in Sources */,
 				E50100000000000000000007 /* PairingSasTests.swift in Sources */,
 				000000000000000000000451 /* aniCeTests/DiscoveryTests.swift in Sources */,
 				F40100000000000000000019 /* MacUpdateStagingTests.swift in Sources */,

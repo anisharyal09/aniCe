@@ -112,15 +112,20 @@ class TransferController(
     internal val recoveryIdentity: suspend () -> String = {
         (context as io.github.anisharyal09.anice.AniCeApplication).identityService.getOrCreateIdentity().identity.fingerprint
     },
+    internal val allowAutoReceive: Boolean = true,
+    internal val acceptingNewOffers: () -> Boolean = { true },
+    internal val onAuthenticatedProgress: () -> Unit = {},
+    useCustomDestinationPreferences: Boolean = true,
+    customAutoReceivePreferences: TransferAutoReceivePreferences? = null,
 ) : WorkerFeatureHandler {
 
     var state by mutableStateOf<TransferState>(TransferState.Idle); internal set
     var destinationMessage by mutableStateOf<String?>(null); internal set
     var routeNotice by mutableStateOf<String?>(null); internal set
     val usingBluetooth get() = activeChannel?.descriptor?.transport == "ble"
-    internal val destinationPreferences by lazy { context?.let(::TransferDestinationPreferences) }
+    internal val destinationPreferences by lazy { if (useCustomDestinationPreferences) context?.let(::TransferDestinationPreferences) else null }
     val autoReceivePreferences by lazy {
-        TransferAutoReceivePreferences(context?.getSharedPreferences("transfer_auto_receive", Context.MODE_PRIVATE))
+        customAutoReceivePreferences ?: TransferAutoReceivePreferences(context?.getSharedPreferences("transfer_auto_receive", Context.MODE_PRIVATE))
     }
     val hasCustomReceiveDestination: Boolean get() = destinationPreferences?.hasCustomDestination == true
     var peerConnected by mutableStateOf(false); internal set

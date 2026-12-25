@@ -132,7 +132,7 @@ extension MacTransferModel {
         isBusy = false
       }
 
-      if isBusy || preparing || transferTask != nil {
+      if isBusy || preparing || transferTask != nil || !acceptingNewOffers() {
         // Busy with another active transfer
         Task {
           let reject = TransferMessage.reject(batch: batchIdStr, reason: 3)
@@ -149,7 +149,8 @@ extension MacTransferModel {
       transferPeerFingerprint = descriptor.peer.fingerprint
       currentBatch = batch
       state = .incomingOffer(batch: batch)
-      if capabilities[descriptor.transport] != nil,
+      if allowAutoReceive,
+         capabilities[descriptor.transport] != nil,
          descriptor.peer.platform == "android", autoReceivePreferences.enabled(for: descriptor.peer),
          !batch.requiresManualConfirmation {
         pendingAutomaticReceive = MacPendingAutomaticReceive(batchId: batch.id,
@@ -435,6 +436,7 @@ extension MacTransferModel {
     pauseExpiresAt = nil; pauseDeadline = nil
     receiverWrittenBytes += Int64(data.count)
     receiverTotalTransferred += Int64(data.count)
+    onAuthenticatedProgress()
     receiverAckChunkBytes = Int64(data.count)
 
     let now = ProcessInfo.processInfo.systemUptime
