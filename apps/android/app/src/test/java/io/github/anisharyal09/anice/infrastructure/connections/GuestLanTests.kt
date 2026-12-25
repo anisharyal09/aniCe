@@ -234,4 +234,38 @@ class GuestLanTests {
         transfer.invalidate()
         clipboard.shutdown()
     }
+
+    @Test
+    fun foregroundChangedFalseKeepsGuestSessionAlive() {
+        val identity = makeIdentity("Guest Phone")
+        val local = identity.getOrCreateIdentity().identity
+        val store = EphemeralPeerStore()
+        val peer = generatePeer("mac-bg", "Background Mac")
+        assertTrue(
+            store.commit(
+                store.wipeGeneration,
+                GuestPeerRecord(
+                    peer = peer,
+                    localFingerprint = local.fingerprint,
+                    ttlMinutes = 30,
+                    committedAtMillis = 1_000L,
+                    expiresAtMillis = 1_801_000L,
+                    sessionPort = 9000,
+                    ipv4Hints = listOf("127.0.0.1"),
+                ),
+            ),
+        )
+        var ended = false
+        val controller =
+            GuestLanController(
+                context = null,
+                identity = identity,
+                ephemeralStore = store,
+                onSessionEnded = { ended = true },
+            )
+        controller.foregroundChanged(false)
+        controller.screenLocked()
+        assertFalse(ended)
+        assertEquals(peer, store.current?.peer)
+    }
 }

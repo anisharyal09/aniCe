@@ -32,6 +32,7 @@ class AniCeApplication : Application() {
     private val mediaNotification by lazy { io.github.anisharyal09.anice.features.nowplaying.MediaNotification(this,nowPlaying) }
     private var startedActivities = 0
     private var resumedActivities = 0
+    private var guestServiceRunning = false
     override fun onCreate() {
         startupMark("application_on_create")
         super.onCreate()
@@ -494,7 +495,14 @@ class AniCeApplication : Application() {
                     primary?.fingerprint?.equals(fpHex, ignoreCase = true) == true
             },
             isTransferBusy = { guestTransferOwner.isInitialized() && guestTransferOwner.value.isBusy },
+            onPeerCommitted = { startGuestSessionService() },
+            onStatusChanged = {
+                if (guestServiceRunning) {
+                    io.github.anisharyal09.anice.app.GuestSessionService.updateNotification(this, guestLan)
+                }
+            },
             onSessionEnded = {
+                stopGuestSessionService()
                 if (guestTransferOwner.isInitialized()) guestTransferOwner.value.invalidate()
                 if (guestClipboardOwner.isInitialized()) {
                     guestClipboardOwner.value.invalidate()
@@ -502,6 +510,24 @@ class AniCeApplication : Application() {
                 }
             },
         )
+    }
+    private fun startGuestSessionService() {
+        guestServiceRunning = true
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(
+                this,
+                android.content.Intent(this, io.github.anisharyal09.anice.app.GuestSessionService::class.java),
+            )
+        } catch (_: IllegalStateException) {
+            guestServiceRunning = false
+        } catch (_: SecurityException) {
+            guestServiceRunning = false
+        }
+    }
+    private fun stopGuestSessionService() {
+        guestServiceRunning = false
+        stopService(android.content.Intent(this, io.github.anisharyal09.anice.app.GuestSessionService::class.java))
+        io.github.anisharyal09.anice.app.GuestSessionService.cancelNotification(this)
     }
     val guestLan: io.github.anisharyal09.anice.infrastructure.connections.GuestLanController get() = guestLanOwner.value
     private val lanOwner = lazy { io.github.anisharyal09.anice.infrastructure.connections.LanSessionController(this) }

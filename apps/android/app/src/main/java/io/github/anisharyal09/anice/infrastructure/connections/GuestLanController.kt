@@ -65,9 +65,11 @@ class GuestLanController(
     private val isTransferBusy: () -> Boolean = { false },
     private val onDrainChanged: (Boolean) -> Unit = {},
     private val onPeerCommitted: (GuestPeerRecord) -> Unit = {},
+    private val onStatusChanged: () -> Unit = {},
     private val onSessionEnded: () -> Unit = {},
     private val elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     private val wifiNetworkProvider: (() -> Network?)? = null,
+    private val autoReconnectDelaysMillis: List<Long> = listOf(2_000L, 5_000L),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectivity = context?.getSystemService(ConnectivityManager::class.java)
@@ -93,6 +95,8 @@ class GuestLanController(
     private var worker: Job? = null
     private var receiverJob: Job? = null
     private var maintenanceJob: Job? = null
+    private var reconnectJob: Job? = null
+    private var autoReconnectAttempts = 0
     private var bootstrapSocket: Socket? = null
     private var pairingEngine: GuestPairingEngine? = null
     private var transport: AndroidLanTransport? = null
@@ -226,11 +230,14 @@ class GuestLanController(
             return
         }
         val op = ++generation
+        reconnectJob?.cancel()
+        reconnectJob = null
         worker?.cancel()
         closeTransportOnly()
         phase = GuestPhase.RECONNECTING
         state = ConnectionState.CONNECTING
         status = "Reconnecting to guest Mac…"
+        onStatusChanged()
         val endpoint = LanEndpoint(network, address, record.sessionPort, SessionProfile.LAN_TRANSFER_512)
         worker = scope.launch {
             connectSession(op, endpoint, record)
@@ -238,21 +245,14 @@ class GuestLanController(
     }
 
     fun foregroundChanged(foreground: Boolean) {
-        if (!foreground && ephemeralStore.current != null && connection != null) {
-            closeTransportOnly()
-            phase = GuestPhase.RECONNECTING
-            state = ConnectionState.DISCONNECTED
-            status = "Guest paused in background. Tap Reconnect when ready."
+        if (foreground && ephemeralStore.current != null && connection == null && phase == GuestPhase.RECONNECTING && !draining) {
+            autoReconnectAttempts = 0
+            reconnect()
         }
     }
 
     fun screenLocked() {
-        if (ephemeralStore.current != null && connection != null) {
-            closeTransportOnly()
-            phase = GuestPhase.RECONNECTING
-            state = ConnectionState.DISCONNECTED
-            status = "Guest paused while locked. Tap Reconnect when unlocked."
-        }
+        // Keep the guest LAN session alive across screen locks; TTL, explicit Disconnect, or network loss govern expiry.
     }
 
     fun noteTransferProgress() {
@@ -261,6 +261,9 @@ class GuestLanController(
 
     fun endSession(reason: String = "Guest session ended.") {
         generation++
+        reconnectJob?.cancel()
+        reconnectJob = null
+        autoReconnectAttempts = 0
         worker?.cancel()
         worker = null
         closeTransportOnly()
@@ -507,6 +510,9 @@ class GuestLanController(
                             dispatch.available(descriptor) { bytes ->
                                 withContext(Dispatchers.IO) { conn.sendData(bytes) }
                             }
+                            autoReconnectAttempts = 0
+                            reconnectJob?.cancel()
+                            reconnectJob = null
                             authenticatedPeer = record.peer
                             phase = if (draining) GuestPhase.DRAINING else GuestPhase.CONNECTED
                             state = ConnectionState.SECURED
@@ -515,6 +521,7 @@ class GuestLanController(
                             } else {
                                 "Connected to guest ${record.peer.deviceName}."
                             }
+                            onStatusChanged()
                         }
                     }
                     securedSignal.complete(Unit)
@@ -596,15 +603,22 @@ class GuestLanController(
 
     private fun startMaintenanceLoop(op: Long, conn: SessionConnection) {
         maintenanceJob?.cancel()
+        var lastRemainingMinutes: Int? = null
         maintenanceJob = scope.launch {
             while (isActive && op == generation && connection === conn) {
                 updateRemainingSeconds()
+                val currentMinutes = remainingSeconds?.let { maxOf(1, (it + 59) / 60) }
+                if (currentMinutes != lastRemainingMinutes) {
+                    lastRemainingMinutes = currentMinutes
+                    onStatusChanged()
+                }
                 when (ephemeralStore.evaluateExpiry(elapsedRealtime(), isTransferBusy())) {
                     GuestExpiryState.ENTER_DRAIN -> {
                         draining = true
                         phase = GuestPhase.DRAINING
                         status = "Guest time expired. Finishing active transfer…"
                         onDrainChanged(true)
+                        onStatusChanged()
                     }
                     GuestExpiryState.DRAINING -> Unit
                     GuestExpiryState.EXPIRED -> {
@@ -638,7 +652,22 @@ class GuestLanController(
         }
         phase = GuestPhase.RECONNECTING
         state = ConnectionState.DISCONNECTED
-        status = error?.message?.let { "Guest disconnected: $it" } ?: "Guest disconnected. Tap Reconnect."
+        val delayMillis = autoReconnectDelaysMillis.getOrNull(autoReconnectAttempts)
+        if (delayMillis != null) {
+            autoReconnectAttempts++
+            status = "Guest connection interrupted. Reconnecting…"
+            onStatusChanged()
+            reconnectJob?.cancel()
+            reconnectJob = scope.launch {
+                delay(delayMillis)
+                if (op == generation && phase == GuestPhase.RECONNECTING && ephemeralStore.current != null && !draining) {
+                    reconnect()
+                }
+            }
+        } else {
+            status = error?.message?.let { "Guest disconnected: $it" } ?: "Guest disconnected. Tap Reconnect."
+            onStatusChanged()
+        }
     }
 
     private fun closeTransportOnly() {
