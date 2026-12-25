@@ -2,6 +2,7 @@
 // Presents shared device and transport actions in the native menu-bar companion.
 import AppKit
 import SwiftUI
+import os
 
 struct CompanionView: View {
   static let maximumHeight: CGFloat = 520
@@ -51,6 +52,7 @@ struct CompanionView: View {
         VStack(alignment: .leading, spacing: 16) {
           deviceContent
           if let guestLan, let guestTransfer, let guestClipboard, guestLan.phase != .idle {
+            Divider()
             MacGuestSessionRow(guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard, compact: true)
           }
           if pairing.hasTrustedAndroid, clipboard.recent != nil {
@@ -392,17 +394,22 @@ private final class CompanionMaterialView: NSVisualEffectView {
     popover.behavior = .transient
     popover.animates = false
     popover.delegate = self
+    item.autosaveName = MacAppStorage.isPreview ? "aniCe.preview.companion" : "aniCe.companion"
+    item.isVisible = true
     if let button = item.button {
       let image = NSImage(named: "StatusBarMark")
-        ?? NSImage(systemSymbolName: "laptopcomputer.and.iphone", accessibilityDescription: "aniCe")
+        ?? NSImage(systemSymbolName: "laptopcomputer.and.iphone", accessibilityDescription: MacAppStorage.applicationName)
       image?.size = NSSize(width: 21.5, height: 21.5)
       image?.isTemplate = true
       button.image = image
-      button.setAccessibilityLabel("aniCe")
+      button.toolTip = MacAppStorage.applicationName
+      button.setAccessibilityLabel(MacAppStorage.applicationName)
       button.target = self
       button.action = #selector(clicked(_:))
       button.sendAction(on: [.leftMouseUp, .rightMouseUp])
     }
+    Logger(subsystem: Bundle.main.bundleIdentifier ?? "aniCe", category: "Startup")
+      .info("event=companion_installed visible=\(self.item.isVisible)")
   }
 
   @objc private func clicked(_ sender: NSStatusBarButton) {

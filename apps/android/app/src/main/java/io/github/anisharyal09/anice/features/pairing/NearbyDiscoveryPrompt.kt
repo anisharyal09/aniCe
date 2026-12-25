@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
@@ -15,11 +16,26 @@ import io.github.anisharyal09.anice.infrastructure.connections.NearbyDiscoveryVi
 
 @Composable
 internal fun NearbySetupStatus(model: NearbyDiscoveryViewModel, onAllow: () -> Unit,
-    onSettings: () -> Unit, onRetry: () -> Unit) {
+    onSettings: () -> Unit, onRetry: () -> Unit, onPause: () -> Unit = {}) {
     if (model.scanning) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Looking for your Mac automatically…", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "Looking for your Mac automatically…",
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(
+                    onClick = onPause,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Stop") }
+            }
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text("Keep aniCe open on your Mac. A matching code will appear here.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

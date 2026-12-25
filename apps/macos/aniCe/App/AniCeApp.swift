@@ -283,6 +283,7 @@ struct AniCeApp: App {
         if guestLan?.phase == .idle {
           guestTransfer?.invalidate()
           guestClipboard?.invalidate()
+          guestClipboard?.select(nil)
         }
       }
     }
@@ -490,7 +491,7 @@ struct AniCeApp: App {
       PasteTrayController.shared.hide()
       CommandBarController.shared.hide()
     }
-    NotificationCenter.default.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak guestLan] _ in
+    NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak guestLan] _ in
       Task { @MainActor in guestLan?.handleSleep() }
     }
     delegate.installCompanion(

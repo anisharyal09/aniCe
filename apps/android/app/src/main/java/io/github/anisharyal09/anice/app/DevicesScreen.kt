@@ -99,10 +99,13 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                                 val primarySendReady = transfer.peerConnected && transfer.peerCompatible && !transfer.preparing && !transfer.isBusy
                                 val guestSendReady = guestLan != null && guestTransfer != null && guestTransfer.peerConnected && guestTransfer.peerCompatible && !guestTransfer.preparing && !guestTransfer.isBusy && !guestLan.draining
                                 OutlinedButton(onClick = {
-                                    if (primarySendReady && guestSendReady) showingSendTargetChooser = true
-                                    else onChooseFiles()
+                                    when {
+                                        primarySendReady && guestSendReady -> showingSendTargetChooser = true
+                                        primarySendReady -> onChooseFiles()
+                                        guestSendReady -> onChooseGuestFiles()
+                                    }
                                 },
-                                    enabled = primarySendReady,
+                                    enabled = primarySendReady || guestSendReady,
                                     shape = MaterialTheme.shapes.small,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
@@ -316,6 +319,9 @@ private fun DevicesOverviewContent(
             if (pairing.peers.isNotEmpty() || pairing.recovery == "trustStore") {
                 TrustedDevicesSection(pairing)
             }
+            if (guestLan != null && guestTransfer != null && guestClipboard != null) {
+                GuestSessionCard(guestLan, guestTransfer, guestClipboard, onChooseGuestFiles)
+            }
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp)
                     .combinedClickable(role = Role.Button, onClickLabel = "Open this device details",
@@ -353,16 +359,19 @@ private fun DevicesOverviewContent(
                         .padding(vertical = 10.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
-                    Text("+", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(20.dp))
+                    Icon(painterResource(R.drawable.ic_wifi), contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text("Connect temporary Mac", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Connect temporary Mac", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Files & clipboard · LAN-only · In memory",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Icon(painterResource(R.drawable.ic_chevron_forward), contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 HorizontalDivider()
-            }
-            if (guestLan != null && guestTransfer != null && guestClipboard != null) {
-                Spacer(Modifier.height(8.dp))
-                GuestSessionCard(guestLan, guestTransfer, guestClipboard, onChooseGuestFiles)
             }
         }
     }

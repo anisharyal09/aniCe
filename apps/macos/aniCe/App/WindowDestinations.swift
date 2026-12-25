@@ -310,9 +310,9 @@ extension MainWindowView {
           }
           if pairing.hasTrustedAndroid {
             HStack(spacing: 8) {
+              let primaryReady = transfer.peerConnected && transfer.peerCompatible && !transfer.preparing && transfer.state == .idle
+              let guestReady = guestTransfer.map { $0.peerConnected && $0.peerCompatible && !$0.preparing && $0.state == .idle && guestLan?.draining != true } ?? false
               Button {
-                let primaryReady = transfer.peerConnected && transfer.peerCompatible && !transfer.preparing && transfer.state == .idle
-                let guestReady = guestTransfer.map { $0.peerConnected && $0.peerCompatible && !$0.preparing && $0.state == .idle && guestLan?.draining != true } ?? false
                 if primaryReady && guestReady, let guestTransfer {
                   let pName = session.authenticatedPeer?.displayName ?? lan.authenticatedPeer?.displayName ?? "Primary"
                   let gName = guestLan?.authenticatedPeer?.deviceName ?? "Guest"
@@ -321,13 +321,15 @@ extension MainWindowView {
                   case .guest: promptAndSendTransferFiles(model: guestTransfer)
                   case nil: break
                   }
-                } else {
+                } else if primaryReady {
                   promptAndSendTransferFiles(model: transfer)
+                } else if let guestTransfer, guestReady {
+                  promptAndSendTransferFiles(model: guestTransfer)
                 }
               } label: {
                 Label("Send files…", systemImage: "arrow.up.doc")
               }.buttonStyle(AniCeButtonStyle()).controlSize(.small)
-                .disabled(!transfer.peerConnected || !transfer.peerCompatible || transfer.preparing || transfer.state != .idle)
+                .disabled(!primaryReady && !guestReady)
               ClipboardSendButton(model: clipboard)
             }
             if clipboard.status != "Ready to share text" && clipboard.status != "Confirm sending sensitive text" {
@@ -484,19 +486,39 @@ extension MainWindowView {
   @ViewBuilder var devicesContent: some View {
     AniCeScrollView {
       VStack(alignment: .leading, spacing: 4) {
-        HStack(alignment: .top) {
-          VStack(alignment: .leading, spacing: 8) {
-            Text("Devices").font(.system(size: 20 * fontScale, weight: .medium))
-            Text("Connection and trust.").font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
-          }
-          Spacer()
-          HStack(spacing: 8) {
-            if guestLan != nil {
-              Button("Connect temporary device…") { showingGuestSetup = true }
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+              Text("Devices").font(.system(size: 20 * fontScale, weight: .medium))
+              Text("Connection and trust.").font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            }
+            Spacer()
+            HStack(spacing: 8) {
+              if guestLan != nil {
+                Button { showingGuestSetup = true } label: {
+                  Label("Temporary device", systemImage: "clock")
+                }
+                .buttonStyle(AniCeButtonStyle())
+              }
+              Button { navigation.show(.devices, route: .pairing) } label: { Label("Add device", systemImage: "plus") }
                 .buttonStyle(AniCeButtonStyle())
             }
-            Button { navigation.show(.devices, route: .pairing) } label: { Label("Add device", systemImage: "plus") }
-              .buttonStyle(AniCeButtonStyle())
+          }
+          VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+              Text("Devices").font(.system(size: 20 * fontScale, weight: .medium))
+              Text("Connection and trust.").font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            }
+            HStack(spacing: 8) {
+              if guestLan != nil {
+                Button { showingGuestSetup = true } label: {
+                  Label("Temporary device", systemImage: "clock")
+                }
+                .buttonStyle(AniCeButtonStyle())
+              }
+              Button { navigation.show(.devices, route: .pairing) } label: { Label("Add device", systemImage: "plus") }
+                .buttonStyle(AniCeButtonStyle())
+            }
           }
         }
           if let guestLan, let guestTransfer, let guestClipboard, guestLan.phase != .idle {

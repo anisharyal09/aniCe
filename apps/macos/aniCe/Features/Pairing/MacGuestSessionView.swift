@@ -93,9 +93,9 @@ struct MacGuestSetupSheet: View {
 
   var body: some View {
     AniCeScrollView {
-      VStack(alignment: .leading, spacing: 18) {
+      VStack(alignment: .leading, spacing: 20) {
         HStack {
-          Text("Connect temporary device").font(.system(size: 20 * fontScale, weight: .medium))
+          Text("Temporary device").font(.system(size: 20 * fontScale, weight: .medium))
           Spacer()
           Button {
             if guestLan.phase != .connected && guestLan.phase != .reconnecting && guestLan.phase != .draining {
@@ -107,14 +107,26 @@ struct MacGuestSetupSheet: View {
           .accessibilityLabel("Close temporary device setup")
         }
 
-        Text("Guest sessions are LAN-only and limited to File Transfer and manual Clipboard sharing. Trust stays in memory only.")
+        Text("LAN-only · File Transfer and manual Clipboard · In memory only")
           .font(.system(size: 13 * fontScale))
           .foregroundStyle(AniCePalette.secondaryText(colorScheme))
           .fixedSize(horizontal: false, vertical: true)
 
         if guestLan.phase == .idle || guestLan.phase == .inviting {
           VStack(alignment: .leading, spacing: 8) {
-            Text("Duration").font(.system(size: 13 * fontScale, weight: .semibold))
+            Text("Method").font(.system(size: 12 * fontScale, weight: .medium))
+              .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            AniCeSegmentedControl(
+              options: [(PairingMethod.qr, "QR code"), (PairingMethod.pin, "Six-digit code")],
+              selection: methodSelection,
+              fontScale: fontScale,
+              accessibilityLabel: "Guest pairing method"
+            )
+          }
+
+          VStack(alignment: .leading, spacing: 8) {
+            Text("Session length").font(.system(size: 12 * fontScale, weight: .medium))
+              .foregroundStyle(AniCePalette.secondaryText(colorScheme))
             AniCeSegmentedControl(
               options: MacGuestDurationOption.allCases.map { ($0, $0.title) },
               selection: durationSelection,
@@ -122,26 +134,27 @@ struct MacGuestSetupSheet: View {
               accessibilityLabel: "Temporary session duration"
             )
           }
-
-          VStack(alignment: .leading, spacing: 8) {
-            Text("Method").font(.system(size: 13 * fontScale, weight: .semibold))
-            AniCeSegmentedControl(
-              options: [(PairingMethod.qr, "QR code"), (PairingMethod.pin, "6-digit PIN")],
-              selection: methodSelection,
-              fontScale: fontScale,
-              accessibilityLabel: "Guest pairing method"
-            )
-          }
         }
 
         if guestLan.phase == .awaitingApproval, let peer = guestLan.pendingPeer {
-          VStack(alignment: .leading, spacing: 10) {
-            Text("Approve temporary guest?").font(.system(size: 15 * fontScale, weight: .semibold))
-            Text("\(peer.deviceName) · \(duration.title)")
-              .font(.system(size: 13 * fontScale, weight: .medium))
-            Text("Fingerprint: \(peer.fingerprint.prefix(16))…")
-              .font(.system(size: 12 * fontScale, design: .monospaced))
+          VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+              Image(systemName: "iphone")
+                .font(.title2)
+                .foregroundStyle(AniCePalette.accent(colorScheme))
+              VStack(alignment: .leading, spacing: 2) {
+                Text(peer.deviceName)
+                  .font(.headline)
+                Text("Temporary · \(duration.title)")
+                  .font(.caption)
+                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              }
+            }
+            Text("Fingerprint: \(peer.groupedFingerprint)")
+              .font(.caption.monospaced())
               .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              .textSelection(.enabled)
+              .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
               Button("Approve") { guestLan.approvePending() }
                 .buttonStyle(AniCeButtonStyle(prominent: true))
@@ -149,13 +162,10 @@ struct MacGuestSetupSheet: View {
                 .buttonStyle(AniCeButtonStyle())
             }
           }
-          .padding(14)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(AniCePalette.secondarySurface(colorScheme))
-          .clipShape(RoundedRectangle(cornerRadius: 10))
         } else if guestLan.phase == .inviting {
           if method == .qr, let qrText = guestLan.qrText, let qrImage = MacGuestQRGenerator.image(for: qrText) {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
               ZStack {
                 RoundedRectangle(cornerRadius: 12).fill(Color.white)
                 Image(nsImage: qrImage)
@@ -165,19 +175,45 @@ struct MacGuestSetupSheet: View {
                   .padding(14)
               }
               .frame(width: 200, height: 200)
+              .overlay {
+                RoundedRectangle(cornerRadius: 12).stroke(AniCePalette.separator(colorScheme), lineWidth: 0.75)
+              }
               .accessibilityLabel("Scan this temporary guest QR code with aniCe on Android")
-              Text("Scan with aniCe on Android (Devices → Connect temporary Mac).")
-                .font(.system(size: 12 * fontScale))
+              Text("Scan this QR code in aniCe on Android (Devices → Temporary Mac).")
+                .font(.caption)
+                .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+                .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.vertical, 6)
+          } else if method == .pin, let pin = guestLan.pin {
+            VStack(spacing: 12) {
+              HStack(spacing: 8) {
+                ForEach(Array(pin.enumerated()), id: \.offset) { index, char in
+                  Text(String(char))
+                    .font(.system(size: 26, weight: .semibold, design: .monospaced))
+                    .frame(width: 38, height: 46)
+                    .background(
+                      AniCePalette.secondarySurface(colorScheme),
+                      in: RoundedRectangle(cornerRadius: 8)
+                    )
+                    .overlay(
+                      RoundedRectangle(cornerRadius: 8).stroke(
+                        AniCePalette.separator(colorScheme), lineWidth: 1)
+                    )
+                  if index == 2 {
+                    Spacer().frame(width: 8)
+                  }
+                }
+              }
+              .accessibilityLabel("Temporary pairing code " + pin)
+
+              Text("Enter this code in aniCe on Android, then select this Mac.")
+                .font(.caption)
                 .foregroundStyle(AniCePalette.secondaryText(colorScheme))
             }
             .frame(maxWidth: .infinity, alignment: .center)
-          } else if method == .pin, let pin = guestLan.pin {
-            VStack(alignment: .leading, spacing: 8) {
-              Text("Enter this PIN on Android").font(.system(size: 13 * fontScale, weight: .semibold))
-              Text(pin)
-                .font(.system(size: 28 * fontScale, weight: .semibold, design: .monospaced))
-                .textSelection(.enabled)
-            }
+            .padding(.vertical, 6)
           }
         } else if guestLan.phase == .authenticating {
           HStack(spacing: 10) {
@@ -194,7 +230,7 @@ struct MacGuestSetupSheet: View {
             .buttonStyle(AniCeButtonStyle(prominent: true))
         }
 
-        if guestLan.phase != .connected && guestLan.phase != .reconnecting {
+        if guestLan.phase != .connected && guestLan.phase != .reconnecting && guestLan.phase != .authenticating {
           Text(guestLan.status)
             .font(.system(size: 12 * fontScale))
             .foregroundStyle(AniCePalette.secondaryText(colorScheme))
@@ -203,7 +239,11 @@ struct MacGuestSetupSheet: View {
       }
       .padding(24)
     }
-    .frame(width: 440, height: 470)
+    .frame(minWidth: 420, idealWidth: 460, maxHeight: 620)
+    .preferredColorScheme(colorScheme)
+    .background(AniCePalette.surface(colorScheme))
+    .foregroundStyle(AniCePalette.primaryText(colorScheme))
+    .tint(AniCePalette.primaryText(colorScheme))
     .task {
       if guestLan.phase == .idle {
         await guestLan.startInvitation(method: method, ttlMinutes: duration.rawValue)
@@ -237,56 +277,51 @@ struct MacGuestSessionRow: View {
     return "\(minutes)m left"
   }
 
+  private var statusLabel: String {
+    switch guestLan.state {
+    case "Secured": "Connected"
+    case "Connecting": "Connecting"
+    case "Draining": "Expiring"
+    default: guestLan.phase == .reconnecting ? "Paused" : "Disconnected"
+    }
+  }
+
+  private var sendDisabled: Bool {
+    !guestTransfer.peerConnected || !guestTransfer.peerCompatible || guestTransfer.preparing || guestTransfer.isBusy || guestLan.draining
+  }
+
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Circle()
-          .fill(guestLan.state == "Secured" ? AniCePalette.success(colorScheme) : AniCePalette.warning(colorScheme))
-          .frame(width: 8, height: 8)
-        Text("\(peerName) · Temporary · \(timeLabel)")
-          .font(.system(size: (compact ? 12 : 14) * fontScale, weight: .semibold))
-          .lineLimit(1)
-        Spacer()
-        Text(guestLan.state)
-          .font(.system(size: 11 * fontScale))
-          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+    VStack(alignment: .leading, spacing: compact ? 10 : 12) {
+      if compact {
+        compactHeader
+      } else {
+        workspaceHeader
       }
 
       if guestLan.state == "Secured" || guestLan.state == "Draining" {
         HStack(spacing: 8) {
-          Button("Send files") { promptAndSendTransferFiles(model: guestTransfer) }
-            .buttonStyle(AniCeButtonStyle(compact: compact))
-            .disabled(!guestTransfer.peerConnected || !guestTransfer.peerCompatible || guestTransfer.preparing || guestTransfer.isBusy || guestLan.draining)
+          Button { promptAndSendTransferFiles(model: guestTransfer) } label: {
+            Label("Send files", systemImage: compact ? "paperplane" : "arrow.up.doc")
+          }
+          .buttonStyle(AniCeButtonStyle(compact: true))
+          .disabled(sendDisabled)
 
-          Button("Send text") {
+          Button {
             draftText = ""
             showingTextPopover = true
+          } label: {
+            Label("Send text", systemImage: "doc.on.clipboard")
           }
-          .buttonStyle(AniCeButtonStyle(compact: compact))
+          .buttonStyle(AniCeButtonStyle(compact: true))
           .disabled(guestLan.draining)
           .popover(isPresented: $showingTextPopover) {
-            VStack(alignment: .leading, spacing: 10) {
-              Text("Send text to \(peerName)").font(.headline)
-              TextField("Paste or type text…", text: $draftText, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(2...5)
-                .frame(width: 260)
-              HStack {
-                Button("Send pasted") {
-                  let text = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
-                  guestClipboard.send(pasted: text.isEmpty ? nil : text)
-                  showingTextPopover = false
-                }
-                .buttonStyle(AniCeButtonStyle(prominent: true, compact: true))
-                Button("Cancel") { showingTextPopover = false }
-                  .buttonStyle(AniCeButtonStyle(compact: true))
-              }
-            }
-            .padding(12)
+            sendTextPopover
           }
 
-          Button("End") { guestLan.endSession(reason: "Ended by user.") }
-            .buttonStyle(AniCeButtonStyle(compact: compact))
+          if compact {
+            Button("End") { guestLan.endSession(reason: "Ended by user.") }
+              .buttonStyle(AniCeButtonStyle(compact: true))
+          }
         }
       } else {
         HStack(spacing: 8) {
@@ -294,9 +329,11 @@ struct MacGuestSessionRow: View {
             .font(.system(size: 12 * fontScale))
             .foregroundStyle(AniCePalette.secondaryText(colorScheme))
             .lineLimit(2)
-          Spacer()
-          Button("End") { guestLan.endSession(reason: "Ended by user.") }
-            .buttonStyle(AniCeButtonStyle(compact: true))
+          if compact {
+            Spacer()
+            Button("End") { guestLan.endSession(reason: "Ended by user.") }
+              .buttonStyle(AniCeButtonStyle(compact: true))
+          }
         }
       }
 
@@ -315,12 +352,81 @@ struct MacGuestSessionRow: View {
         }
       }
     }
-    .padding(compact ? 10 : 14)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(AniCePalette.secondarySurface(colorScheme))
-    .clipShape(RoundedRectangle(cornerRadius: 10))
-    .overlay {
-      RoundedRectangle(cornerRadius: 10).stroke(AniCePalette.separator(colorScheme), lineWidth: 0.75)
+    .padding(.bottom, compact ? 0 : 12)
+    .overlay(alignment: .bottom) {
+      if !compact { Divider() }
     }
+  }
+
+  private var compactHeader: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      Text(peerName)
+        .font(.subheadline.weight(.medium))
+        .lineLimit(1)
+      HStack(spacing: 5) {
+        Text(statusLabel)
+        if guestLan.state == "Secured" {
+          Text(Image(systemName: "wifi")).baselineOffset(1)
+        }
+        Text("·")
+        Text("Temporary")
+        Text("·")
+        Text(timeLabel)
+      }
+      .font(.caption)
+      .foregroundStyle(guestLan.state == "Secured" ? AniCePalette.success(colorScheme) : AniCePalette.secondaryText(colorScheme))
+    }
+  }
+
+  private var workspaceHeader: some View {
+    HStack(spacing: 12) {
+      Image(systemName: "iphone")
+        .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(peerName)
+          .font(.system(size: 15 * fontScale, weight: .medium))
+          .lineLimit(1)
+        HStack(spacing: 6) {
+          Text(statusLabel)
+          if guestLan.state == "Secured" {
+            Text(Image(systemName: "wifi")).baselineOffset(1)
+          }
+          Text("·")
+          Text("Temporary")
+          Text("·")
+          Text(timeLabel)
+        }
+        .font(.callout)
+        .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      Button("End") { guestLan.endSession(reason: "Ended by user.") }
+        .buttonStyle(AniCeButtonStyle())
+    }
+  }
+
+  private var sendTextPopover: some View {
+    let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+    return VStack(alignment: .leading, spacing: 10) {
+      Text("Send text to \(peerName)").font(.headline)
+      TextField("Paste or type text…", text: $draftText, axis: .vertical)
+        .textFieldStyle(.roundedBorder)
+        .lineLimit(2...5)
+        .frame(width: 260)
+      HStack {
+        Button(trimmed.isEmpty ? "Send Mac clipboard" : "Send") {
+          guestClipboard.send(pasted: trimmed.isEmpty ? nil : trimmed)
+          showingTextPopover = false
+        }
+        .buttonStyle(AniCeButtonStyle(prominent: true, compact: true))
+        Button("Cancel") { showingTextPopover = false }
+          .buttonStyle(AniCeButtonStyle(compact: true))
+      }
+    }
+    .padding(14)
+    .foregroundStyle(AniCePalette.primaryText(colorScheme))
+    .background(AniCePalette.surface(colorScheme))
   }
 }

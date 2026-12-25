@@ -6,21 +6,36 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import io.github.anisharyal09.anice.R
 import io.github.anisharyal09.anice.features.clipboard.ClipboardActivityView
 import io.github.anisharyal09.anice.features.clipboard.ClipboardController
 import io.github.anisharyal09.anice.features.pairing.PairingCamera
@@ -44,6 +59,7 @@ internal fun GuestConnectSheet(
     val context = LocalContext.current
     var usePin by rememberSaveable { mutableStateOf(false) }
     var scanning by rememberSaveable { mutableStateOf(false) }
+    var showUriInput by rememberSaveable { mutableStateOf(false) }
     var cameraError by rememberSaveable { mutableStateOf<String?>(null) }
     var manualQr by rememberSaveable { mutableStateOf("") }
     var pinInput by rememberSaveable { mutableStateOf("") }
@@ -55,6 +71,7 @@ internal fun GuestConnectSheet(
             scanning = true
         } else {
             cameraError = "Camera permission is needed to scan QR codes, or paste the guest QR link below."
+            showUriInput = true
         }
     }
 
@@ -74,37 +91,35 @@ internal fun GuestConnectSheet(
         }
     }
 
+    fun closeSheet() {
+        if (guestLan.phase == GuestPhase.DISCOVERING || guestLan.phase == GuestPhase.AUTHENTICATING || guestLan.phase == GuestPhase.AWAITING_APPROVAL) {
+            guestLan.endSession("Guest setup cancelled.")
+        }
+        onDismiss()
+    }
+
     ModalBottomSheet(
-        onDismissRequest = {
-            if (guestLan.phase == GuestPhase.DISCOVERING || guestLan.phase == GuestPhase.AUTHENTICATING || guestLan.phase == GuestPhase.AWAITING_APPROVAL) {
-                guestLan.endSession("Guest setup cancelled.")
-            }
-            onDismiss()
-        },
+        onDismissRequest = ::closeSheet,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null,
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .heightIn(max = 680.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Connect temporary Mac", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(
-                    onClick = {
-                        if (guestLan.phase == GuestPhase.DISCOVERING || guestLan.phase == GuestPhase.AUTHENTICATING || guestLan.phase == GuestPhase.AWAITING_APPROVAL) {
-                            guestLan.endSession("Guest setup cancelled.")
-                        }
-                        onDismiss()
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text("Close") }
+                Text("Temporary Mac", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = ::closeSheet) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = "Close temporary setup")
+                }
             }
 
             Text(
-                "Guest sessions are LAN-only and limited to File Transfer and manual Clipboard sharing. Trust stays in memory only.",
+                "LAN-only · File Transfer and manual Clipboard · In memory only",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -113,31 +128,54 @@ internal fun GuestConnectSheet(
             if (guestLan.phase == GuestPhase.AWAITING_APPROVAL && approval != null) {
                 val (peer, ttlMinutes) = approval
                 val durationLabel = if (ttlMinutes == 0) "Until ended" else "$ttlMinutes min"
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Approve temporary Mac?", style = MaterialTheme.typography.titleSmall)
-                        Text("${peer.displayName} · $durationLabel", style = MaterialTheme.typography.bodyMedium)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_laptop),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(peer.displayName, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Temporary · $durationLabel",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    SelectionContainer {
                         Text(
-                            "Fingerprint: ${peer.fingerprint.take(16)}…",
-                            style = MaterialTheme.typography.bodySmall,
+                            "Fingerprint: ${peer.fingerprint.chunked(4).joinToString(" ")}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AniCeActionButton(onClick = { guestLan.approvePending() }, prominent = true) {
-                                Text("Approve")
-                            }
-                            AniCeActionButton(onClick = { guestLan.declinePending() }) {
-                                Text("Decline")
-                            }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AniCeActionButton(onClick = { guestLan.approvePending() }, prominent = true) {
+                            Text("Approve")
                         }
+                        AniCeActionButton(onClick = { guestLan.declinePending() }) {
+                            Text("Decline")
+                        }
+                    }
+                }
+            } else if (guestLan.phase == GuestPhase.AUTHENTICATING) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(
+                        guestLan.status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    AniCeActionButton(onClick = { guestLan.endSession("Guest setup cancelled.") }) {
+                        Text("Cancel")
                     }
                 }
             } else {
                 AniCeSegmentedControl(
-                    options = listOf(false to "QR code", true to "6-digit PIN"),
+                    options = listOf(false to "QR code", true to "Six-digit code"),
                     selected = usePin,
                     onSelected = { usePin = it },
                 )
@@ -152,9 +190,14 @@ internal fun GuestConnectSheet(
                             onUnavailable = {
                                 scanning = false
                                 cameraError = "Camera unavailable. Paste the guest QR link below."
+                                showUriInput = true
                             },
                         )
-                        AniCeActionButton(onClick = { scanning = false }) { Text("Stop camera") }
+                        TextButton(
+                            onClick = { scanning = false },
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Cancel camera") }
                     } else {
                         AniCeActionButton(
                             onClick = {
@@ -162,29 +205,40 @@ internal fun GuestConnectSheet(
                                 if (granted) scanning = true else cameraPermission.launch(Manifest.permission.CAMERA)
                             },
                             prominent = true,
-                        ) { Text("Scan guest QR") }
+                        ) { Text("Scan QR code") }
                     }
                     cameraError?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
-                    OutlinedTextField(
-                        value = manualQr,
-                        onValueChange = { manualQr = it },
-                        label = { Text("Or paste guest QR URI") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    AniCeActionButton(
-                        onClick = { guestLan.joinWithQR(manualQr) },
-                        enabled = manualQr.isNotBlank(),
-                    ) { Text("Join with URI") }
+                    if (!showUriInput) {
+                        TextButton(
+                            onClick = { showUriInput = true },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Paste QR link instead") }
+                    } else {
+                        OutlinedTextField(
+                            value = manualQr,
+                            onValueChange = { manualQr = it },
+                            label = { Text("Guest QR link") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        AniCeActionButton(
+                            onClick = { guestLan.joinWithQR(manualQr) },
+                            enabled = manualQr.isNotBlank(),
+                        ) { Text("Connect") }
+                    }
                 } else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Nearby guest Macs", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        Text("Nearby Macs", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                         TextButton(
                             onClick = { guestLan.discoverPinHosts() },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Refresh") }
+                    }
+                    if (guestLan.phase == GuestPhase.DISCOVERING) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     if (guestLan.pinCandidates.isEmpty()) {
                         Text(
@@ -201,36 +255,81 @@ internal fun GuestConnectSheet(
                                     .heightIn(min = 48.dp)
                                     .clickable { selectedEndpoint = endpoint },
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 RadioButton(selected = selected, onClick = { selectedEndpoint = endpoint })
+                                Icon(
+                                    painterResource(R.drawable.ic_laptop),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
                                 Text(endpoint.serviceName ?: endpoint.address.hostAddress ?: "Mac", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
-                    OutlinedTextField(
+
+                    val codeInteraction = remember { MutableInteractionSource() }
+                    val codeFocused by codeInteraction.collectIsFocusedAsState()
+                    BasicTextField(
                         value = pinInput,
                         onValueChange = { pinInput = it.filter(Char::isDigit).take(6) },
-                        label = { Text("6-digit PIN") },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.headlineSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 2.sp,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    AniCeActionButton(
-                        onClick = {
-                            selectedEndpoint?.let { guestLan.joinWithPin(it, pinInput) }
+                        interactionSource = codeInteraction,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .border(
+                                width = if (codeFocused) 2.dp else 1.dp,
+                                color = if (codeFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                shape = MaterialTheme.shapes.small,
+                            )
+                            .semantics { contentDescription = "Six-digit temporary pairing code" },
+                        decorationBox = { innerTextField ->
+                            Box(
+                                Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (pinInput.isEmpty()) {
+                                    Text(
+                                        "000000",
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.headlineSmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            letterSpacing = 2.sp,
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                innerTextField()
+                            }
                         },
-                        enabled = selectedEndpoint != null && pinInput.length == 6,
-                        prominent = true,
-                    ) { Text("Connect with PIN") }
-                }
-            }
+                    )
 
-            Text(
-                guestLan.status,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        AniCeActionButton(
+                            onClick = { selectedEndpoint?.let { guestLan.joinWithPin(it, pinInput) } },
+                            enabled = selectedEndpoint != null && pinInput.length == 6,
+                            prominent = true,
+                        ) { Text("Connect") }
+                    }
+                }
+
+                Text(
+                    guestLan.status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -255,78 +354,138 @@ internal fun GuestSessionCard(
         guestLan.remainingSeconds != null -> "${maxOf(1, (guestLan.remainingSeconds!! + 59) / 60)}m left"
         else -> "Temporary"
     }
+    val stateLabel = when {
+        guestLan.draining -> "Expiring"
+        guestLan.state == ConnectionState.SECURED -> "Connected"
+        guestLan.state == ConnectionState.CONNECTING -> "Connecting"
+        guestLan.phase == GuestPhase.RECONNECTING -> "Paused"
+        else -> "Disconnected"
+    }
+    val sendFilesReady = guestTransfer.peerConnected && guestTransfer.peerCompatible &&
+        !guestTransfer.preparing && !guestTransfer.isBusy && !guestLan.draining
 
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painterResource(R.drawable.ic_laptop),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+            Column(
+                Modifier.weight(1f).heightIn(min = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+            ) {
                 Text(
-                    "$peerName · Temporary · $timeLabel",
-                    Modifier.weight(1f),
+                    peerName,
+                    Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    guestLan.state.name.lowercase().replaceFirstChar { it.uppercase() },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (guestLan.state == ConnectionState.SECURED || guestLan.draining) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AniCeActionButton(
-                        onClick = onChooseGuestFiles,
-                        enabled = guestTransfer.peerConnected && guestTransfer.peerCompatible && !guestTransfer.preparing && !guestTransfer.isBusy && !guestLan.draining,
-                    ) { Text("Send files") }
-
-                    AniCeActionButton(
-                        onClick = {
-                            draftText = ""
-                            showingTextDialog = true
-                        },
-                        enabled = !guestLan.draining,
-                    ) { Text("Send text") }
-
-                    AniCeActionButton(onClick = { guestLan.endSession("Ended by user.") }) {
-                        Text("Disconnect")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        stateLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (guestLan.state == ConnectionState.SECURED) {
+                        Icon(
+                            painterResource(R.drawable.ic_wifi),
+                            contentDescription = "Local network connected",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp),
+                        )
                     }
-                }
-            } else {
-                Text(guestLan.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (guestLan.phase == GuestPhase.RECONNECTING) {
-                        AniCeActionButton(onClick = { guestLan.reconnect() }, prominent = true) {
-                            Text("Reconnect")
-                        }
-                    }
-                    AniCeActionButton(onClick = { guestLan.endSession("Ended by user.") }) {
-                        Text("Disconnect")
-                    }
+                    Text(
+                        "· Temporary · $timeLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-
-            if (guestTransfer.state !is TransferState.Idle || guestTransfer.preparing) {
-                TransferView(guestTransfer, onChooseGuestFiles, overview = true)
+            if (guestLan.phase == GuestPhase.RECONNECTING) {
+                AniCeActionButton(onClick = { guestLan.reconnect() }, prominent = true) {
+                    Text("Reconnect")
+                }
             }
-
-            if (guestClipboard.recent != null) {
-                ClipboardActivityView(guestClipboard, compact = true, open = {})
-            }
-            if (guestClipboard.status !in listOf("Ready to share text", "Clipboard received", "Clipboard delivered")) {
-                Text(
-                    guestClipboard.status,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            OutlinedButton(
+                onClick = { guestLan.endSession("Ended by user.") },
+                shape = MaterialTheme.shapes.small,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                modifier = Modifier.defaultMinSize(minHeight = 32.dp),
+            ) { Text("Disconnect") }
         }
+
+        if (guestLan.state == ConnectionState.SECURED || guestLan.draining) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onChooseGuestFiles,
+                    enabled = sendFilesReady,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 32.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_file_send), contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Send files")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        draftText = ""
+                        showingTextDialog = true
+                    },
+                    enabled = !guestLan.draining,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 32.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_clipboard), contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Send text")
+                }
+            }
+        } else {
+            Text(
+                guestLan.status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (guestTransfer.state !is TransferState.Idle || guestTransfer.preparing) {
+            TransferView(guestTransfer, onChooseGuestFiles, overview = true)
+        }
+
+        if (guestClipboard.recent != null) {
+            ClipboardActivityView(guestClipboard, compact = true, open = {})
+        }
+        if (guestClipboard.status !in listOf("Ready to share text", "Clipboard received", "Clipboard delivered")) {
+            Text(
+                guestClipboard.status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 
     if (showingTextDialog) {

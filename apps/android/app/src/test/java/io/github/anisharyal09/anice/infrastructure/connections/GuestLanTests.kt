@@ -2,7 +2,16 @@
 // Verifies Guest LAN handshake expiry, conflict guards, and symmetric TTL drain on Android.
 package io.github.anisharyal09.anice.infrastructure.connections
 
+import io.github.anisharyal09.anice.features.clipboard.ClipboardController
+import io.github.anisharyal09.anice.features.clipboard.ClipboardHistory
+import io.github.anisharyal09.anice.features.clipboard.ClipboardPreferences
+import io.github.anisharyal09.anice.features.clipboard.ClipboardSample
+import io.github.anisharyal09.anice.features.clipboard.NativeClipboard
+import io.github.anisharyal09.anice.features.transfer.TransferAutoReceivePreferences
+import io.github.anisharyal09.anice.features.transfer.TransferController
+import io.github.anisharyal09.anice.features.transfer.TransferMessage
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
+import io.github.anisharyal09.anice.infrastructure.session.SessionProfile
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityCrypto
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityJournal
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityKeyStore
@@ -20,6 +29,7 @@ import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.util.Base64
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -169,5 +179,59 @@ class GuestLanTests {
         assertFalse(controller.draining)
         assertEquals(GuestPhase.IDLE, controller.phase)
         assertEquals(ConnectionState.DISCONNECTED, controller.state)
+    }
+
+    @Test
+    fun guestFeatureDispatchAcceptsLanTransportAndNegotiatesCapabilities() = runBlocking {
+        assertEquals("lan", GuestLanController.TRANSPORT_NAME)
+        val dispatch = FeatureDispatch(now = { 0L }, presentation = Dispatchers.Unconfined)
+        val transfer =
+            TransferController(
+                context = null,
+                dispatcher = Dispatchers.Unconfined,
+                allowAutoReceive = false,
+                useCustomDestinationPreferences = false,
+                customAutoReceivePreferences = TransferAutoReceivePreferences(storage = null, defaultEnabled = false),
+            )
+        val nativeClipboard =
+            object : NativeClipboard {
+                override fun token(): String? = null
+                override fun read(): ClipboardSample? = null
+                override fun write(text: String, sensitive: Boolean): Boolean = false
+                override fun observe(enabled: Boolean, changed: () -> Unit) {}
+            }
+        val clipboard =
+            ClipboardController(
+                native = nativeClipboard,
+                preferences = ClipboardPreferences(storage = null),
+                dispatcher = Dispatchers.Unconfined,
+                history = ClipboardHistory(dispatcher = Dispatchers.Unconfined),
+                allowAutomatic = false,
+                allowOpenLink = false,
+            )
+        dispatch.register(transfer)
+        dispatch.register(clipboard)
+
+        val peer = generatePeer("mac-guest", "Guest Mac")
+        val descriptor = ChannelDescriptor(
+            "guest-1",
+            GuestLanController.TRANSPORT_NAME,
+            peer,
+            SessionProfile.LAN_TRANSFER_512.maximumPlaintext,
+        )
+        dispatch.available(descriptor) { _ -> }
+
+        assertTrue(transfer.peerConnected)
+        assertFalse(transfer.peerCompatible)
+
+        val capability = TransferMessage.capability(version = 4L, maxChunkBytes = 524288L, maxWindow = 8L)
+            .encode(524288)
+        dispatch.handle(GuestLanController.TRANSPORT_NAME, "guest-1", capability)
+
+        assertTrue(transfer.peerConnected)
+        assertTrue(transfer.peerCompatible)
+        assertTrue(clipboard.connected(peer))
+        transfer.invalidate()
+        clipboard.shutdown()
     }
 }

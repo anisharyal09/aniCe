@@ -681,6 +681,6 @@ class GuestLanController(
     }
 
     companion object {
-        const val TRANSPORT_NAME = "guest-lan"
+        const val TRANSPORT_NAME = "lan"
     }
 }

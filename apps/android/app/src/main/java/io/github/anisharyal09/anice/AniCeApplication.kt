@@ -496,7 +496,10 @@ class AniCeApplication : Application() {
             isTransferBusy = { guestTransferOwner.isInitialized() && guestTransferOwner.value.isBusy },
             onSessionEnded = {
                 if (guestTransferOwner.isInitialized()) guestTransferOwner.value.invalidate()
-                if (guestClipboardOwner.isInitialized()) guestClipboardOwner.value.invalidate()
+                if (guestClipboardOwner.isInitialized()) {
+                    guestClipboardOwner.value.invalidate()
+                    guestClipboardOwner.value.select(null)
+                }
             },
         )
     }

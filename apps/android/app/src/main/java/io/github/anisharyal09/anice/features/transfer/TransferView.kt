@@ -208,6 +208,7 @@ internal class TransferSendReview(private val controller: TransferController) : 
                         controller.isBusy -> "A transfer is already in progress. Wait for it to finish."
                         !controller.peerConnected -> when {
                             target == null -> "Connect to your Mac before choosing files."
+                            session == null -> "Reconnect to the temporary Mac before sending."
                             !trusted -> "This Mac is no longer trusted. Pair it again to send files."
                             !routeAvailable -> "Disconnect your current Mac before reconnecting to this one."
                             connecting -> "Reconnecting to ${target.displayName}…"
@@ -312,12 +313,15 @@ private fun TransferOfferFileList(batch: TransferBatch) {
 }
 
 @Composable
-internal fun rememberSendFilesAction(controller: TransferController): TransferSendReview {
+internal fun rememberSendFilesAction(
+    controller: TransferController,
+    key: String = "primary",
+): TransferSendReview {
     val context = LocalContext.current
     val activity = requireNotNull(LocalActivity.current) as ViewModelStoreOwner
-    val review = remember(activity, controller) {
+    val review = remember(activity, controller, key) {
         val factory = viewModelFactory { initializer { TransferSendReview(controller) } }
-        ViewModelProvider(activity, factory)[TransferSendReview::class.java]
+        ViewModelProvider(activity, factory)[key, TransferSendReview::class.java]
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         review.readSelection(uris, context.applicationContext.contentResolver)
