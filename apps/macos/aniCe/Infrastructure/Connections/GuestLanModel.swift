@@ -399,6 +399,23 @@ import OSLog
     }
   }
 
+  private func finishBootstrapAfterPairing() {
+    try? bootstrapFramer?.end()
+    bootstrapFramer = nil
+    bootstrapDeadline = nil
+    invitationDeadline = nil
+    bootstrapListener?.service = nil
+    bootstrapListener?.cancel()
+    bootstrapListener = nil
+    let oldConn = bootstrapConnection
+    bootstrapConnection = nil
+    if let oldConn {
+      oldConn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
+        oldConn.cancel()
+      })
+    }
+  }
+
   private func stopBootstrapListener() {
     try? bootstrapFramer?.end()
     bootstrapFramer = nil
@@ -515,7 +532,7 @@ import OSLog
       status = "Approve temporary guest \(peer?.deviceName ?? "Android")?"
       maintain()
     case "paired":
-      stopBootstrapListener()
+      finishBootstrapAfterPairing()
       localApproved = false
       pendingPeer = nil
       authenticatedPeer = peer
@@ -523,7 +540,7 @@ import OSLog
       pin = nil
       phase = .reconnecting
       state = "Connecting"
-      status = "Guest paired. Waiting for encrypted LAN session…"
+      status = "Guest paired. Connecting encrypted LAN session…"
       updateRemainingSeconds()
       maintain()
     case "cancelled":

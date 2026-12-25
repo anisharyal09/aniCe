@@ -55,6 +55,8 @@ enum MacSendTargetChoice {
     alert.addButton(withTitle: "\(primaryName) (Primary)")
     alert.addButton(withTitle: "\(guestName) (Temporary)")
     alert.addButton(withTitle: "Cancel")
+    let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main
+    presentTransferAlert(alert, on: screen)
     switch alert.runModal() {
     case .alertFirstButtonReturn: return .primary
     case .alertSecondButtonReturn: return .guest
@@ -70,7 +72,6 @@ struct MacGuestSetupSheet: View {
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @State private var duration: MacGuestDurationOption = .m30
   @State private var method: PairingMethod = .qr
-  @State private var copiedLink = false
 
   private var durationSelection: Binding<MacGuestDurationOption> {
     Binding(
@@ -193,13 +194,6 @@ struct MacGuestSetupSheet: View {
                 .font(.caption)
                 .foregroundStyle(AniCePalette.secondaryText(colorScheme))
                 .multilineTextAlignment(.center)
-              Button(copiedLink ? "Copied" : "Copy link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(qrText, forType: .string)
-                copiedLink = true
-              }
-              .buttonStyle(AniCeButtonStyle(compact: true))
-              .onChange(of: qrText) { _, _ in copiedLink = false }
             }
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, 6)
@@ -232,12 +226,13 @@ struct MacGuestSetupSheet: View {
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, 6)
           }
-        } else if guestLan.phase == .authenticating {
+        } else if guestLan.phase == .authenticating || guestLan.phase == .reconnecting {
           HStack(spacing: 10) {
             ProgressView()
-            Text(guestLan.status).font(.system(size: 13 * fontScale))
+            Text(guestLan.phase == .reconnecting ? "Connecting encrypted session…" : guestLan.status)
+              .font(.system(size: 13 * fontScale))
           }
-        } else if guestLan.phase == .connected || guestLan.phase == .reconnecting {
+        } else if guestLan.phase == .connected {
           HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill")
               .foregroundStyle(AniCePalette.success(colorScheme))
@@ -309,7 +304,7 @@ struct MacGuestSessionRow: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: compact ? 10 : workspaceHeader ? 12 : 4) {
+    VStack(alignment: .leading, spacing: compact ? 8 : workspaceHeader ? 8 : 6) {
       if compact {
         compactHeader
       } else if workspaceHeader {
@@ -345,7 +340,6 @@ struct MacGuestSessionRow: View {
               .buttonStyle(AniCeButtonStyle(compact: true))
           }
         }
-        .padding(.bottom, compact ? 0 : 8)
       } else {
         HStack(spacing: 8) {
           Text(guestLan.status)
@@ -441,8 +435,8 @@ struct MacGuestSessionRow: View {
       Button("End") { guestLan.endSession(reason: "Ended by user.") }
         .buttonStyle(AniCeButtonStyle())
     }
-    .padding(.vertical, 14)
-    .padding(.bottom, 4)
+    .padding(.top, 10)
+    .padding(.bottom, 2)
   }
 
   private var sendTextPopover: some View {

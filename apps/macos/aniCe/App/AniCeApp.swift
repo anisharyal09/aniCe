@@ -395,9 +395,12 @@ struct AniCeApp: App {
       appDelegate?.openMainFromCompanion()
     })
     _transferNotifier = State(initialValue: transferNotifier)
-    transfer.onEvent = { [weak transferNotifier, weak edgeDrop] event in
+    transfer.onEvent = { [weak transferNotifier, weak edgeDrop, weak transfer] event in
       transferNotifier?.handle(event)
-      edgeDrop?.handle(event)
+      edgeDrop?.handle(event, from: transfer)
+    }
+    guestTransfer.onEvent = { [weak edgeDrop, weak guestTransfer] event in
+      edgeDrop?.handle(event, from: guestTransfer)
     }
     smsNotifier.onOpenConversation = { [weak navigation, weak sms, weak pairing, weak appDelegate] target in
       guard let sms, let pairing,
@@ -457,6 +460,9 @@ struct AniCeApp: App {
       audioSharing: audioSharing,
       phoneAudio: phoneAudio,
       sms: sms,
+      guestLan: guestLan,
+      guestTransfer: guestTransfer,
+      guestClipboard: guestClipboard,
       openMainWindow: { [weak delegate] in delegate?.openMainFromCompanion() },
       togglePasteTray: { PasteTrayController.shared.toggle() }
     )

@@ -408,11 +408,11 @@ final class GuestPairingTests: XCTestCase, @unchecked Sendable {
     let okChan = PairingChannel(key: okBootstrap, transcript: okT, server: false, domain: .guest)
     try await okEngine.receive(
       PairingCodec.message(5, [PairingCodec.mac(PairingCodec.derive(okBootstrap, "client-auth", okH, domain: .guest), okT)]))
+    let okMacBytes = try PairingCodec.unpack(try okChan.open(sent.last!), type: 10, count: 1)[0]
     try await okEngine.receive(try okChan.seal(PairingCodec.message(10, [phoneBytes])))
-    let macBytes = try PairingCodec.identityBytes(macPublic)
     let phoneSig = try await phoneIdentity.sign(
       message: PairingCodec.guestProof(
-        okChan.hash, phoneBytes, macBytes, ttlMinutes: 15, sessionPort: 45128, role: 1))
+        okChan.hash, phoneBytes, okMacBytes, ttlMinutes: 15, sessionPort: 45128, role: 1))
     try await okEngine.receive(try okChan.seal(PairingCodec.message(11, [phoneSig.signature])))
 
     // Type 13 receipt must fail closed as malformed.
@@ -475,10 +475,11 @@ final class GuestPairingTests: XCTestCase, @unchecked Sendable {
     let fChan = PairingChannel(key: fBootstrap, transcript: fT, server: false, domain: .guest)
     try await finalEngine.receive(
       PairingCodec.message(5, [PairingCodec.mac(PairingCodec.derive(fBootstrap, "client-auth", fH, domain: .guest), fT)]))
+    let finalMacBytes = try PairingCodec.unpack(try fChan.open(sent.last!), type: 10, count: 1)[0]
     try await finalEngine.receive(try fChan.seal(PairingCodec.message(10, [phoneBytes])))
     let fSig = try await phoneIdentity.sign(
       message: PairingCodec.guestProof(
-        fChan.hash, phoneBytes, macBytes, ttlMinutes: 15, sessionPort: 45132, role: 1))
+        fChan.hash, phoneBytes, finalMacBytes, ttlMinutes: 15, sessionPort: 45132, role: 1))
     try await finalEngine.receive(try fChan.seal(PairingCodec.message(11, [fSig.signature])))
     try await finalEngine.approve()
     try await finalEngine.receive(try fChan.seal(PairingCodec.message(12)))

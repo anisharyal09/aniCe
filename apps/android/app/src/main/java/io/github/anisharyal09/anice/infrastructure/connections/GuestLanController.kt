@@ -434,18 +434,28 @@ class GuestLanController(
                 }
             },
             event = { name, peer ->
-                scope.launch {
-                    if (op != generation) return@launch
-                    when (name) {
-                        "paired" -> {
-                            committedRecord = ephemeralStore.current
+                when (name) {
+                    "paired" -> {
+                        val record = ephemeralStore.current
+                        committedRecord = record
+                        runCatching { socket.shutdownOutput() }
+                        runCatching { socket.close() }
+                        scope.launch {
+                            if (op != generation) return@launch
                             localApproved = false
                             pendingApproval = null
                             authenticatedPeer = peer
-                            committedRecord?.let(onPeerCommitted)
+                            phase = GuestPhase.RECONNECTING
+                            state = ConnectionState.CONNECTING
+                            status = "Connecting encrypted LAN session…"
+                            record?.let(onPeerCommitted)
                         }
-                        "cancelled" -> endSession("Guest pairing cancelled.")
-                        "failed" -> endSession("Guest pairing failed.")
+                    }
+                    "cancelled" -> scope.launch {
+                        if (op == generation) endSession("Guest pairing cancelled.")
+                    }
+                    "failed" -> scope.launch {
+                        if (op == generation) endSession("Guest pairing failed.")
                     }
                 }
             },
@@ -480,7 +490,7 @@ class GuestLanController(
                 }
             }
         } catch (error: Throwable) {
-            if (op == generation && ephemeralStore.current == null) {
+            if (op == generation && ephemeralStore.current == null && committedRecord == null) {
                 endSession(error.message ?: "Guest bootstrap failed.")
                 return true
             }

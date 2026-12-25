@@ -366,7 +366,7 @@ private final class CompanionMaterialView: NSVisualEffectView {
   static weak var currentHost: CompanionHost?
   var isPickingFile = false
 
-  private let item = NSStatusBar.system.statusItem(withLength: 24)
+  private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   private let popover = NSPopover()
   private let playback: MacPlaybackModel
   private let floatingKeyboard: FloatingKeyboardController
@@ -394,20 +394,21 @@ private final class CompanionMaterialView: NSVisualEffectView {
     popover.behavior = .transient
     popover.animates = false
     popover.delegate = self
-    item.autosaveName = MacAppStorage.isPreview ? "aniCe.preview.companion" : "aniCe.companion"
-    item.isVisible = true
+    item.behavior = []
     if let button = item.button {
       let image = NSImage(named: "StatusBarMark")
         ?? NSImage(systemSymbolName: "laptopcomputer.and.iphone", accessibilityDescription: MacAppStorage.applicationName)
-      image?.size = NSSize(width: 21.5, height: 21.5)
+      image?.size = NSSize(width: 18, height: 18)
       image?.isTemplate = true
       button.image = image
+      button.imageScaling = .scaleProportionallyDown
       button.toolTip = MacAppStorage.applicationName
       button.setAccessibilityLabel(MacAppStorage.applicationName)
       button.target = self
       button.action = #selector(clicked(_:))
       button.sendAction(on: [.leftMouseUp, .rightMouseUp])
     }
+    item.isVisible = true
     Logger(subsystem: Bundle.main.bundleIdentifier ?? "aniCe", category: "Startup")
       .info("event=companion_installed visible=\(self.item.isVisible)")
   }

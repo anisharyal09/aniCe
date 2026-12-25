@@ -81,7 +81,7 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                 }
                 HomeScreen(pairing.peers.isNotEmpty(), onPair = navigation::pair,
                     nearbySetup = nearbySetup,
-                    onConnectGuest = guestLan?.let { { showingGuestConnect = true } },
+                    onConnectGuest = guestLan?.takeIf { it.phase == io.github.anisharyal09.anice.infrastructure.connections.GuestPhase.IDLE }?.let { { showingGuestConnect = true } },
                     guestContent = {
                         if (guestLan != null && guestTransfer != null && guestClipboard != null) {
                             GuestSessionCard(guestLan, guestTransfer, guestClipboard, onChooseGuestFiles, compact = true)
@@ -352,7 +352,7 @@ private fun DevicesOverviewContent(
                 Icon(painterResource(R.drawable.ic_chevron_forward), contentDescription = null, modifier = Modifier.size(18.dp))
             }
             HorizontalDivider()
-            if (guestLan != null) {
+            if (guestLan != null && guestLan.phase == io.github.anisharyal09.anice.infrastructure.connections.GuestPhase.IDLE) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
                         .clickable(role = Role.Button, onClickLabel = "Connect temporary Mac", onClick = onConnectGuest)

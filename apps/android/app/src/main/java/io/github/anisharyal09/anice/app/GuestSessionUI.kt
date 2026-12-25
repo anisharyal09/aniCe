@@ -183,11 +183,11 @@ internal fun GuestConnectSheet(
                         }
                     }
                 }
-            } else if (guestLan.phase == GuestPhase.AUTHENTICATING) {
+            } else if (guestLan.phase == GuestPhase.AUTHENTICATING || guestLan.phase == GuestPhase.RECONNECTING) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(
-                        guestLan.status,
+                        if (guestLan.phase == GuestPhase.RECONNECTING) "Connecting encrypted LAN session…" else guestLan.status,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -403,8 +403,8 @@ internal fun GuestSessionCard(
     val statusColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(
-        Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+        Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -418,8 +418,8 @@ internal fun GuestSessionCard(
                 modifier = Modifier.size(24.dp),
             )
             Column(
-                Modifier.weight(1f).heightIn(min = 48.dp),
-                verticalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             ) {
                 Text(
                     peerName,

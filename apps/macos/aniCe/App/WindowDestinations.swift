@@ -494,7 +494,7 @@ extension MainWindowView {
             }
             Spacer()
             HStack(spacing: 8) {
-              if guestLan != nil {
+              if let guestLan, guestLan.phase == .idle {
                 Button { showingGuestSetup = true } label: {
                   Label("Temporary device", systemImage: "clock")
                 }
@@ -510,7 +510,7 @@ extension MainWindowView {
               Text("Connection and trust.").font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
             }
             HStack(spacing: 8) {
-              if guestLan != nil {
+              if let guestLan, guestLan.phase == .idle {
                 Button { showingGuestSetup = true } label: {
                   Label("Temporary device", systemImage: "clock")
                 }

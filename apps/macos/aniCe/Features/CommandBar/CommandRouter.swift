@@ -29,6 +29,9 @@ enum MinimizeWindowOutcome: Equatable {
   private let audioSharing: MacAudioSharingModel?
   private let phoneAudio: MacPhoneAudioModel?
   private let sms: MacSmsModel?
+  private let guestLan: GuestLanModel?
+  private let guestTransfer: MacTransferModel?
+  private let guestClipboard: MacClipboardModel?
   private let openMainWindow: @MainActor () -> Void
   private let minimizeMainWindow: @MainActor () -> MinimizeWindowOutcome
   private let togglePasteTray: @MainActor () -> Void
@@ -53,6 +56,9 @@ enum MinimizeWindowOutcome: Equatable {
     audioSharing: MacAudioSharingModel? = nil,
     phoneAudio: MacPhoneAudioModel? = nil,
     sms: MacSmsModel? = nil,
+    guestLan: GuestLanModel? = nil,
+    guestTransfer: MacTransferModel? = nil,
+    guestClipboard: MacClipboardModel? = nil,
     openMainWindow: @escaping @MainActor () -> Void,
     minimizeMainWindow: @escaping @MainActor () -> MinimizeWindowOutcome = {
       let openMain = NSApp.windows.filter { $0.isAniCeMainWindow && $0.isVisible && !$0.isMiniaturized }
@@ -90,6 +96,9 @@ enum MinimizeWindowOutcome: Equatable {
     self.audioSharing = audioSharing
     self.phoneAudio = phoneAudio
     self.sms = sms
+    self.guestLan = guestLan
+    self.guestTransfer = guestTransfer
+    self.guestClipboard = guestClipboard
     self.openMainWindow = openMainWindow
     self.minimizeMainWindow = minimizeMainWindow
     self.togglePasteTray = togglePasteTray
@@ -102,6 +111,30 @@ enum MinimizeWindowOutcome: Equatable {
 
   private func displayName(for peer: DeviceIdentity) -> String {
     PeerNames.shared.displayName(peer)
+  }
+
+  private var activeGuestName: String? {
+    guard let guestLan, guestLan.phase != .idle else { return nil }
+    return guestLan.authenticatedPeer?.deviceName ?? guestLan.pendingPeer?.deviceName
+  }
+
+  private var guestTimeSummary: String {
+    guard let guestLan else { return "" }
+    if guestLan.draining { return "Draining" }
+    if guestLan.ttlMinutes == 0 { return "Until ended" }
+    guard let remaining = guestLan.remainingSeconds else { return "\(guestLan.ttlMinutes)m" }
+    let minutes = max(1, (remaining + 59) / 60)
+    return "\(minutes)m left"
+  }
+
+  private var guestStateSummary: String {
+    guard let guestLan else { return "Disconnected" }
+    switch guestLan.state {
+    case "Secured": return "Secured"
+    case "Connecting": return "Connecting"
+    case "Draining": return "Draining"
+    default: return guestLan.phase == .reconnecting ? "Paused" : "Waiting"
+    }
   }
 
   private var primaryPeer: DeviceIdentity? {
@@ -594,6 +627,47 @@ enum MinimizeWindowOutcome: Equatable {
         usage: "msg <number> <message>",
         priority: 66
       ))
+    }
+
+    if let guestLan {
+      if guestLan.phase != .idle {
+        if let offer = guestTransfer?.pendingOffer {
+          specs.append(CommandSpec(
+            id: "guest.transfer.review",
+            verb: "review temp",
+            aliases: ["guest review"],
+            title: "Review incoming temporary files",
+            subtitle: "\(offer.files.count) files from \(offer.peerName)",
+            symbol: "tray.and.arrow.down",
+            isMutatingOrRemote: false,
+            availability: .available,
+            priority: 99
+          ))
+        }
+        specs.append(CommandSpec(
+          id: "guest.end",
+          verb: "end temp",
+          aliases: ["guest disconnect", "end guest"],
+          title: "End Temporary Session",
+          subtitle: "Disconnect \(activeGuestName ?? "temporary device") and wipe temporary trust",
+          symbol: "clock.badge.xmark",
+          isMutatingOrRemote: true,
+          availability: .available,
+          priority: 70
+        ))
+      } else {
+        specs.append(CommandSpec(
+          id: "guest.open",
+          verb: "temp",
+          aliases: ["guest", "temporary"],
+          title: "Temporary Device",
+          subtitle: "Open Devices to connect a temporary phone",
+          symbol: "clock",
+          isMutatingOrRemote: false,
+          availability: .available,
+          priority: 55
+        ))
+      }
     }
 
     let navTargets: [(id: String, verb: String, aliases: [String], title: String, symbol: String, priority: Int)] = [
@@ -1128,6 +1202,32 @@ enum MinimizeWindowOutcome: Equatable {
     case "sms.send":
       return runSmsSend(args: args)
 
+    case "guest.transfer.review":
+      navigation.show(.devices)
+      openMainWindow()
+      return .completed(CommandResult(title: "Opening incoming temporary files", disposition: .dismiss))
+
+    case "guest.end":
+      guard let guestLan, guestLan.phase != .idle else {
+        return .completed(CommandResult(title: "No active temporary session", tone: .neutral))
+      }
+      let guestName = activeGuestName ?? "temporary device"
+      return .needsConfirmation(CommandConfirmation(
+        prompt: "End temporary session with \(guestName)?",
+        detail: "Closes the temporary LAN connection and wipes ephemeral trust.",
+        confirmLabel: "End session",
+        isDestructive: true,
+        execute: { [weak guestLan] in
+          guestLan?.endSession(reason: "Ended from Command Bar.")
+          return CommandResult(title: "Ended temporary session with \(guestName)", tone: .neutral)
+        }
+      ))
+
+    case "guest.open":
+      navigation.show(.devices)
+      openMainWindow()
+      return .completed(CommandResult(title: "Opened Devices for Temporary Device", disposition: .dismiss))
+
     case "open.messages":
       navigation.openFeature(.messages); openMainWindow()
       return .completed(CommandResult(title: "Opened Messages", disposition: .dismiss))
@@ -1202,6 +1302,26 @@ enum MinimizeWindowOutcome: Equatable {
 
   private func buildStatusResult() -> CommandResult {
     guard let peer = primaryPeer else {
+      if let guestLan, guestLan.phase != .idle {
+        let name = activeGuestName ?? "Temporary device"
+        var rows = [
+          CommandResultRow(label: "LAN", value: guestStateSummary, symbol: "wifi"),
+          CommandResultRow(label: "Session", value: "Temporary · \(guestTimeSummary)", symbol: "clock"),
+        ]
+        if let offer = guestTransfer?.pendingOffer {
+          rows.append(CommandResultRow(
+            label: "Incoming Temp Files",
+            value: "\(offer.files.count) files from \(offer.peerName)",
+            symbol: "tray.and.arrow.down"
+          ))
+        }
+        return CommandResult(
+          title: "\(name) · Temporary",
+          rows: rows,
+          tone: guestLan.state == "Secured" ? .success : .neutral,
+          disposition: .showResult
+        )
+      }
       return CommandResult(
         title: "No paired Android device",
         detail: "Run \"pair\" to add your phone.",
@@ -1243,6 +1363,20 @@ enum MinimizeWindowOutcome: Equatable {
     if let offer = transfer.pendingOffer {
       rows.append(CommandResultRow(label: "Incoming Files", value: "\(offer.files.count) files from \(offer.peerName)", symbol: "tray.and.arrow.down"))
     }
+    if let guestLan, guestLan.phase != .idle {
+      rows.append(CommandResultRow(
+        label: "Temporary",
+        value: "\(activeGuestName ?? "Android") · \(guestStateSummary) · \(guestTimeSummary)",
+        symbol: "clock"
+      ))
+      if let offer = guestTransfer?.pendingOffer {
+        rows.append(CommandResultRow(
+          label: "Incoming Temp Files",
+          value: "\(offer.files.count) files from \(offer.peerName)",
+          symbol: "tray.and.arrow.down"
+        ))
+      }
+    }
 
     let tone: CommandResultTone = (btConnected || lanConnected) ? .success : .neutral
     return CommandResult(title: "\(name) · \(summary)", rows: rows, tone: tone, disposition: .showResult)
@@ -1250,10 +1384,11 @@ enum MinimizeWindowOutcome: Equatable {
 
   private func buildPeersResult() -> CommandResult {
     let peers = androidPeers
-    guard !peers.isEmpty else {
+    let guestActive = guestLan?.phase != .idle
+    if peers.isEmpty && !guestActive {
       return CommandResult(title: "No paired Android devices", detail: "Run \"pair\" to link a phone.")
     }
-    let rows = peers.map { peer in
+    var rows = peers.map { peer in
       let name = displayName(for: peer)
       let state = Self.peerTransportSummary(
         bluetoothConnected: isBluetoothConnected(peer),
@@ -1264,7 +1399,25 @@ enum MinimizeWindowOutcome: Equatable {
       let battery = phonePower.shortSummary(for: peer).map { " · \($0)" } ?? ""
       return CommandResultRow(id: peer.fingerprint, label: name, value: state + battery, symbol: "iphone")
     }
-    return CommandResult(title: "\(peers.count) paired \(peers.count == 1 ? "device" : "devices")", rows: rows)
+    if let guestLan, guestActive {
+      let guestID = "guest-\(guestLan.authenticatedPeer?.fingerprint ?? "pending")"
+      let guestLabel = "\(activeGuestName ?? "Temporary Android") (Temporary)"
+      rows.append(CommandResultRow(
+        id: guestID,
+        label: guestLabel,
+        value: "LAN · \(guestStateSummary) · \(guestTimeSummary)",
+        symbol: "clock"
+      ))
+    }
+    let title: String
+    if peers.isEmpty {
+      title = "1 temporary device"
+    } else if guestActive {
+      title = "\(peers.count) paired · 1 temporary"
+    } else {
+      title = "\(peers.count) paired \(peers.count == 1 ? "device" : "devices")"
+    }
+    return CommandResult(title: title, rows: rows)
   }
 
   private func runFind(peerToken: String?) -> CommandResult {

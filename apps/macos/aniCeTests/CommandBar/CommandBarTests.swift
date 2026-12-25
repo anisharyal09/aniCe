@@ -700,6 +700,87 @@ final class CommandBarTests: XCTestCase {
     let sentResult = await smsConfirm.execute()
     XCTAssertEqual(sentResult.tone, .success)
   }
+
+  @MainActor func testGuestSessionAppearsInStatusPeersAndCanEnd() async throws {
+    let harness = try CommandBarHarness()
+    let guestLan = GuestLanModel(identity: harness.identity, advertiseBonjour: false)
+    let guestTransfer = MacTransferModel(
+      recoveryURL: nil,
+      notificationPreferences: TransferNotificationPreferences(storage: nil),
+      autoReceivePreferences: TransferAutoReceivePreferences(storage: nil),
+      receiveDestinationPreferences: TransferReceiveDestinationPreferences(storage: nil),
+      allowAutoReceive: false
+    )
+    let guestClipboard = MacClipboardModel(
+      native: MacClipboard(),
+      history: ClipboardHistory(storage: nil, preferences: nil),
+      preferences: ClipboardPreferences(storage: nil),
+      allowAutomatic: false,
+      allowOpenLink: false
+    )
+    let guestKey = P256.Signing.PrivateKey().publicKey.x963Representation
+    let guestFp = SHA256.hash(data: guestKey).map { String(format: "%02x", $0) }.joined()
+    let guestObj: [String: Any] = [
+      "identitySchemaVersion": 1,
+      "deviceId": UUID().uuidString.lowercased(),
+      "deviceName": "Guest Pixel",
+      "platform": "android",
+      "algorithm": "ECDSA_P256_SHA256",
+      "publicKey": guestKey.base64EncodedString(),
+      "fingerprint": guestFp,
+    ]
+    let guestPeer = try DeviceIdentity.decode(JSONSerialization.data(withJSONObject: guestObj))
+    guestLan.authenticatedPeer = guestPeer
+    guestLan.phase = .connected
+    guestLan.state = "Secured"
+    guestLan.ttlMinutes = 30
+    guestLan.remainingSeconds = 1200
+
+    let router = CommandRouter(
+      discovery: harness.discovery,
+      pairing: harness.pairing,
+      session: harness.session,
+      lan: harness.lan,
+      connectionPause: harness.connectionPause,
+      phonePower: harness.phonePower,
+      findDevice: harness.findDevice,
+      clipboard: harness.clipboard,
+      transfer: harness.transfer,
+      playback: harness.playback,
+      keyboardTrackpad: harness.keyboardTrackpad,
+      floatingKeyboard: harness.floatingKeyboard,
+      navigation: harness.navigation,
+      guestLan: guestLan,
+      guestTransfer: guestTransfer,
+      guestClipboard: guestClipboard,
+      openMainWindow: { harness.openedMainCount += 1 },
+      togglePasteTray: { harness.toggledTrayCount += 1 },
+      openSupport: { harness.openedSupportCount += 1 }
+    )
+
+    let statusOutcome = await router.execute(query: "status", selected: nil, explicitSelection: false)
+    guard case .completed(let statusResult) = statusOutcome else {
+      return XCTFail("Expected completed status result")
+    }
+    XCTAssertEqual(statusResult.title, "Guest Pixel · Temporary")
+    XCTAssertTrue(statusResult.rows.contains { $0.label == "LAN" && $0.value == "Secured" })
+    XCTAssertTrue(statusResult.rows.contains { $0.label == "Session" && $0.value == "Temporary · 20m left" })
+
+    let peersOutcome = await router.execute(query: "peers", selected: nil, explicitSelection: false)
+    guard case .completed(let peersResult) = peersOutcome else {
+      return XCTFail("Expected completed peers result")
+    }
+    XCTAssertEqual(peersResult.title, "1 temporary device")
+    XCTAssertTrue(peersResult.rows.contains { $0.label == "Guest Pixel (Temporary)" })
+
+    let endOutcome = await router.execute(query: "end temp", selected: nil, explicitSelection: false)
+    guard case .needsConfirmation(let confirm) = endOutcome else {
+      return XCTFail("Expected confirmation for end temp")
+    }
+    let endResult = await confirm.execute()
+    XCTAssertEqual(endResult.title, "Ended temporary session with Guest Pixel")
+    XCTAssertEqual(guestLan.phase, GuestLanModel.Phase.idle)
+  }
 }
 
 @MainActor private final class CommandBarSessionChannelFake: SecuredChannel {
