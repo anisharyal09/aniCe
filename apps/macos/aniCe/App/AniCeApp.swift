@@ -33,6 +33,9 @@ struct AniCeApp: App {
   private let mirroringNotifier: MacScreenMirroringNotifier
   @State private var transfer: MacTransferModel
   @State private var edgeDrop: MacEdgeDropController
+  @State private var guestLan: GuestLanModel
+  @State private var guestTransfer: MacTransferModel
+  @State private var guestClipboard: MacClipboardModel
   @State private var dndSync: MacDndSyncModel
   @State private var deskDeck: MacDeskDeckModel
   @State private var phonePower: MacPhonePowerModel
@@ -73,6 +76,23 @@ struct AniCeApp: App {
     _transfer = State(initialValue: transfer)
     let edgeDrop = MacEdgeDropController(model: transfer, preferences: EdgeDropPreferences(storage: .standard))
     _edgeDrop = State(initialValue: edgeDrop)
+    let guestStore = EphemeralPeerStore()
+    var guestLanBox: GuestLanModel?
+    let guestTransfer = MacTransferModel(
+      recoveryURL: nil,
+      notificationPreferences: TransferNotificationPreferences(storage: nil),
+      autoReceivePreferences: TransferAutoReceivePreferences(storage: nil),
+      receiveDestinationPreferences: TransferReceiveDestinationPreferences(storage: nil),
+      allowAutoReceive: false,
+      acceptingNewOffers: { guestLanBox?.draining != true },
+      onAuthenticatedProgress: { guestLanBox?.noteTransferProgress() })
+    let guestClipboard = MacClipboardModel(
+      native: MacClipboard(),
+      history: ClipboardHistory(storage: nil, preferences: nil),
+      preferences: ClipboardPreferences(storage: nil),
+      allowAutomatic: false,
+      allowOpenLink: false,
+      acceptingNewSends: { guestLanBox?.draining != true })
     let navigation = ConnectionNavigation()
     _navigation = State(initialValue: navigation)
     let radio = CoreBluetoothPeripheralAdapter()
@@ -83,6 +103,9 @@ struct AniCeApp: App {
     let peers = SessionPeerReservation()
     let lan = MacLanSessionModel(identity: identity.service, peers: peers, preferences: .standard, store: { try await pairing.sessionStore() })
     _lan = State(initialValue: lan)
+    _guestTransfer = State(initialValue: guestTransfer)
+    _guestClipboard = State(initialValue: guestClipboard)
+    edgeDrop.guestTransfer = guestTransfer
     let audioSharing = MacAudioSharingModel(preferences: IdentityView.isTesting ? nil : .standard)
     _audioSharing = State(initialValue: audioSharing)
     let phoneAudioDiagnostics = !IdentityView.isTesting && MacPhoneAudioDiagnostics.runtimeEnabled
@@ -234,6 +257,41 @@ struct AniCeApp: App {
     lan.applicationDataDrained = { [weak lan] in await features.drain("lan", instance: lan?.channelToken) }
     session.applicationDataReceived = { [weak session] bytes in await features.handle(bytes, transport: "ble", instance: session?.channelToken) != .unrecognized }
     lan.applicationDataReceived = { [weak lan] bytes in await features.handle(bytes, transport: "lan", instance: lan?.channelToken) != .unrecognized }
+    let guestLan = GuestLanModel(
+      identity: identity.service,
+      ephemeralStore: guestStore,
+      isConflictingPeer: { [weak pairing, weak session, weak lan] peer in
+        await MainActor.run {
+          let trusted = pairing?.peers.filter(\.active).map(\.peer) ?? []
+          let primary = session?.authenticatedPeer ?? lan?.authenticatedPeer
+          return EphemeralPeerStore.isConflictingPeer(peer, trustedPeers: trusted, primaryPeer: primary)
+        }
+      },
+      isTransferBusy: { [weak guestTransfer] in guestTransfer?.isBusy == true })
+    guestLanBox = guestLan
+    _guestLan = State(initialValue: guestLan)
+    let guestDispatch = FeatureDispatch()
+    guestDispatch.register(guestTransfer)
+    guestDispatch.register(guestClipboard)
+    guestLan.channelStateChanged = { [weak guestLan, weak guestTransfer, weak guestClipboard] in
+      if let guestLan, let token = guestLan.channelToken, let peer = guestLan.authenticatedPeer {
+        guestDispatch.available(ChannelDescriptor(instance: token, transport: "lan", peer: peer, maximumDataBytes: SessionProfile.lanTransfer512.maximumPlaintext)) { [weak guestLan] bytes in
+          guard let guestLan else { throw SessionFailure.cancelled }; try await guestLan.sendData(bytes)
+        }
+      } else {
+        guestDispatch.retired("lan")
+        if guestLan?.phase == .idle {
+          guestTransfer?.invalidate()
+          guestClipboard?.invalidate()
+        }
+      }
+    }
+    guestLan.channelCapacityChanged = { guestDispatch.capacityAvailable("lan") }
+    guestLan.channelMaintenanceChanged = { [weak guestLan] snapshot in
+      guestDispatch.maintenance("lan", instance: guestLan?.channelToken, snapshot: snapshot)
+    }
+    guestLan.applicationDataDrained = { [weak guestLan] in await guestDispatch.drain("lan", instance: guestLan?.channelToken) }
+    guestLan.applicationDataReceived = { [weak guestLan] bytes in await guestDispatch.handle(bytes, transport: "lan", instance: guestLan?.channelToken) != .unrecognized }
     Self.configureSessionLifecycle(session: session, pairing: pairing, discovery: discovery)
     pairing.nearbyAvailabilityChanged = { [weak pairing, weak session] in
       guard session?.allowing == false else { return }
@@ -286,6 +344,9 @@ struct AniCeApp: App {
       deskDeck.clearApprovals()
       pairing.cancel()
       keyboardTrackpad.identityWasReset()
+      guestLan.handleIdentityInvalidated()
+      guestTransfer.invalidate()
+      guestClipboard.invalidate()
     }
     _pairing = State(initialValue: pairing)
     _session = State(initialValue: session)
@@ -413,6 +474,9 @@ struct AniCeApp: App {
       MacUpdateModel.shared.prepareForTermination()
     }
     delegate.onTerminate = {
+      guestLan.handleTermination()
+      guestTransfer.invalidate()
+      guestClipboard.invalidate()
       audioSharing.shutdown()
       phoneAudio.shutdown()
       screenMirroring.shutdown()
@@ -426,11 +490,15 @@ struct AniCeApp: App {
       PasteTrayController.shared.hide()
       CommandBarController.shared.hide()
     }
+    NotificationCenter.default.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak guestLan] _ in
+      Task { @MainActor in guestLan?.handleSleep() }
+    }
     delegate.installCompanion(
       CompanionView(identity: identity, discovery: discovery, pairing: pairing,
         session: session, lan: lan, audioSharing: audioSharing, phoneAudio: phoneAudio,
         screenMirroring: screenMirroring, advanced: advanced,
         connectionPause: connectionPause, playback: playback, transfer: transfer, clipboard: clipboard,
+        guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard,
         keyboardTrackpad: keyboardTrackpad, floatingKeyboard: floatingKeyboard, phonePower: phonePower, navigation: navigation,
         openMainWindow: { delegate.openMainFromCompanion() }),
       navigation: navigation, floatingKeyboard: floatingKeyboard)
@@ -468,7 +536,7 @@ struct AniCeApp: App {
       MainWindowView(
         delegate: delegate, identity: identity, discovery: discovery, pairing: pairing,
         session: session, lan: lan, audioSharing: audioSharing, phoneAudio: phoneAudio, screenMirroring: screenMirroring, advanced: advanced, connectionPause: connectionPause, playback: playback, transfer: transfer, edgeDrop: edgeDrop,
-        clipboard: clipboard, findDevice: findDevice, findNotifier: findNotifier, sms: sms,
+        clipboard: clipboard, guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard, findDevice: findDevice, findNotifier: findNotifier, sms: sms,
         keyboardTrackpad: keyboardTrackpad, phoneInput: phoneInput, smsPreferences: smsPreferences,
         onInitialRender: {
           startDeferredServices()

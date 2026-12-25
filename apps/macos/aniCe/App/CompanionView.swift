@@ -19,6 +19,9 @@ struct CompanionView: View {
   let playback: MacPlaybackModel
   let transfer: MacTransferModel
   let clipboard: MacClipboardModel
+  var guestLan: GuestLanModel? = nil
+  var guestTransfer: MacTransferModel? = nil
+  var guestClipboard: MacClipboardModel? = nil
   let keyboardTrackpad: MacKeyboardTrackpadModel
   @Bindable var floatingKeyboard: FloatingKeyboardController
   @Bindable var phonePower: MacPhonePowerModel
@@ -47,6 +50,9 @@ struct CompanionView: View {
       AniCeScrollView {
         VStack(alignment: .leading, spacing: 16) {
           deviceContent
+          if let guestLan, let guestTransfer, let guestClipboard, guestLan.phase != .idle {
+            MacGuestSessionRow(guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard, compact: true)
+          }
           if pairing.hasTrustedAndroid, clipboard.recent != nil {
             Divider()
             ClipboardActivityView(model: clipboard, compact: true, open: { navigation.openFeature(.clipboard); openMainWindow() })
@@ -184,9 +190,23 @@ struct CompanionView: View {
   // Gated on idle state, peer compatibility and readiness matching TransferView.idleContent.
   // Hides the row while a transfer is active/visible, avoiding redundant duplicate actions.
   private var sendFilesAction: (() -> Void)? {
-    guard transfer.state == .idle && transfer.peerConnected && transfer.peerCompatible && !transfer.preparing else { return nil }
+    let primaryReady = transfer.state == .idle && transfer.peerConnected && transfer.peerCompatible && !transfer.preparing
+    let guestReady = guestTransfer.map { $0.state == .idle && $0.peerConnected && $0.peerCompatible && !$0.preparing && guestLan?.draining != true } ?? false
+    guard primaryReady || guestReady else { return nil }
     return {
-      promptAndSendTransferFiles(model: transfer)
+      if primaryReady && guestReady, let guestTransfer {
+        let pName = session.authenticatedPeer?.displayName ?? lan.authenticatedPeer?.displayName ?? "Primary"
+        let gName = guestLan?.authenticatedPeer?.deviceName ?? "Guest"
+        switch MacSendTargetChoice.choose(actionTitle: "Send files", primaryName: pName, guestName: gName) {
+        case .primary: promptAndSendTransferFiles(model: transfer)
+        case .guest: promptAndSendTransferFiles(model: guestTransfer)
+        case nil: break
+        }
+      } else if primaryReady {
+        promptAndSendTransferFiles(model: transfer)
+      } else if let guestTransfer {
+        promptAndSendTransferFiles(model: guestTransfer)
+      }
     }
   }
 

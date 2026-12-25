@@ -111,6 +111,7 @@
 		000000000000000000000453 /* ../../protocol/test-vectors/discovery-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000452 /* ../../protocol/test-vectors/discovery-vectors.json */; };
 		029C036682850A719BF3B73E /* aniCe/Infrastructure/Session/SessionCbor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A86925D0FAED5AE1246512FB /* aniCe/Infrastructure/Session/SessionCbor.swift */; };
 		03966CFE7DA22180981E0047 /* aniCe/Features/Pairing/MacPairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63457F669CCC8B7994A71D7A /* aniCe/Features/Pairing/MacPairingView.swift */; };
+		EB0400000000000000000001 /* aniCe/Features/Pairing/MacGuestSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0400000000000000000002 /* aniCe/Features/Pairing/MacGuestSessionView.swift */; };
 		074BF4EC3FFD69F80E86B624 /* aniCe/Infrastructure/Pairing/NativePake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CDEDB9C9C0CFCE2690C7E6F /* aniCe/Infrastructure/Pairing/NativePake.swift */; };
 		2E55CC0A81ADFCE6FE8B1B1D /* ../../protocol/test-vectors/session/session-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 1C2BA8C8461E82EE4511F509 /* ../../protocol/test-vectors/session/session-vectors.json */; };
 		3D14CC61C42C890B4C09AA5E /* aniCe/Infrastructure/Session/SessionHandshakeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD2F0B3395D712E249CA4061 /* aniCe/Infrastructure/Session/SessionHandshakeEngine.swift */; };
@@ -380,6 +381,7 @@
 		543555DA645C37CC884E3341 /* aniCeTests/SessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCeTests/SessionTests.swift; sourceTree = SOURCE_ROOT; };
 		556A43D6EFF8B2A2ABA78A24 /* aniCe/Infrastructure/Connections/MacSessionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCe/Infrastructure/Connections/MacSessionModel.swift; sourceTree = SOURCE_ROOT; };
 		63457F669CCC8B7994A71D7A /* aniCe/Features/Pairing/MacPairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCe/Features/Pairing/MacPairingView.swift; sourceTree = SOURCE_ROOT; };
+		EB0400000000000000000002 /* aniCe/Features/Pairing/MacGuestSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCe/Features/Pairing/MacGuestSessionView.swift; sourceTree = SOURCE_ROOT; };
 		827ECA8094D4F1E9A92668B4 /* ../../protocol/test-vectors/session/rfc9529-components.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "../../protocol/test-vectors/session/rfc9529-components.json"; sourceTree = SOURCE_ROOT; };
 		88FFC4482694BD876043669A /* aniCeTests/PairingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCeTests/PairingTests.swift; sourceTree = SOURCE_ROOT; };
 		9381F2D8BA7A0C690FC893B1 /* aniCe/Features/Pairing/MacPairingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = aniCe/Features/Pairing/MacPairingModel.swift; sourceTree = SOURCE_ROOT; };
@@ -894,6 +896,7 @@
 			children = (
 				9381F2D8BA7A0C690FC893B1 /* aniCe/Features/Pairing/MacPairingModel.swift */,
 				63457F669CCC8B7994A71D7A /* aniCe/Features/Pairing/MacPairingView.swift */,
+				EB0400000000000000000002 /* aniCe/Features/Pairing/MacGuestSessionView.swift */,
 				E50100000000000000000006 /* MacComparisonCard.swift */,
 			);
 			path = Pairing;
@@ -1124,6 +1127,7 @@
 				E50100000000000000000005 /* MacComparisonCard.swift in Sources */,
 				C0CEE5B8CCC6DAEFBF420732 /* aniCe/Features/Pairing/MacPairingModel.swift in Sources */,
 				03966CFE7DA22180981E0047 /* aniCe/Features/Pairing/MacPairingView.swift in Sources */,
+				EB0400000000000000000001 /* aniCe/Features/Pairing/MacGuestSessionView.swift in Sources */,
 				000000000000000000000420 /* BlePayloadCodec.swift in Sources */,
 				000000000000000000000421 /* PeripheralDiscoverySession.swift in Sources */,
 				000000000000000000000422 /* CoreBluetoothPeripheralAdapter.swift in Sources */,

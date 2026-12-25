@@ -21,6 +21,9 @@ struct MainWindowView: View {
   let transfer: MacTransferModel
   let edgeDrop: MacEdgeDropController
   let clipboard: MacClipboardModel
+  var guestLan: GuestLanModel? = nil
+  var guestTransfer: MacTransferModel? = nil
+  var guestClipboard: MacClipboardModel? = nil
   let findDevice: MacFindDeviceModel
   let findNotifier: MacFindDeviceNotifier?
   let sms: MacSmsModel
@@ -43,6 +46,7 @@ struct MainWindowView: View {
   @State var showingLocalIdentity = false
   @State var editingLocalName = false
   @State var nicknamePeer: DeviceIdentity?
+  @State var showingGuestSetup = false
   @State var updates = MacUpdateModel.shared
   @State var showingWhatsNew = false
   @State var notificationPermissionStatus: UNAuthorizationStatus?

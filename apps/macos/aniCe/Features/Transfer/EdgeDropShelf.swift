@@ -102,6 +102,7 @@ enum EdgeDropFeedbackPhase: Equatable {
 @Observable @MainActor final class MacEdgeDropController {
   let model: MacTransferModel
   let preferences: EdgeDropPreferences
+  weak var guestTransfer: MacTransferModel?
   var monitorError: String?
   private(set) var draggedFileCount = 0
   private(set) var hasFileURLs = false
@@ -180,9 +181,11 @@ enum EdgeDropFeedbackPhase: Equatable {
   }
 
   var canAcceptCurrentDrag: Bool {
-    candidateIsFresh && hasFileURLs && !hasPromisedFiles && !selectionHasUnsupportedItems &&
+    let primaryReady = model.connectedAndroidRecipient != nil && !model.isBusy
+    let guestReady = guestTransfer?.connectedAndroidRecipient != nil && guestTransfer?.isBusy == false
+    return candidateIsFresh && hasFileURLs && !hasPromisedFiles && !selectionHasUnsupportedItems &&
       (1...128).contains(draggedFileCount) &&
-      model.connectedAndroidRecipient != nil && !model.isBusy
+      (primaryReady || guestReady)
   }
 
   var shelfTitle: String {
@@ -277,17 +280,35 @@ enum EdgeDropFeedbackPhase: Equatable {
 
   func finishDrop(_ urls: [URL]) -> Bool {
     let point = shelfFrame.map { NSPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation
-    let recipient = model.connectedAndroidRecipient
-    let previousReservation = model.dropReservation
-    let accepted = TransferDropSubmission.receive(urls: urls, model: model)
-    let reserved = accepted && model.dropReservation != nil && model.dropReservation != previousReservation
-    if reserved, let reservation = model.dropReservation {
+    let primaryReady = model.connectedAndroidRecipient != nil && !model.isBusy
+    let guestReady = guestTransfer?.connectedAndroidRecipient != nil && guestTransfer?.isBusy == false
+    let targetModel: MacTransferModel
+    if primaryReady && guestReady, let guest = guestTransfer {
+      dismissShelf()
+      resetCandidate()
+      let pName = model.connectedAndroidRecipient?.displayName ?? "Primary"
+      let gName = guest.connectedAndroidRecipient?.displayName ?? "Guest"
+      switch MacSendTargetChoice.choose(actionTitle: "Send dropped files", primaryName: pName, guestName: gName) {
+      case .primary: targetModel = model
+      case .guest: targetModel = guest
+      case nil: return false
+      }
+    } else if !primaryReady, guestReady, let guest = guestTransfer {
+      targetModel = guest
+    } else {
+      targetModel = model
+    }
+    let recipient = targetModel.connectedAndroidRecipient
+    let previousReservation = targetModel.dropReservation
+    let accepted = TransferDropSubmission.receive(urls: urls, model: targetModel)
+    let reserved = accepted && targetModel.dropReservation != nil && targetModel.dropReservation != previousReservation
+    if reserved, let reservation = targetModel.dropReservation, targetModel === model {
       pendingDropID = reservation
       feedbackPoint = point
     }
     dismissShelf()
     resetCandidate()
-    if reserved, let recipient, preferences.enabled, !sleeping {
+    if reserved, let recipient, preferences.enabled, !sleeping, targetModel === model {
       acceptedDrop = (urls.count, recipient.displayName)
       if started, let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main {
         showShelf(on: screen, near: point)
