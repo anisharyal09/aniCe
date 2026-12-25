@@ -30,6 +30,7 @@ enum GuideCategory: String, CaseIterable, Identifiable {
 
 enum GuideTopic: String, CaseIterable, Identifiable {
   case pairingAndConnection
+  case temporaryDevices
   case permissions
   case openLinkInMac
   case filesAndEdgeDrop
@@ -53,7 +54,7 @@ enum GuideTopic: String, CaseIterable, Identifiable {
 
   var category: GuideCategory {
     switch self {
-    case .pairingAndConnection, .permissions: .connect
+    case .pairingAndConnection, .temporaryDevices, .permissions: .connect
     case .openLinkInMac, .filesAndEdgeDrop, .clipboardAndQuickSend, .pasteTrayAndPins: .shareAndFiles
     case .controlMac, .controlAndroidAndFloatingKey, .macDeskDeck, .nowPlayingAndAudio, .audioSharing, .screenMirroring, .advancedScrcpy: .control
     case .messagesAndSms, .notificationsAndCalls, .dndSync, .findDeviceAndPing, .commandBar, .companionAndShortcuts: .syncAndAlerts

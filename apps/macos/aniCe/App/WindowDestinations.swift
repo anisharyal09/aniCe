@@ -303,7 +303,7 @@ extension MainWindowView {
             }
           }
           if let guestLan, let guestTransfer, let guestClipboard, guestLan.phase != .idle {
-            MacGuestSessionRow(guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard)
+            MacGuestSessionRow(guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard, workspaceHeader: true)
           }
           if transfer.pendingOffer != nil {
             TransferView(model: transfer, peers: pairing.peers, overview: true, open: { navigation.openFeature(.files) })
@@ -523,7 +523,6 @@ extension MainWindowView {
         }
           if let guestLan, let guestTransfer, let guestClipboard, guestLan.phase != .idle {
             MacGuestSessionRow(guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard)
-              .padding(.top, 8)
           }
           let phones = pairing.peers.filter { $0.peer.platform == "android" }
           let primary = ConnectionPresentation.primaryPeers(phones) { record in

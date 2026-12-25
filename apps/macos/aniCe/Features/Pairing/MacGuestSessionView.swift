@@ -260,6 +260,7 @@ struct MacGuestSessionRow: View {
   @Bindable var guestTransfer: MacTransferModel
   @Bindable var guestClipboard: MacClipboardModel
   var compact: Bool = false
+  var workspaceHeader: Bool = false
   @Environment(\.colorScheme) private var colorScheme
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @State private var showingTextPopover = false
@@ -291,11 +292,13 @@ struct MacGuestSessionRow: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: compact ? 10 : 12) {
+    VStack(alignment: .leading, spacing: compact ? 10 : workspaceHeader ? 12 : 4) {
       if compact {
         compactHeader
+      } else if workspaceHeader {
+        workspaceSummaryHeader
       } else {
-        workspaceHeader
+        overviewHeader
       }
 
       if guestLan.state == "Secured" || guestLan.state == "Draining" {
@@ -303,7 +306,8 @@ struct MacGuestSessionRow: View {
           Button { promptAndSendTransferFiles(model: guestTransfer) } label: {
             Label("Send files", systemImage: compact ? "paperplane" : "arrow.up.doc")
           }
-          .buttonStyle(AniCeButtonStyle(compact: true))
+          .buttonStyle(AniCeButtonStyle(compact: compact))
+          .controlSize(compact ? .regular : .small)
           .disabled(sendDisabled)
 
           Button {
@@ -312,7 +316,8 @@ struct MacGuestSessionRow: View {
           } label: {
             Label("Send text", systemImage: "doc.on.clipboard")
           }
-          .buttonStyle(AniCeButtonStyle(compact: true))
+          .buttonStyle(AniCeButtonStyle(compact: compact))
+          .controlSize(compact ? .regular : .small)
           .disabled(guestLan.draining)
           .popover(isPresented: $showingTextPopover) {
             sendTextPopover
@@ -323,6 +328,7 @@ struct MacGuestSessionRow: View {
               .buttonStyle(AniCeButtonStyle(compact: true))
           }
         }
+        .padding(.bottom, compact ? 0 : 8)
       } else {
         HStack(spacing: 8) {
           Text(guestLan.status)
@@ -353,10 +359,22 @@ struct MacGuestSessionRow: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.bottom, compact ? 0 : 12)
+    .padding(.bottom, compact ? 0 : workspaceHeader ? 16 : 12)
     .overlay(alignment: .bottom) {
       if !compact { Divider() }
     }
+  }
+
+  private func statusLine(color: Color) -> some View {
+    HStack(spacing: 6) {
+      Text(statusLabel)
+      if guestLan.state == "Secured" {
+        Text(Image(systemName: "wifi")).baselineOffset(1)
+      }
+      Text("·").foregroundStyle(color.opacity(0.6))
+      Text("Temporary · \(timeLabel)").foregroundStyle(color.opacity(0.85))
+    }
+    .foregroundStyle(color)
   }
 
   private var compactHeader: some View {
@@ -364,47 +382,50 @@ struct MacGuestSessionRow: View {
       Text(peerName)
         .font(.subheadline.weight(.medium))
         .lineLimit(1)
-      HStack(spacing: 5) {
-        Text(statusLabel)
-        if guestLan.state == "Secured" {
-          Text(Image(systemName: "wifi")).baselineOffset(1)
-        }
-        Text("·")
-        Text("Temporary")
-        Text("·")
-        Text(timeLabel)
-      }
-      .font(.caption)
-      .foregroundStyle(guestLan.state == "Secured" ? AniCePalette.success(colorScheme) : AniCePalette.secondaryText(colorScheme))
+      statusLine(color: guestLan.state == "Secured" ? AniCePalette.success(colorScheme) : AniCePalette.secondaryText(colorScheme))
+        .font(.caption)
     }
   }
 
-  private var workspaceHeader: some View {
-    HStack(spacing: 12) {
-      Image(systemName: "iphone")
-        .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(peerName)
-          .font(.system(size: 15 * fontScale, weight: .medium))
-          .lineLimit(1)
-        HStack(spacing: 6) {
-          Text(statusLabel)
-          if guestLan.state == "Secured" {
-            Text(Image(systemName: "wifi")).baselineOffset(1)
-          }
-          Text("·")
-          Text("Temporary")
-          Text("·")
-          Text(timeLabel)
+  private var workspaceSummaryHeader: some View {
+    HStack(spacing: 16) {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 8) {
+          Image(systemName: "iphone")
+            .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            .accessibilityHidden(true)
+          Text(peerName)
+            .font(.system(size: 15, weight: .medium))
+            .lineLimit(1)
         }
-        .font(.callout)
-        .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+        statusLine(color: AniCePalette.secondaryText(colorScheme))
+          .font(.callout)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       Button("End") { guestLan.endSession(reason: "Ended by user.") }
         .buttonStyle(AniCeButtonStyle())
     }
+  }
+
+  private var overviewHeader: some View {
+    HStack(spacing: 16) {
+      Image(systemName: "iphone")
+        .font(.system(size: 24))
+        .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 6) {
+        Text(peerName)
+          .font(.system(size: 14, weight: .medium))
+          .lineLimit(1)
+        statusLine(color: AniCePalette.secondaryText(colorScheme))
+          .font(.callout)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      Button("End") { guestLan.endSession(reason: "Ended by user.") }
+        .buttonStyle(AniCeButtonStyle())
+    }
+    .padding(.vertical, 14)
+    .padding(.bottom, 4)
   }
 
   private var sendTextPopover: some View {

@@ -84,7 +84,7 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                     onConnectGuest = guestLan?.let { { showingGuestConnect = true } },
                     guestContent = {
                         if (guestLan != null && guestTransfer != null && guestClipboard != null) {
-                            GuestSessionCard(guestLan, guestTransfer, guestClipboard, onChooseGuestFiles)
+                            GuestSessionCard(guestLan, guestTransfer, guestClipboard, onChooseGuestFiles, compact = true)
                         }
                     },
                     showRecentHeading = isResult || session.clipboard.recent != null || session.sms.threads?.isNotEmpty() == true,

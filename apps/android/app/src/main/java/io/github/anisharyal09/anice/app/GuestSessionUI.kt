@@ -340,6 +340,7 @@ internal fun GuestSessionCard(
     guestTransfer: TransferController,
     guestClipboard: ClipboardController,
     onChooseGuestFiles: () -> Unit,
+    compact: Boolean = false,
 ) {
     if (guestLan.phase == GuestPhase.IDLE) return
 
@@ -363,31 +364,32 @@ internal fun GuestSessionCard(
     }
     val sendFilesReady = guestTransfer.peerConnected && guestTransfer.peerCompatible &&
         !guestTransfer.preparing && !guestTransfer.isBusy && !guestLan.draining
+    val statusColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
         ) {
             Icon(
                 painterResource(R.drawable.ic_laptop),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = statusColor,
                 modifier = Modifier.size(24.dp),
             )
             Column(
                 Modifier.weight(1f).heightIn(min = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                verticalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
                 Text(
                     peerName,
                     Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = if (compact) null else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -398,20 +400,27 @@ internal fun GuestSessionCard(
                     Text(
                         stateLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (guestLan.state == ConnectionState.SECURED) {
                         Icon(
                             painterResource(R.drawable.ic_wifi),
                             contentDescription = "Local network connected",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = statusColor,
                             modifier = Modifier.size(13.dp),
                         )
                     }
                     Text(
-                        "· Temporary · $timeLabel",
+                        "·",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = statusColor.copy(alpha = 0.6f),
+                    )
+                    Text(
+                        "Temporary · $timeLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColor.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
