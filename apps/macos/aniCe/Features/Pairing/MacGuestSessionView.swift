@@ -70,6 +70,7 @@ struct MacGuestSetupSheet: View {
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @State private var duration: MacGuestDurationOption = .m30
   @State private var method: PairingMethod = .qr
+  @State private var copiedLink = false
 
   private var durationSelection: Binding<MacGuestDurationOption> {
     Binding(
@@ -156,10 +157,19 @@ struct MacGuestSetupSheet: View {
               .textSelection(.enabled)
               .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-              Button("Approve") { guestLan.approvePending() }
+              Button(guestLan.localApproved ? "Approved" : "Approve") { guestLan.approvePending() }
                 .buttonStyle(AniCeButtonStyle(prominent: true))
+                .disabled(guestLan.localApproved)
               Button("Decline") { guestLan.declinePending() }
                 .buttonStyle(AniCeButtonStyle())
+            }
+            if guestLan.localApproved {
+              HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Waiting for \(peer.deviceName) to approve…")
+                  .font(.caption)
+                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              }
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -183,6 +193,13 @@ struct MacGuestSetupSheet: View {
                 .font(.caption)
                 .foregroundStyle(AniCePalette.secondaryText(colorScheme))
                 .multilineTextAlignment(.center)
+              Button(copiedLink ? "Copied" : "Copy link") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(qrText, forType: .string)
+                copiedLink = true
+              }
+              .buttonStyle(AniCeButtonStyle(compact: true))
+              .onChange(of: qrText) { _, _ in copiedLink = false }
             }
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.vertical, 6)

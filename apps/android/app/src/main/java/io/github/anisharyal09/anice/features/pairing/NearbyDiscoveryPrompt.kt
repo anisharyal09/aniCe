@@ -49,9 +49,9 @@ internal fun NearbySetupStatus(model: NearbyDiscoveryViewModel, onAllow: () -> U
                 if (model.permissionNeedsSettings) onSettings else onAllow
             } else onRetry,
             shape = MaterialTheme.shapes.small,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
             colors = io.github.anisharyal09.anice.ui.aniCeProminentButtonColors(),
-            modifier = Modifier.heightIn(min = 48.dp)) {
+            modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
             Text(if (model.permissionRequired) {
                 if (model.permissionNeedsSettings) "Open app settings"
                 else if (android.os.Build.VERSION.SDK_INT >= 31) "Allow nearby devices" else "Allow discovery"

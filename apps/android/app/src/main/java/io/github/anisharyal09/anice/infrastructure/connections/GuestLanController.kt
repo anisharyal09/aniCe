@@ -29,6 +29,7 @@ import io.github.anisharyal09.anice.infrastructure.session.SessionHandshakeEngin
 import io.github.anisharyal09.anice.infrastructure.session.SessionProfile
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -44,6 +45,29 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal data class GuestPinHost(
+    val serviceName: String,
+    val network: Network,
+    val port: Int,
+    val addresses: List<InetAddress>,
+)
+
+internal fun mergePinHost(existing: List<GuestPinHost>, endpoint: LanEndpoint): List<GuestPinHost> {
+    val name = endpoint.serviceName?.takeIf { it.isNotBlank() } ?: endpoint.address.hostAddress ?: "Mac"
+    val index = existing.indexOfFirst { it.serviceName == name && it.port == endpoint.port }
+    if (index < 0) {
+        return existing + GuestPinHost(name, endpoint.network, endpoint.port, listOf(endpoint.address))
+    }
+    val current = existing[index]
+    val newHost = endpoint.address.hostAddress
+    if (current.addresses.any { it.hostAddress == newHost }) return existing
+    val combined = current.addresses + endpoint.address
+    val sorted = combined.filterIsInstance<Inet4Address>() + combined.filterNot { it is Inet4Address }
+    return existing.toMutableList().apply {
+        this[index] = current.copy(addresses = sorted)
+    }
+}
 
 enum class GuestPhase {
     IDLE,
@@ -84,11 +108,13 @@ class GuestLanController(
         private set
     var pendingApproval by mutableStateOf<Pair<DeviceIdentity, Int>?>(null)
         private set
+    var localApproved by mutableStateOf(false)
+        private set
     var authenticatedPeer by mutableStateOf<DeviceIdentity?>(null)
         private set
     var remainingSeconds by mutableStateOf<Int?>(null)
         private set
-    internal var pinCandidates by mutableStateOf<List<LanEndpoint>>(emptyList())
+    internal var pinCandidates by mutableStateOf<List<GuestPinHost>>(emptyList())
         private set
 
     private var generation = 0L
@@ -153,14 +179,19 @@ class GuestLanController(
                     customServiceType = AndroidLanDiscovery.GUEST_TYPE,
                     acceptGuestV1 = true,
                 )
-                val found = discovery.endpoints(network, links).toList()
+                discovery.endpoints(network, links).collect { endpoint ->
+                    if (op != generation) return@collect
+                    pinCandidates = mergePinHost(pinCandidates, endpoint)
+                    status = if (pinCandidates.size == 1) {
+                        "Enter the six-digit code shown on your Mac."
+                    } else {
+                        "Select a Mac and enter its six-digit code."
+                    }
+                }
                 if (op != generation) return@launch
-                pinCandidates = found
-                if (found.isEmpty()) {
-                    phase = GuestPhase.IDLE
-                    status = "No guest Mac invitations found on Wi-Fi."
-                } else {
-                    status = "Select a Mac and enter its guest PIN."
+                phase = GuestPhase.IDLE
+                if (pinCandidates.isEmpty()) {
+                    status = "No temporary Mac invitations found on Wi-Fi."
                 }
             } catch (error: Throwable) {
                 if (op != generation) return@launch
@@ -170,7 +201,7 @@ class GuestLanController(
         }
     }
 
-    internal fun joinWithPin(endpoint: LanEndpoint, pin: String) {
+    internal fun joinWithPin(host: GuestPinHost, pin: String) {
         val trimmed = pin.trim()
         if (trimmed.length != 6 || !trimmed.all { it.isDigit() }) {
             status = "Enter the 6-digit guest PIN."
@@ -184,9 +215,9 @@ class GuestLanController(
         worker = scope.launch {
             runBootstrapEndpoint(
                 op = op,
-                network = endpoint.network,
-                addresses = listOf(endpoint.address),
-                bootstrapPort = endpoint.port,
+                network = host.network,
+                addresses = host.addresses,
+                bootstrapPort = host.port,
                 method = PairingMethod.PIN,
                 qr = null,
                 pin = trimmed.toByteArray(),
@@ -195,10 +226,19 @@ class GuestLanController(
     }
 
     fun approvePending() {
-        if (phase != GuestPhase.AWAITING_APPROVAL) return
+        if (phase != GuestPhase.AWAITING_APPROVAL || localApproved) return
         val engine = pairingEngine ?: return
+        localApproved = true
+        status = "Approved on this phone. Waiting for Mac to approve…"
         scope.launch(Dispatchers.IO) {
-            runCatching { engine.approve() }
+            runCatching { engine.approve() }.onFailure {
+                scope.launch {
+                    if (phase == GuestPhase.AWAITING_APPROVAL) {
+                        localApproved = false
+                        status = "Could not approve temporary Mac. Try again."
+                    }
+                }
+            }
         }
     }
 
@@ -275,6 +315,7 @@ class GuestLanController(
         draining = false
         if (wasDraining) onDrainChanged(false)
         pendingApproval = null
+        localApproved = false
         authenticatedPeer = null
         remainingSeconds = null
         pinCandidates = emptyList()
@@ -352,7 +393,7 @@ class GuestLanController(
                 runCatching {
                     Socket().also { s ->
                         network.bindSocket(s)
-                        s.soTimeout = 30_000
+                        s.soTimeout = 120_000
                         s.connect(InetSocketAddress(address, bootstrapPort), 5_000)
                     }
                 }.getOrNull()
@@ -398,6 +439,7 @@ class GuestLanController(
                     when (name) {
                         "paired" -> {
                             committedRecord = ephemeralStore.current
+                            localApproved = false
                             pendingApproval = null
                             authenticatedPeer = peer
                             committedRecord?.let(onPeerCommitted)
@@ -410,6 +452,7 @@ class GuestLanController(
             onApproval = { peer, ttl ->
                 scope.launch {
                     if (op != generation) return@launch
+                    localApproved = false
                     pendingApproval = peer to ttl
                     phase = GuestPhase.AWAITING_APPROVAL
                     status = "Approve temporary guest with ${peer.deviceName}?"

@@ -35,6 +35,7 @@ import OSLog
   var qrText: String?
   var pin: String?
   var pendingPeer: DeviceIdentity?
+  var localApproved: Bool = false
   var authenticatedPeer: DeviceIdentity?
   var ttlMinutes: UInt16 = 60
   var remainingSeconds: Int?
@@ -118,6 +119,7 @@ import OSLog
       return
     }
     self.ttlMinutes = min(ttlMinutes, GuestQR.maxTTLMinutes)
+    localApproved = false
     generation &+= 1
     let op = generation
     activeGeneration.withLock { $0 = op }
@@ -171,8 +173,21 @@ import OSLog
   }
 
   func approvePending() {
-    guard phase == .awaitingApproval, let engine = pairingEngine else { return }
-    Task { try? await engine.approve() }
+    guard phase == .awaitingApproval, !localApproved, let engine = pairingEngine else { return }
+    localApproved = true
+    let peerName = pendingPeer?.deviceName ?? "Android"
+    status = "Approved on this Mac. Waiting for \(peerName) to approve…"
+    Task { [weak self] in
+      do {
+        try await engine.approve()
+      } catch {
+        await MainActor.run {
+          guard let self, self.phase == .awaitingApproval else { return }
+          self.localApproved = false
+          self.status = "Could not approve temporary device. Try again."
+        }
+      }
+    }
   }
 
   func declinePending() {
@@ -259,6 +274,7 @@ import OSLog
     qrText = nil
     pin = nil
     pendingPeer = nil
+    localApproved = false
     authenticatedPeer = nil
     remainingSeconds = nil
     phase = .idle
@@ -492,11 +508,15 @@ import OSLog
     guard op == generation else { return }
     switch name {
     case "approval":
+      localApproved = false
       pendingPeer = peer
       phase = .awaitingApproval
+      bootstrapDeadline = nowUptime() + 90
       status = "Approve temporary guest \(peer?.deviceName ?? "Android")?"
+      maintain()
     case "paired":
       stopBootstrapListener()
+      localApproved = false
       pendingPeer = nil
       authenticatedPeer = peer
       qrText = nil
@@ -526,6 +546,7 @@ import OSLog
     Task { await engine?.abortAttempt() }
     if phase == .authenticating || phase == .awaitingApproval {
       phase = .inviting
+      localApproved = false
       pendingPeer = nil
       status = reason
     }

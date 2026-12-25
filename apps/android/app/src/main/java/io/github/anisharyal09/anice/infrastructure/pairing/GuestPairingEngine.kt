@@ -56,6 +56,7 @@ class GuestPairingEngine(
         }
     }
 
+    @Synchronized
     fun receive(data: ByteArray) {
         check(stage >= 0 && isCurrent() && ephemeralStore.current == null)
         when (stage) {
@@ -229,6 +230,7 @@ class GuestPairingEngine(
         }
     }
 
+    @Synchronized
     fun approve() {
         require(stage >= 3 && proofVerified && !localApproved && isCurrent())
         localApproved = true
@@ -236,6 +238,7 @@ class GuestPairingEngine(
         tryCommit()
     }
 
+    @Synchronized
     fun cancel() {
         if (stage >= 3 && !committed) {
             channel?.let { runCatching { send(it.seal(PairingCodec.message(14))) } }
@@ -243,6 +246,7 @@ class GuestPairingEngine(
         close()
     }
 
+    @Synchronized
     fun close() {
         stage = -1
         ephemeral = null

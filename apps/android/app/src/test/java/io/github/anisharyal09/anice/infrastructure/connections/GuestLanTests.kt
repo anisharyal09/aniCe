@@ -18,11 +18,13 @@ import io.github.anisharyal09.anice.infrastructure.identity.IdentityKeyStore
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityMetadataStore
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityService
 import io.github.anisharyal09.anice.infrastructure.identity.KeyProtection
+import io.github.anisharyal09.anice.infrastructure.lan.LanEndpoint
 import io.github.anisharyal09.anice.infrastructure.pairing.EphemeralPeerStore
 import io.github.anisharyal09.anice.infrastructure.pairing.GuestExpiryState
 import io.github.anisharyal09.anice.infrastructure.pairing.GuestPeerRecord
 import io.github.anisharyal09.anice.infrastructure.pairing.GuestQR
 import io.github.anisharyal09.anice.infrastructure.session.SessionHandshakeEngine
+import java.net.InetAddress
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
@@ -267,5 +269,29 @@ class GuestLanTests {
         controller.screenLocked()
         assertFalse(ended)
         assertEquals(peer, store.current?.peer)
+    }
+
+    @Test
+    fun mergePinHostDeduplicatesMultiAddressMacAndPrefersIpv4() {
+        val unsafeField = sun.misc.Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val unsafe = unsafeField.get(null) as sun.misc.Unsafe
+        val network = unsafe.allocateInstance(android.net.Network::class.java) as android.net.Network
+
+        val v6LinkLocal = InetAddress.getByName("fe80::1")
+        val v4 = InetAddress.getByName("192.168.1.42")
+        val v6Ula = InetAddress.getByName("fd00::42")
+        val otherV4 = InetAddress.getByName("192.168.1.99")
+
+        var hosts = emptyList<GuestPinHost>()
+        hosts = mergePinHost(hosts, LanEndpoint(network, v6LinkLocal, 51000, SessionProfile.LAN_TRANSFER_512, "Anishs-Mac"))
+        hosts = mergePinHost(hosts, LanEndpoint(network, v4, 51000, SessionProfile.LAN_TRANSFER_512, "Anishs-Mac"))
+        hosts = mergePinHost(hosts, LanEndpoint(network, v6Ula, 51000, SessionProfile.LAN_TRANSFER_512, "Anishs-Mac"))
+        hosts = mergePinHost(hosts, LanEndpoint(network, otherV4, 51001, SessionProfile.LAN_TRANSFER_512, "Other-Mac"))
+
+        assertEquals(2, hosts.size)
+        assertEquals("Anishs-Mac", hosts[0].serviceName)
+        assertEquals(listOf(v4, v6LinkLocal, v6Ula), hosts[0].addresses)
+        assertEquals("Other-Mac", hosts[1].serviceName)
+        assertEquals(listOf(otherV4), hosts[1].addresses)
     }
 }

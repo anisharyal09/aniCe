@@ -3,7 +3,10 @@
 package io.github.anisharyal09.anice.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
@@ -45,8 +48,8 @@ import io.github.anisharyal09.anice.features.transfer.TransferView
 import io.github.anisharyal09.anice.infrastructure.connections.ConnectionState
 import io.github.anisharyal09.anice.infrastructure.connections.GuestLanController
 import io.github.anisharyal09.anice.infrastructure.connections.GuestPhase
+import io.github.anisharyal09.anice.infrastructure.connections.GuestPinHost
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
-import io.github.anisharyal09.anice.infrastructure.lan.LanEndpoint
 import io.github.anisharyal09.anice.ui.AniCeActionButton
 import io.github.anisharyal09.anice.ui.AniCeSegmentedControl
 
@@ -61,28 +64,33 @@ internal fun GuestConnectSheet(
     var scanning by rememberSaveable { mutableStateOf(false) }
     var showUriInput by rememberSaveable { mutableStateOf(false) }
     var cameraError by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraDenied by rememberSaveable { mutableStateOf(false) }
     var manualQr by rememberSaveable { mutableStateOf("") }
     var pinInput by rememberSaveable { mutableStateOf("") }
-    var selectedEndpoint by remember { mutableStateOf<LanEndpoint?>(null) }
+    var selectedHost by remember { mutableStateOf<GuestPinHost?>(null) }
 
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             cameraError = null
+            cameraDenied = false
             scanning = true
         } else {
-            cameraError = "Camera permission is needed to scan QR codes, or paste the guest QR link below."
-            showUriInput = true
+            cameraDenied = true
+            cameraError = "Camera permission is needed to scan QR codes, or switch to Six-digit code."
         }
     }
 
     LaunchedEffect(usePin) {
-        if (usePin && guestLan.phase == GuestPhase.IDLE) {
+        if (usePin && guestLan.pinCandidates.isEmpty() && guestLan.phase == GuestPhase.IDLE) {
             guestLan.discoverPinHosts()
         }
     }
     LaunchedEffect(guestLan.pinCandidates) {
-        if (selectedEndpoint == null || guestLan.pinCandidates.none { it.serviceName == selectedEndpoint?.serviceName }) {
-            selectedEndpoint = guestLan.pinCandidates.firstOrNull()
+        val current = selectedHost
+        if (current == null || guestLan.pinCandidates.none { it.serviceName == current.serviceName && it.port == current.port }) {
+            selectedHost = guestLan.pinCandidates.firstOrNull()
+        } else {
+            selectedHost = guestLan.pinCandidates.firstOrNull { it.serviceName == current.serviceName && it.port == current.port }
         }
     }
     LaunchedEffect(guestLan.phase) {
@@ -152,12 +160,26 @@ internal fun GuestConnectSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AniCeActionButton(onClick = { guestLan.approvePending() }, prominent = true) {
-                            Text("Approve")
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AniCeActionButton(
+                            onClick = { guestLan.approvePending() },
+                            enabled = !guestLan.localApproved,
+                            prominent = true,
+                        ) {
+                            Text(if (guestLan.localApproved) "Approved" else "Approve")
                         }
                         AniCeActionButton(onClick = { guestLan.declinePending() }) {
                             Text("Decline")
+                        }
+                    }
+                    if (guestLan.localApproved) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(
+                                "Waiting for Mac…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -189,8 +211,7 @@ internal fun GuestConnectSheet(
                             },
                             onUnavailable = {
                                 scanning = false
-                                cameraError = "Camera unavailable. Paste the guest QR link below."
-                                showUriInput = true
+                                cameraError = "Camera unavailable. Switch to Six-digit code to connect."
                             },
                         )
                         TextButton(
@@ -209,6 +230,21 @@ internal fun GuestConnectSheet(
                     }
                     cameraError?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    if (cameraDenied && ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        TextButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null),
+                                    ),
+                                )
+                            },
+                            shape = MaterialTheme.shapes.small,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Camera permission settings") }
                     }
                     if (!showUriInput) {
                         TextButton(
@@ -247,24 +283,24 @@ internal fun GuestConnectSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        guestLan.pinCandidates.forEach { endpoint ->
-                            val selected = selectedEndpoint?.serviceName == endpoint.serviceName
+                        guestLan.pinCandidates.forEach { host ->
+                            val selected = selectedHost?.serviceName == host.serviceName && selectedHost?.port == host.port
                             Row(
                                 Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
-                                    .clickable { selectedEndpoint = endpoint },
+                                    .clickable { selectedHost = host },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                RadioButton(selected = selected, onClick = { selectedEndpoint = endpoint })
+                                RadioButton(selected = selected, onClick = { selectedHost = host })
                                 Icon(
                                     painterResource(R.drawable.ic_laptop),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Text(endpoint.serviceName ?: endpoint.address.hostAddress ?: "Mac", style = MaterialTheme.typography.bodyMedium)
+                                Text(host.serviceName, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -300,7 +336,7 @@ internal fun GuestConnectSheet(
                             ) {
                                 if (pinInput.isEmpty()) {
                                     Text(
-                                        "000000",
+                                        "090909",
                                         modifier = Modifier.fillMaxWidth(),
                                         textAlign = TextAlign.Center,
                                         style = MaterialTheme.typography.headlineSmall.copy(
@@ -317,8 +353,8 @@ internal fun GuestConnectSheet(
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         AniCeActionButton(
-                            onClick = { selectedEndpoint?.let { guestLan.joinWithPin(it, pinInput) } },
-                            enabled = selectedEndpoint != null && pinInput.length == 6,
+                            onClick = { selectedHost?.let { guestLan.joinWithPin(it, pinInput) } },
+                            enabled = selectedHost != null && pinInput.length == 6,
                             prominent = true,
                         ) { Text("Connect") }
                     }

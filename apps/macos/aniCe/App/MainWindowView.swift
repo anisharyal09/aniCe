@@ -327,6 +327,13 @@ struct MainWindowView: View {
         navigation.openFeature(.files)
       }
     }
+    if let offer = guestTransfer?.pendingOffer,
+      navigation.destination != .home && navigation.destination != .devices {
+      let count = offer.files.count
+      PendingRequestRow(title: "Incoming temporary files", detail: "\(count) \(count == 1 ? "file" : "files") from \(offer.peerName)") {
+        navigation.show(.devices)
+      }
+    }
   }
 
   @ViewBuilder private var destinationContent: some View {
