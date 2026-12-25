@@ -20,7 +20,7 @@ internal class NsdResolutionFailure(
     message: String = "Local-network discovery failed ($code). Retry.",
 ) : java.io.IOException(message)
 
-internal data class LanEndpoint(val network: Network, val address: InetAddress, val port: Int, val profile: SessionProfile = SessionProfile.STANDARD)
+internal data class LanEndpoint(val network: Network, val address: InetAddress, val port: Int, val profile: SessionProfile = SessionProfile.STANDARD, val serviceName: String? = null)
 
 internal object LanAddress {
     fun retainsLocalAddress(bound: InetAddress?, initial: Set<InetAddress>, current: Set<InetAddress>): Boolean =
@@ -57,8 +57,13 @@ internal object LanAddress {
     }
 }
 
-internal class AndroidLanDiscovery(context: Context, private val profile: SessionProfile = SessionProfile.STANDARD) {
-    private val type = if (profile == SessionProfile.BULK_PROBE) "_anicebulk._tcp" else TYPE
+internal class AndroidLanDiscovery(
+    context: Context,
+    private val profile: SessionProfile = SessionProfile.STANDARD,
+    customServiceType: String? = null,
+    private val acceptGuestV1: Boolean = false,
+) {
+    private val type = customServiceType ?: if (profile == SessionProfile.BULK_PROBE) "_anicebulk._tcp" else TYPE
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
     private val executor = Executor { it.run() }
@@ -117,7 +122,9 @@ internal class AndroidLanDiscovery(context: Context, private val profile: Sessio
         val properties = links() ?: error("Wi-Fi network changed. Retry.")
         val revision2 = type == TYPE && resolved.attributes["v"].contentEquals(byteArrayOf(50))
         val revision3 = type == TYPE && resolved.attributes["v"].contentEquals(byteArrayOf(51))
-        if (!(resolved.attributes["v"].contentEquals(byteArrayOf(49)) || revision2 || revision3) || resolved.port !in 1..65535)
+        val guestV1 = acceptGuestV1 && type == GUEST_TYPE && resolved.attributes["v"].contentEquals(byteArrayOf(49))
+        val standardV1 = type != GUEST_TYPE && resolved.attributes["v"].contentEquals(byteArrayOf(49))
+        if (!(standardV1 || guestV1 || revision2 || revision3) || resolved.port !in 1..65535)
             return emptyList()
         if (Build.VERSION.SDK_INT >= 33 && resolved.network != null && resolved.network != network)
             return emptyList()
@@ -129,7 +136,7 @@ internal class AndroidLanDiscovery(context: Context, private val profile: Sessio
             catch (_: IllegalArgumentException) { continue }
             catch (_: UnknownHostException) { continue }
             if (LanAddress.local(scoped, properties) && endpoints.size < 8)
-                endpoints.add(LanEndpoint(network, scoped, resolved.port, if (revision3) SessionProfile.LAN_TRANSFER_512 else if (revision2) SessionProfile.LAN_TRANSFER else profile))
+                endpoints.add(LanEndpoint(network, scoped, resolved.port, if (revision3) SessionProfile.LAN_TRANSFER_512 else if (revision2) SessionProfile.LAN_TRANSFER else profile, resolved.serviceName))
         }
         return endpoints
     }
@@ -200,5 +207,6 @@ internal class AndroidLanDiscovery(context: Context, private val profile: Sessio
     companion object {
         private val lane = LegacyResolutionLane<NsdServiceInfo>()
         const val TYPE = "_anice._tcp"
+        const val GUEST_TYPE = "_anice-guest._tcp"
     }
 }

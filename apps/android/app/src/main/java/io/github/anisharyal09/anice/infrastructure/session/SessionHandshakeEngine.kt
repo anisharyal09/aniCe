@@ -5,6 +5,7 @@ package io.github.anisharyal09.anice.infrastructure.session
 import io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityCrypto
 import io.github.anisharyal09.anice.infrastructure.identity.IdentityService
+import io.github.anisharyal09.anice.infrastructure.pairing.EphemeralPeerStore
 import io.github.anisharyal09.anice.infrastructure.pairing.PeerTrustStore
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
@@ -407,6 +408,33 @@ internal constructor(
   }
 
   companion object {
+    suspend fun guestInitiator(
+      identity: IdentityService,
+      ephemeralStore: EphemeralPeerStore,
+      selected: DeviceIdentity,
+      now: () -> Long = { System.nanoTime() / 1_000_000 },
+      wallClockMillis: () -> Long = now,
+    ): SessionHandshakeEngine =
+      withContext(Dispatchers.IO) {
+        val local = identity.getOrCreateIdentity().identity
+        SessionHandshakeEngine(
+          local = local,
+          responder = false,
+          trusted = {
+            ephemeralStore.activePeers(
+              localFingerprint = local.fingerprint,
+              nowMillis = wallClockMillis(),
+            )
+          },
+          currentIdentity = { identity.getOrCreateIdentity().identity },
+          signer = { message ->
+            identity.sign(message).let { SessionProof(it.snapshot.identity, it.signature) }
+          },
+          selectedPeer = selected,
+          now = now,
+        )
+      }
+
     suspend fun initiator(
       identity: IdentityService,
       trust: PeerTrustStore,
