@@ -59,7 +59,9 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
             })
     }
     val context = LocalContext.current
+    val app = context.applicationContext as io.github.anisharyal09.anice.AniCeApplication
     val sendFiles = rememberSendFilesAction(session.transfer)
+    val sendGuestFiles = rememberSendFilesAction(app.guestTransfer)
     val companionSetup = rememberCompanionSetup()
     CompanionSetupEffects(companionSetup)
     val fontScale = LocalDensity.current.fontScale
@@ -349,6 +351,10 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
                         AppDestination.Home, AppDestination.Devices -> pageState.SaveableStateProvider("devices-" + navigation.route.name) {
                             DevicesScreen(pairing, discovery, session, navigation, nearbyOwner, automaticAfterPairing, { automaticAfterPairing=it }, identity = identity,
                                 onChooseFiles = sendFiles::chooseFiles,
+                                guestLan = app.guestLan,
+                                guestTransfer = app.guestTransfer,
+                                guestClipboard = app.guestClipboard,
+                                onChooseGuestFiles = sendGuestFiles::chooseFiles,
                                 nearbySetup = {
                                     if (nearbyEligible && nearbyDiscovery != null)
                                         io.github.anisharyal09.anice.features.pairing.NearbySetupStatus(

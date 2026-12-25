@@ -41,10 +41,18 @@ import io.github.anisharyal09.anice.infrastructure.connections.displayName
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewModel, session: SessionViewModel, navigation: AppNavigation, nearbyOwner: CompanionProbe, automaticAfterPairing: Boolean, onAutomatic: (Boolean)->Unit, identity: DeviceIdentityViewModel,
     onChooseFiles: () -> Unit,
+    guestLan: io.github.anisharyal09.anice.infrastructure.connections.GuestLanController? = null,
+    guestTransfer: io.github.anisharyal09.anice.features.transfer.TransferController? = null,
+    guestClipboard: io.github.anisharyal09.anice.features.clipboard.ClipboardController? = null,
+    onChooseGuestFiles: () -> Unit = {},
     nearbySetup: @Composable () -> Unit = {}) {
+    var showingGuestConnect by rememberSaveable { mutableStateOf(false) }
+    var showingSendTargetChooser by rememberSaveable { mutableStateOf(false) }
     when (navigation.route) {
         DeviceRoute.Pairing -> {
-            DevicesOverviewContent(pairing, session, navigation, identity)
+            DevicesOverviewContent(pairing, session, navigation, identity, guestLan, guestTransfer, guestClipboard, onChooseGuestFiles) {
+                showingGuestConnect = true
+            }
             ModalBottomSheet(
                 onDismissRequest = {
                     if (pairing.comparingNearby) pairing.declineComparison()
@@ -73,6 +81,12 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                 }
                 HomeScreen(pairing.peers.isNotEmpty(), onPair = navigation::pair,
                     nearbySetup = nearbySetup,
+                    onConnectGuest = guestLan?.let { { showingGuestConnect = true } },
+                    guestContent = {
+                        if (guestLan != null && guestTransfer != null && guestClipboard != null) {
+                            GuestSessionCard(guestLan, guestTransfer, guestClipboard, onChooseGuestFiles)
+                        }
+                    },
                     showRecentHeading = isResult || session.clipboard.recent != null || session.sms.threads?.isNotEmpty() == true,
                     attention = {
                         if (incoming) TransferView(transfer, onChooseFiles,
@@ -82,8 +96,13 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                         if (pairing.peers.isNotEmpty()) {
                             val favourites = AppFeature.favourites(navigation.favouriteFeatures)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onChooseFiles,
-                                    enabled = transfer.peerConnected && transfer.peerCompatible && !transfer.preparing && !transfer.isBusy,
+                                val primarySendReady = transfer.peerConnected && transfer.peerCompatible && !transfer.preparing && !transfer.isBusy
+                                val guestSendReady = guestLan != null && guestTransfer != null && guestTransfer.peerConnected && guestTransfer.peerCompatible && !guestTransfer.preparing && !guestTransfer.isBusy && !guestLan.draining
+                                OutlinedButton(onClick = {
+                                    if (primarySendReady && guestSendReady) showingSendTargetChooser = true
+                                    else onChooseFiles()
+                                },
+                                    enabled = primarySendReady,
                                     shape = MaterialTheme.shapes.small,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
@@ -231,8 +250,31 @@ internal fun DevicesScreen(pairing: PairingViewModel, discovery: DiscoveryViewMo
                             onDiscoveryCheck = { navigation.destination = AppDestination.Devices; navigation.route = DeviceRoute.Discovery },
                             focusedPeer = navigation.focusedPeer, onFocusConsumed = { navigation.focusedPeer = null })
                     })
-            } else DevicesOverviewContent(pairing, session, navigation, identity)
+            } else DevicesOverviewContent(pairing, session, navigation, identity, guestLan, guestTransfer, guestClipboard, onChooseGuestFiles) {
+                showingGuestConnect = true
+            }
         }
+    }
+    if (showingGuestConnect && guestLan != null) {
+        GuestConnectSheet(guestLan) { showingGuestConnect = false }
+    }
+    if (showingSendTargetChooser && guestLan != null) {
+        val primaryName = session.transfer.activeChannel?.descriptor?.peer?.displayName ?: "Primary"
+        val guestName = guestLan.authenticatedPeer?.displayName ?: "Guest"
+        SendTargetChooserDialog(
+            actionTitle = "Send files",
+            primaryName = primaryName,
+            guestName = guestName,
+            onPrimary = {
+                showingSendTargetChooser = false
+                onChooseFiles()
+            },
+            onGuest = {
+                showingSendTargetChooser = false
+                onChooseGuestFiles()
+            },
+            onDismiss = { showingSendTargetChooser = false },
+        )
     }
 }
 
@@ -243,6 +285,11 @@ private fun DevicesOverviewContent(
     session: SessionViewModel,
     navigation: AppNavigation,
     identity: DeviceIdentityViewModel,
+    guestLan: io.github.anisharyal09.anice.infrastructure.connections.GuestLanController? = null,
+    guestTransfer: io.github.anisharyal09.anice.features.transfer.TransferController? = null,
+    guestClipboard: io.github.anisharyal09.anice.features.clipboard.ClipboardController? = null,
+    onChooseGuestFiles: () -> Unit = {},
+    onConnectGuest: () -> Unit = {},
 ) {
     var showingIdentity by rememberSaveable { mutableStateOf(false) }
     var editingName by rememberSaveable { mutableStateOf(false) }
@@ -299,6 +346,24 @@ private fun DevicesOverviewContent(
                 Icon(painterResource(R.drawable.ic_chevron_forward), contentDescription = null, modifier = Modifier.size(18.dp))
             }
             HorizontalDivider()
+            if (guestLan != null) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .clickable(role = Role.Button, onClickLabel = "Connect temporary Mac", onClick = onConnectGuest)
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text("+", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Connect temporary Mac", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Icon(painterResource(R.drawable.ic_chevron_forward), contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                HorizontalDivider()
+            }
+            if (guestLan != null && guestTransfer != null && guestClipboard != null) {
+                Spacer(Modifier.height(8.dp))
+                GuestSessionCard(guestLan, guestTransfer, guestClipboard, onChooseGuestFiles)
+            }
         }
     }
     if (showingIdentity) LocalIdentitySheet(identity) { showingIdentity = false }
