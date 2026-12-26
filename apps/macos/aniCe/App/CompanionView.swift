@@ -33,7 +33,7 @@ struct CompanionView: View {
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 12) {
         AniCeWordmark(size: 15, weight: .semibold)
         Spacer()
@@ -49,7 +49,7 @@ struct CompanionView: View {
       }
       .fixedSize(horizontal: false, vertical: true)
       AniCeScrollView {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
           deviceContent
           if let guestLan, let guestTransfer, let guestClipboard, guestLan.phase != .idle {
             Divider()
@@ -109,16 +109,16 @@ struct CompanionView: View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
         if clipboard.selected.map(clipboard.supports) == true {
-          ClipboardSendButton(model: clipboard, compact: true)
-            .frame(maxWidth: .infinity)
+          ClipboardSendButton(model: clipboard, compact: true, expandWidth: true)
         }
         Button { PasteTrayController.shared.toggle() } label: {
-          Label { Text("Paste tray") } icon: {
-            Image(systemName: "rectangle.stack").foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          Label { Text("Paste tray").lineLimit(1) } icon: {
+            Image(systemName: "rectangle.stack").foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.82))
           }
+          .padding(.horizontal, 4)
+          .frame(maxWidth: .infinity)
         }
         .buttonStyle(AniCeButtonStyle(compact: true))
-        .frame(maxWidth: .infinity)
         .accessibilityLabel("Open clipboard tray")
         .help("Open clipboard tray (\(GlobalShortcutPreferences.shared.binding(.tray).label))")
       }
@@ -126,22 +126,24 @@ struct CompanionView: View {
       HStack(spacing: 8) {
         if let sendFilesAction {
           Button(action: sendFilesAction) {
-            Label { Text("Send files") } icon: {
-              Image(systemName: "paperplane").foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            Label { Text("Send files").lineLimit(1) } icon: {
+              Image(systemName: "paperplane").foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.82))
             }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity)
           }
           .buttonStyle(AniCeButtonStyle(compact: true))
-          .frame(maxWidth: .infinity)
         }
         Button { floatingKeyboard.toggleVisibility() } label: {
           Label {
-            Text(floatingKeyboard.isVisible ? "Hide Floating Key" : "Floating Key")
+            Text(floatingKeyboard.isVisible ? "Hide Floating Key" : "Floating Key").lineLimit(1)
           } icon: {
-            Image(systemName: "keyboard").foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            Image(systemName: "keyboard").foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.82))
           }
+          .padding(.horizontal, 4)
+          .frame(maxWidth: .infinity)
         }
         .buttonStyle(AniCeButtonStyle(compact: true))
-        .frame(maxWidth: .infinity)
         .accessibilityLabel(floatingKeyboard.isVisible ? "Hide Floating Key" : "Show Floating Key")
         .help("Show Floating Key (\(GlobalShortcutPreferences.shared.binding(.floatingKey).label)) or toggle active typing (\(GlobalShortcutPreferences.shared.binding(.floatingKeyInput).label)); right-click for trackpad controls.")
       }
@@ -165,12 +167,17 @@ struct CompanionView: View {
                 }
                 .foregroundStyle(AniCePalette.secondaryText(colorScheme))
                 .padding(.horizontal, 7).padding(.vertical, 4)
-                .overlay { RoundedRectangle(cornerRadius: 6).stroke(AniCePalette.separator(colorScheme), lineWidth: 0.75) }
+                .background(
+                  AniCePalette.primaryText(colorScheme).opacity(colorScheme == .dark ? 0.04 : 0.03),
+                  in: RoundedRectangle(cornerRadius: 6)
+                )
+                .overlay { RoundedRectangle(cornerRadius: 6).stroke(AniCePalette.separator(colorScheme).opacity(0.65), lineWidth: 0.75) }
               }
               .buttonStyle(AniCeHoverButtonStyle())
             }
           }
       }
+      .padding(.top, 4)
     }
   }
 
@@ -192,24 +199,9 @@ struct CompanionView: View {
   // Gated on idle state, peer compatibility and readiness matching TransferView.idleContent.
   // Hides the row while a transfer is active/visible, avoiding redundant duplicate actions.
   private var sendFilesAction: (() -> Void)? {
-    let primaryReady = transfer.state == .idle && transfer.peerConnected && transfer.peerCompatible && !transfer.preparing
-    let guestReady = guestTransfer.map { $0.state == .idle && $0.peerConnected && $0.peerCompatible && !$0.preparing && guestLan?.draining != true } ?? false
-    guard primaryReady || guestReady else { return nil }
-    return {
-      if primaryReady && guestReady, let guestTransfer {
-        let pName = session.authenticatedPeer?.displayName ?? lan.authenticatedPeer?.displayName ?? "Primary"
-        let gName = guestLan?.authenticatedPeer?.deviceName ?? "Guest"
-        switch MacSendTargetChoice.choose(actionTitle: "Send files", primaryName: pName, guestName: gName) {
-        case .primary: promptAndSendTransferFiles(model: transfer)
-        case .guest: promptAndSendTransferFiles(model: guestTransfer)
-        case nil: break
-        }
-      } else if primaryReady {
-        promptAndSendTransferFiles(model: transfer)
-      } else if let guestTransfer {
-        promptAndSendTransferFiles(model: guestTransfer)
-      }
-    }
+    // When a guest session is active, MacGuestSessionRow renders its own dedicated Send files action.
+    guard transfer.state == .idle, transfer.peerConnected, transfer.peerCompatible, !transfer.preparing else { return nil }
+    return { promptAndSendTransferFiles(model: transfer) }
   }
 
   private var deviceContent: some View {

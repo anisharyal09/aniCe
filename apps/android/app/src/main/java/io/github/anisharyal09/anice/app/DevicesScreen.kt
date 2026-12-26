@@ -305,6 +305,37 @@ private fun DevicesOverviewContent(
             Text("Connection and trust.", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (guestLan != null && guestLan.phase == io.github.anisharyal09.anice.infrastructure.connections.GuestPhase.IDLE) {
+                    OutlinedButton(
+                        onClick = onConnectGuest,
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_wifi), contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Connect temporary Mac")
+                    }
+                }
+                OutlinedButton(
+                    onClick = navigation::pair,
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                ) {
+                    Text("+")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add device")
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (guestLan != null && guestTransfer != null && guestClipboard != null) {
+                GuestSessionCard(guestLan, guestTransfer, guestClipboard, onChooseGuestFiles)
+            }
             if (pairing.peers.isEmpty()) Text("No devices paired yet", style = MaterialTheme.typography.bodySmall)
             SessionPanel(
                 session,
@@ -319,9 +350,7 @@ private fun DevicesOverviewContent(
             if (pairing.peers.isNotEmpty() || pairing.recovery == "trustStore") {
                 TrustedDevicesSection(pairing)
             }
-            if (guestLan != null && guestTransfer != null && guestClipboard != null) {
-                GuestSessionCard(guestLan, guestTransfer, guestClipboard, onChooseGuestFiles)
-            }
+            HorizontalDivider()
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp)
                     .combinedClickable(role = Role.Button, onClickLabel = "Open this device details",
@@ -338,40 +367,6 @@ private fun DevicesOverviewContent(
                     if (localName != null) withStyle(SpanStyle(color = secondary)) { append(" · $localName") }
                 }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Icon(painterResource(R.drawable.ic_chevron_forward), contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-            HorizontalDivider()
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                    .clickable(role = Role.Button, onClickLabel = "Add device", onClick = navigation::pair)
-                    .padding(vertical = 10.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-                Text("+", style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("Add device", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                Icon(painterResource(R.drawable.ic_chevron_forward), contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-            HorizontalDivider()
-            if (guestLan != null && guestLan.phase == io.github.anisharyal09.anice.infrastructure.connections.GuestPhase.IDLE) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .clickable(role = Role.Button, onClickLabel = "Connect temporary Mac", onClick = onConnectGuest)
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(R.drawable.ic_wifi), contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Connect temporary Mac", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "Files & clipboard · LAN-only · In memory",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(painterResource(R.drawable.ic_chevron_forward), contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                HorizontalDivider()
             }
         }
     }

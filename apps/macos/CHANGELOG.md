@@ -6,8 +6,8 @@ Changes to the aniCe Mac app. Repository-wide changes are recorded in the [root 
 
 ### Added
 
-- Add **Connect temporary device…** in **Devices** with duration options (`15 min`, `30 min`, `1 hour`, `Until ended`), QR and 6-digit PIN bootstrap (`_anice-guest._tcp`), explicit peer approval, and an isolated RAM-only Guest LAN lane (`GuestLanModel`) supporting manual File Transfer and manual text Clipboard sharing.
-- Surface active temporary guest controls on **Overview**, **Devices**, and the menu-bar companion only while active, and prompt **Primary or Guest?** in Overview, companion, and Edge Drop when both devices are connected.
+- Add **Temporary device** in **Devices** with duration options (`15 min`, `30 min`, `1 hour`, `Until ended`), QR and 6-digit PIN bootstrap (`_anice-guest._tcp`), explicit peer approval, and an isolated RAM-only Guest LAN lane (`GuestLanModel`) supporting manual File Transfer and manual text Clipboard sharing.
+- Surface active temporary guest controls on **Overview**, **Devices**, and the menu-bar companion only while active, prompt **Primary or Guest?** in Overview, companion, and an in-place floating Edge Drop chooser when both devices are connected, wire temporary-device actions into the Command Bar (`status`, `peers`, `temp`, `review temp`, `end temp`), add an offline **Temporary devices** Guide topic, and refine menu-bar companion button styling.
 
 ## [v1.2.0]
 

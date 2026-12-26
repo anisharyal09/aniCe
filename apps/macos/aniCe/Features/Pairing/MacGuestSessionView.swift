@@ -69,6 +69,8 @@ struct MacGuestSetupSheet: View {
   @Bindable var guestLan: GuestLanModel
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @AppStorage("ui.nativeGlass") private var nativeGlass = true
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @State private var duration: MacGuestDurationOption = .m30
   @State private var method: PairingMethod = .qr
@@ -274,6 +276,8 @@ struct MacGuestSessionRow: View {
   var compact: Bool = false
   var workspaceHeader: Bool = false
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @AppStorage("ui.nativeGlass") private var nativeGlass = true
   @AppStorage("ui.fontScale") private var fontScale = 1.0
   @State private var showingTextPopover = false
   @State private var draftText = ""
@@ -295,7 +299,7 @@ struct MacGuestSessionRow: View {
     case "Secured": "Connected"
     case "Connecting": "Connecting"
     case "Draining": "Expiring"
-    default: guestLan.phase == .reconnecting ? "Paused" : "Disconnected"
+    default: guestLan.phase == .reconnecting ? "Reconnecting" : "Disconnected"
     }
   }
 
@@ -314,44 +318,66 @@ struct MacGuestSessionRow: View {
       }
 
       if guestLan.state == "Secured" || guestLan.state == "Draining" {
-        HStack(spacing: 8) {
-          Button { promptAndSendTransferFiles(model: guestTransfer) } label: {
-            Label("Send files", systemImage: compact ? "paperplane" : "arrow.up.doc")
-          }
-          .buttonStyle(AniCeButtonStyle(compact: compact))
-          .controlSize(compact ? .regular : .small)
-          .disabled(sendDisabled)
+        if compact {
+          HStack(spacing: 8) {
+            Button { promptAndSendTransferFiles(model: guestTransfer) } label: {
+              compactPill(title: "Send files", symbol: "paperplane", disabled: sendDisabled)
+            }
+            .buttonStyle(AniCeHoverButtonStyle())
+            .disabled(sendDisabled)
 
-          Button {
-            draftText = ""
-            showingTextPopover = true
-          } label: {
-            Label("Send text", systemImage: "doc.on.clipboard")
+            Button {
+              draftText = ""
+              showingTextPopover = true
+            } label: {
+              compactPill(title: "Send text", symbol: "doc.on.clipboard", disabled: guestLan.draining)
+            }
+            .buttonStyle(AniCeHoverButtonStyle())
+            .disabled(guestLan.draining)
+            .popover(isPresented: $showingTextPopover) {
+              sendTextPopover
+            }
           }
-          .buttonStyle(AniCeButtonStyle(compact: compact))
-          .controlSize(compact ? .regular : .small)
-          .disabled(guestLan.draining)
-          .popover(isPresented: $showingTextPopover) {
-            sendTextPopover
-          }
+        } else {
+          HStack(spacing: 8) {
+            Button { promptAndSendTransferFiles(model: guestTransfer) } label: {
+              Label {
+                Text("Send files")
+                  .foregroundStyle(AniCePalette.primaryText(colorScheme).opacity(colorScheme == .dark ? 0.86 : 0.95))
+              } icon: {
+                Image(systemName: "arrow.up.doc")
+                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              }
+              .padding(.horizontal, 4)
+            }
+            .buttonStyle(AniCeButtonStyle(compact: true))
+            .disabled(sendDisabled)
 
-          if compact {
-            Button("End") { guestLan.endSession(reason: "Ended by user.") }
-              .buttonStyle(AniCeButtonStyle(compact: true))
+            Button {
+              draftText = ""
+              showingTextPopover = true
+            } label: {
+              Label {
+                Text("Send text")
+                  .foregroundStyle(AniCePalette.primaryText(colorScheme).opacity(colorScheme == .dark ? 0.86 : 0.95))
+              } icon: {
+                Image(systemName: "doc.on.clipboard")
+                  .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              }
+              .padding(.horizontal, 4)
+            }
+            .buttonStyle(AniCeButtonStyle(compact: true))
+            .disabled(guestLan.draining)
+            .popover(isPresented: $showingTextPopover) {
+              sendTextPopover
+            }
           }
         }
       } else {
-        HStack(spacing: 8) {
-          Text(guestLan.status)
-            .font(.system(size: 12 * fontScale))
-            .foregroundStyle(AniCePalette.secondaryText(colorScheme))
-            .lineLimit(2)
-          if compact {
-            Spacer()
-            Button("End") { guestLan.endSession(reason: "Ended by user.") }
-              .buttonStyle(AniCeButtonStyle(compact: true))
-          }
-        }
+        Text(guestLan.status)
+          .font(.system(size: 12 * fontScale))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .lineLimit(2)
       }
 
       if guestTransfer.pendingOffer != nil || guestTransfer.state != .idle {
@@ -370,6 +396,7 @@ struct MacGuestSessionRow: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.horizontal, compact ? 8 : 0)
     .padding(.bottom, compact ? 0 : workspaceHeader ? 16 : 12)
     .overlay(alignment: .bottom) {
       if !compact { Divider() }
@@ -388,13 +415,53 @@ struct MacGuestSessionRow: View {
     .foregroundStyle(color)
   }
 
-  private var compactHeader: some View {
-    VStack(alignment: .leading, spacing: 3) {
-      Text(peerName)
-        .font(.subheadline.weight(.medium))
+  private func compactPill(title: String, symbol: String, disabled: Bool) -> some View {
+    HStack(spacing: 6) {
+      Image(systemName: symbol)
+        .font(.system(size: 11 * fontScale))
+        .foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(disabled ? 0.45 : 0.85))
+      Text(title)
+        .font(.system(size: 11.5 * fontScale, weight: .medium))
+        .foregroundStyle(AniCePalette.primaryText(colorScheme).opacity(disabled ? 0.45 : (colorScheme == .dark ? 0.82 : 0.90)))
         .lineLimit(1)
-      statusLine(color: guestLan.state == "Secured" ? AniCePalette.success(colorScheme) : AniCePalette.secondaryText(colorScheme))
-        .font(.caption)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.horizontal, 9).padding(.vertical, 5)
+    .background(
+      AniCePalette.primaryText(colorScheme).opacity(colorScheme == .dark ? 0.05 : 0.04),
+      in: RoundedRectangle(cornerRadius: 6)
+    )
+    .overlay {
+      RoundedRectangle(cornerRadius: 6)
+        .stroke(AniCePalette.separator(colorScheme).opacity(0.65), lineWidth: 0.75)
+    }
+  }
+
+  private var compactHeader: some View {
+    HStack(alignment: .center, spacing: 8) {
+      VStack(alignment: .leading, spacing: 3) {
+        Text(peerName)
+          .font(.subheadline.weight(.medium))
+          .lineLimit(1)
+        statusLine(color: guestLan.state == "Secured" ? AniCePalette.success(colorScheme) : AniCePalette.secondaryText(colorScheme))
+          .font(.caption)
+      }
+      Spacer(minLength: 4)
+      Button { guestLan.endSession(reason: "Ended by user.") } label: {
+        Text("End")
+          .font(.caption.weight(.medium))
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme).opacity(0.88))
+          .padding(.horizontal, 8).padding(.vertical, 4)
+          .background(
+            AniCePalette.primaryText(colorScheme).opacity(colorScheme == .dark ? 0.05 : 0.04),
+            in: RoundedRectangle(cornerRadius: 6)
+          )
+          .overlay {
+            RoundedRectangle(cornerRadius: 6)
+              .stroke(AniCePalette.separator(colorScheme).opacity(0.65), lineWidth: 0.75)
+          }
+      }
+      .buttonStyle(AniCeHoverButtonStyle())
     }
   }
 
@@ -413,8 +480,12 @@ struct MacGuestSessionRow: View {
           .font(.callout)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      Button("End") { guestLan.endSession(reason: "Ended by user.") }
-        .buttonStyle(AniCeButtonStyle())
+      Button { guestLan.endSession(reason: "Ended by user.") } label: {
+        Text("End")
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .padding(.horizontal, 4)
+      }
+      .buttonStyle(AniCeButtonStyle(compact: true))
     }
   }
 
@@ -432,8 +503,12 @@ struct MacGuestSessionRow: View {
           .font(.callout)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      Button("End") { guestLan.endSession(reason: "Ended by user.") }
-        .buttonStyle(AniCeButtonStyle())
+      Button { guestLan.endSession(reason: "Ended by user.") } label: {
+        Text("End")
+          .foregroundStyle(AniCePalette.secondaryText(colorScheme))
+          .padding(.horizontal, 4)
+      }
+      .buttonStyle(AniCeButtonStyle(compact: true))
     }
     .padding(.top, 10)
     .padding(.bottom, 2)
@@ -441,12 +516,22 @@ struct MacGuestSessionRow: View {
 
   private var sendTextPopover: some View {
     let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+    let useNativeGlass = nativeGlass && !reduceTransparency
     return VStack(alignment: .leading, spacing: 10) {
       Text("Send text to \(peerName)").font(.headline)
       TextField("Paste or type text…", text: $draftText, axis: .vertical)
-        .textFieldStyle(.roundedBorder)
+        .textFieldStyle(.plain)
         .lineLimit(2...5)
+        .padding(8)
         .frame(width: 260)
+        .background(
+          AniCePalette.primaryText(colorScheme).opacity(colorScheme == .dark ? 0.07 : 0.05),
+          in: RoundedRectangle(cornerRadius: 8)
+        )
+        .overlay {
+          RoundedRectangle(cornerRadius: 8)
+            .stroke(AniCePalette.separator(colorScheme).opacity(0.65), lineWidth: 0.75)
+        }
       HStack {
         Button(trimmed.isEmpty ? "Send Mac clipboard" : "Send") {
           guestClipboard.send(pasted: trimmed.isEmpty ? nil : trimmed)
@@ -459,6 +544,12 @@ struct MacGuestSessionRow: View {
     }
     .padding(14)
     .foregroundStyle(AniCePalette.primaryText(colorScheme))
-    .background(AniCePalette.surface(colorScheme))
+    .background {
+      if !useNativeGlass {
+        AniCePalette.surface(colorScheme)
+      }
+    }
+    .environment(\.aniCeGlassButtons, true)
+    .aniCeAppearance()
   }
 }

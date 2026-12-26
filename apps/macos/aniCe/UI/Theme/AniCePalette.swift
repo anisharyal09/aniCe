@@ -589,13 +589,13 @@ private struct AniCeButtonFace<Label: View>: View {
     let useGlass = glassButtons && nativeGlass && !reduceTransparency && !quiet
     let shape = RoundedRectangle(cornerRadius: 7)
     let core = label
-      .font(.system(size: 13 * fontScale, weight: .medium))
+      .font(.system(size: (compact ? 12.5 : 13) * fontScale, weight: .medium))
       .foregroundStyle(AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.86 : 1.0))
-      .padding(.horizontal, quiet ? 0 : (compact ? 6 : 12)).padding(.vertical, compact ? 5 : 7)
+      .padding(.horizontal, quiet ? 0 : (compact ? 8 : 12)).padding(.vertical, compact ? 5 : 7)
       .frame(minWidth: compact ? 32 : nil, minHeight: (quiet || compact) ? 30 : 32)
     Group {
       if useGlass {
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, *), !compact {
           core
             .glassEffect(
               prominent
@@ -612,22 +612,33 @@ private struct AniCeButtonFace<Label: View>: View {
           core
             .background(
               prominent
-                ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.07 : 0.09)
-                : AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.08 : 0.06),
+                ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.16 : 0.13)
+                : AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.09 : 0.065),
               in: shape
             )
             .overlay {
               if showFocus {
                 shape.strokeBorder(AniCePalette.accent(scheme).opacity(0.75), lineWidth: 1.5)
               } else {
-                shape.stroke(AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.16 : 0.14), lineWidth: 0.75)
+                shape.stroke(
+                  prominent
+                    ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.30 : 0.28)
+                    : AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.15 : 0.13),
+                  lineWidth: 0.75
+                )
               }
             }
         }
       } else {
         core
           .background {
-            if prominent {
+            if glassButtons && compact && !quiet {
+              shape.fill(
+                prominent
+                  ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.14 : 0.11)
+                  : AniCePalette.primaryText(scheme).opacity(scheme == .dark ? 0.08 : 0.055)
+              )
+            } else if prominent {
               shape.fill(AniCePalette.secondarySurface(scheme))
                 .overlay {
                   shape.fill(AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.06 : 0.08))
@@ -642,9 +653,10 @@ private struct AniCeButtonFace<Label: View>: View {
             } else if !quiet {
               shape.stroke(
                 prominent
-                  ? AniCePalette.accent(scheme).opacity(scheme == .dark ? 0.16 : 0.22)
+                  ? AniCePalette.accent(scheme).opacity(
+                    (glassButtons && compact) ? 0.24 : (scheme == .dark ? 0.16 : 0.22))
                   : AniCePalette.separator(scheme),
-                lineWidth: 1
+                lineWidth: compact ? 0.75 : 1
               )
             }
           }

@@ -9,12 +9,14 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -24,9 +26,12 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -50,8 +55,6 @@ import io.github.anisharyal09.anice.infrastructure.connections.GuestLanControlle
 import io.github.anisharyal09.anice.infrastructure.connections.GuestPhase
 import io.github.anisharyal09.anice.infrastructure.connections.GuestPinHost
 import io.github.anisharyal09.anice.infrastructure.connections.displayName
-import io.github.anisharyal09.anice.ui.AniCeActionButton
-import io.github.anisharyal09.anice.ui.AniCeSegmentedControl
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -161,14 +164,25 @@ internal fun GuestConnectSheet(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AniCeActionButton(
+                        OutlinedButton(
                             onClick = { guestLan.approvePending() },
                             enabled = !guestLan.localApproved,
-                            prominent = true,
+                            shape = MaterialTheme.shapes.small,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp),
                         ) {
                             Text(if (guestLan.localApproved) "Approved" else "Approve")
                         }
-                        AniCeActionButton(onClick = { guestLan.declinePending() }) {
+                        OutlinedButton(
+                            onClick = { guestLan.declinePending() },
+                            shape = MaterialTheme.shapes.small,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                        ) {
                             Text("Decline")
                         }
                     }
@@ -191,15 +205,47 @@ internal fun GuestConnectSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    AniCeActionButton(onClick = { guestLan.endSession("Guest setup cancelled.") }) {
+                    OutlinedButton(
+                        onClick = { guestLan.endSession("Guest setup cancelled.") },
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                    ) {
                         Text("Cancel")
                     }
                 }
             } else {
-                AniCeSegmentedControl(
-                    options = listOf(false to "QR code", true to "Six-digit code"),
-                    selected = usePin,
-                    onSelected = { usePin = it },
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+                    Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(false to "QR code", true to "Six-digit code").forEach { (codeMode, label) ->
+                            val selected = usePin == codeMode
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
+                                    .then(
+                                        if (selected) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small)
+                                        else Modifier
+                                    )
+                                    .selectable(selected = selected, role = Role.Tab) { usePin = codeMode }
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    label,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    if (usePin) "Enter the six-digit code shown on your Mac."
+                    else "Scan the temporary QR code shown on your Mac.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 if (!usePin) {
@@ -219,14 +265,60 @@ internal fun GuestConnectSheet(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Cancel camera") }
+                    } else if (!showUriInput) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = { showUriInput = true },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("Paste QR link instead") }
+                            OutlinedButton(
+                                onClick = {
+                                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) scanning = true else cameraPermission.launch(Manifest.permission.CAMERA)
+                                },
+                                shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                            ) { Text("Scan QR code") }
+                        }
                     } else {
-                        AniCeActionButton(
-                            onClick = {
-                                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                                if (granted) scanning = true else cameraPermission.launch(Manifest.permission.CAMERA)
-                            },
-                            prominent = true,
-                        ) { Text("Scan QR code") }
+                        OutlinedTextField(
+                            value = manualQr,
+                            onValueChange = { manualQr = it },
+                            label = { Text("Guest QR link") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = { showUriInput = false },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) { Text("Cancel") }
+                            OutlinedButton(
+                                onClick = { guestLan.joinWithQR(manualQr) },
+                                enabled = manualQr.isNotBlank(),
+                                shape = MaterialTheme.shapes.small,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                            ) { Text("Connect") }
+                        }
                     }
                     cameraError?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -245,25 +337,6 @@ internal fun GuestConnectSheet(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Camera permission settings") }
-                    }
-                    if (!showUriInput) {
-                        TextButton(
-                            onClick = { showUriInput = true },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text("Paste QR link instead") }
-                    } else {
-                        OutlinedTextField(
-                            value = manualQr,
-                            onValueChange = { manualQr = it },
-                            label = { Text("Guest QR link") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        AniCeActionButton(
-                            onClick = { guestLan.joinWithQR(manualQr) },
-                            enabled = manualQr.isNotBlank(),
-                        ) { Text("Connect") }
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -351,11 +424,25 @@ internal fun GuestConnectSheet(
                         },
                     )
 
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        AniCeActionButton(
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = ::closeSheet,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Cancel") }
+                        OutlinedButton(
                             onClick = { selectedHost?.let { guestLan.joinWithPin(it, pinInput) } },
                             enabled = selectedHost != null && pinInput.length == 6,
-                            prominent = true,
+                            shape = MaterialTheme.shapes.small,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp),
                         ) { Text("Connect") }
                     }
                 }
@@ -395,7 +482,7 @@ internal fun GuestSessionCard(
         guestLan.draining -> "Expiring"
         guestLan.state == ConnectionState.SECURED -> "Connected"
         guestLan.state == ConnectionState.CONNECTING -> "Connecting"
-        guestLan.phase == GuestPhase.RECONNECTING -> "Paused"
+        guestLan.phase == GuestPhase.RECONNECTING -> "Reconnecting"
         else -> "Disconnected"
     }
     val sendFilesReady = guestTransfer.peerConnected && guestTransfer.peerCompatible &&
@@ -460,11 +547,6 @@ internal fun GuestSessionCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
-            if (guestLan.phase == GuestPhase.RECONNECTING) {
-                AniCeActionButton(onClick = { guestLan.reconnect() }, prominent = true) {
-                    Text("Reconnect")
                 }
             }
             OutlinedButton(
@@ -552,6 +634,7 @@ internal fun GuestSessionCard(
                         if (value.isNotEmpty()) guestClipboard.send(pasted = value)
                         showingTextDialog = false
                     },
+                    enabled = draftText.isNotBlank(),
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text("Send") }
             },
@@ -579,14 +662,15 @@ internal fun SendTargetChooserDialog(
         title = { Text("$actionTitle to which Mac?") },
         text = { Text("Both $primaryName (Primary) and $guestName (Temporary) are connected.") },
         confirmButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onPrimary, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("$primaryName (Primary)")
-                    }
-                    TextButton(onClick = onGuest, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Text("$guestName (Temporary)")
-                    }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(onClick = onPrimary, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("$primaryName (Primary)")
+                }
+                TextButton(onClick = onGuest, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("$guestName (Temporary)")
                 }
             }
         },

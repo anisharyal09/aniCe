@@ -309,16 +309,19 @@ struct ClipboardSendButton: View {
   let model: MacClipboardModel
   var quiet = false
   var compact = false
+  var expandWidth = false
   @Environment(\.colorScheme) private var colorScheme
   @State private var sensitiveSample: ClipboardSample?
   var body: some View {
     Button {
       model.send(); sensitiveSample = model.preview?.sensitive == true ? model.preview : nil
     } label: {
-      Label { Text("Send clipboard") } icon: {
+      Label { Text("Send clipboard").lineLimit(1) } icon: {
         Image(systemName: "doc.on.clipboard")
-          .foregroundStyle((quiet || compact) ? AniCePalette.secondaryText(colorScheme) : AniCePalette.primaryText(colorScheme))
+          .foregroundStyle((quiet || compact) ? AniCePalette.secondaryText(colorScheme).opacity(compact ? 0.82 : 1.0) : AniCePalette.primaryText(colorScheme))
       }
+      .padding(.horizontal, expandWidth ? 4 : 0)
+      .frame(maxWidth: expandWidth ? .infinity : nil)
     }
       .buttonStyle(AniCeButtonStyle(quiet: quiet, compact: compact))
       .disabled(model.busy || model.selected.map(model.supports) != true)
