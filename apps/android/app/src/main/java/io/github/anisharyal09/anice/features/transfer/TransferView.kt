@@ -611,6 +611,16 @@ fun TransferView(
                             Text("Decline")
                         }
                     }
+                    if (overview) {
+                        controller.destinationMessage?.let { message ->
+                            Text(
+                                message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (message.startsWith("Cannot") || message.contains("expired") || message.contains("unavailable"))
+                                    MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
                 is TransferState.Transferring -> {
                     val activity = if (controller.receiving) "Receiving" else "Sending"

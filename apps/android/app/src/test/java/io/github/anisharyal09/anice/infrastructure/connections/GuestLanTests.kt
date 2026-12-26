@@ -294,4 +294,64 @@ class GuestLanTests {
         assertEquals("Other-Mac", hosts[1].serviceName)
         assertEquals(listOf(otherV4), hosts[1].addresses)
     }
+
+    @Test
+    fun automaticReconnectAndTtlExpiryEndSessionAndNotifyTeardown() {
+        val identity = makeIdentity("Guest Phone")
+        val local = identity.getOrCreateIdentity().identity
+        val store = EphemeralPeerStore()
+        val peer = generatePeer("mac-exp", "Expiring Mac")
+        var now = 1_000L
+        assertTrue(
+            store.commit(
+                store.wipeGeneration,
+                GuestPeerRecord(
+                    peer = peer,
+                    localFingerprint = local.fingerprint,
+                    ttlMinutes = 1,
+                    committedAtMillis = 1_000L,
+                    expiresAtMillis = 61_000L,
+                    sessionPort = 9000,
+                    ipv4Hints = listOf("127.0.0.1"),
+                ),
+            ),
+        )
+        var endedCount = 0
+        val controller =
+            GuestLanController(
+                context = null,
+                identity = identity,
+                ephemeralStore = store,
+                elapsedRealtime = { now },
+                wifiNetworkProvider = { null },
+                onSessionEnded = { endedCount++ },
+            )
+
+        // Automatic reconnect without Wi-Fi ends the session and stops background service.
+        controller.reconnect(automatic = true)
+        assertEquals(1, endedCount)
+        assertEquals(GuestPhase.IDLE, controller.phase)
+        assertNull(store.current)
+
+        // Re-commit with expired clock: even manual reconnect immediately ends the session.
+        assertTrue(
+            store.commit(
+                store.wipeGeneration,
+                GuestPeerRecord(
+                    peer = peer,
+                    localFingerprint = local.fingerprint,
+                    ttlMinutes = 1,
+                    committedAtMillis = 1_000L,
+                    expiresAtMillis = 61_000L,
+                    sessionPort = 9000,
+                    ipv4Hints = listOf("127.0.0.1"),
+                ),
+            ),
+        )
+        now = 62_000L
+        controller.reconnect(automatic = false)
+        assertEquals(2, endedCount)
+        assertEquals(GuestPhase.IDLE, controller.phase)
+        assertNull(store.current)
+    }
 }

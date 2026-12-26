@@ -27,6 +27,7 @@ actor GuestPairingEngine {
   private var pake: Data?
   private var stage = 0
   private var attempts = 0
+  var isExhausted: Bool { attempts >= 5 }
   private var generation = 0
   private var ephemeral: P256.KeyAgreement.PrivateKey?
   private var clientPublic = Data()

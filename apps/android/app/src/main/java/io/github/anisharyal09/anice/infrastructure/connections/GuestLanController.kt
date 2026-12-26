@@ -33,6 +33,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -97,6 +98,7 @@ class GuestLanController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectivity = context?.getSystemService(ConnectivityManager::class.java)
+    private var activeCloseFlush: AtomicBoolean? = null
 
     var phase by mutableStateOf(GuestPhase.IDLE)
         private set
@@ -254,19 +256,31 @@ class GuestLanController(
         endSession("Guest invitation declined.")
     }
 
-    fun reconnect() {
+    fun reconnect(automatic: Boolean = false) {
         val record = ephemeralStore.current ?: run {
             status = "No active guest session to reconnect."
             return
         }
+        if (ephemeralStore.evaluateExpiry(elapsedRealtime(), isTransferBusy()) == GuestExpiryState.EXPIRED) {
+            endSession("Guest session time expired.")
+            return
+        }
         val network = resolveWifiNetwork() ?: run {
-            status = "Connect to Wi-Fi to reconnect."
+            if (automatic) {
+                endSession("Wi-Fi unavailable. Temporary session ended.")
+            } else {
+                status = "Connect to Wi-Fi to reconnect."
+            }
             return
         }
         val addresses = record.ipv4Hints.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
             .ifEmpty { listOfNotNull(lastEndpoint?.address) }
         val address = addresses.firstOrNull() ?: run {
-            status = "Guest Mac address unavailable."
+            if (automatic) {
+                endSession("Guest Mac address unavailable.")
+            } else {
+                status = "Guest Mac address unavailable."
+            }
             return
         }
         val op = ++generation
@@ -300,6 +314,7 @@ class GuestLanController(
     }
 
     fun endSession(reason: String = "Guest session ended.") {
+        activeCloseFlush?.set(true)
         generation++
         reconnectJob?.cancel()
         reconnectJob = null
@@ -519,6 +534,8 @@ class GuestLanController(
             }
         }
         transport = newTransport
+        val allowCloseFlush = AtomicBoolean(false)
+        activeCloseFlush = allowCloseFlush
         try {
             withContext(Dispatchers.IO) {
                 newTransport.connect(endpoint)
@@ -537,7 +554,7 @@ class GuestLanController(
                 responder = false,
                 capacity = { bytes -> op == generation && newTransport.hasCapacity(bytes) },
                 submit = { bytes ->
-                    if (op != generation) throw SessionException(SessionFailure.CANCELLED)
+                    if (op != generation && !allowCloseFlush.get()) throw SessionException(SessionFailure.CANCELLED)
                     newTransport.submit(bytes)
                 },
                 data = { bytes ->
@@ -632,15 +649,16 @@ class GuestLanController(
                         },
                     ) { bytes ->
                         conn.receive(bytes)
-                        if (conn.isClosed) throw SessionException(SessionFailure.CANCELLED)
+                        if (conn.closedByPeer || conn.isClosed) throw SessionException(SessionFailure.CANCELLED)
                     }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Throwable) {
+                    val peerEnded = conn.closedByPeer
                     securedSignal.completeExceptionally(error)
                     withContext(Dispatchers.Main.immediate) {
                         if (op == generation && connection === conn) {
-                            handleSessionClosed(op, error)
+                            handleSessionClosed(op, error, peerClosed = peerEnded)
                         }
                     }
                 }
@@ -696,11 +714,20 @@ class GuestLanController(
         }
     }
 
-    private fun handleSessionClosed(op: Long, error: Throwable?) {
+    private fun handleSessionClosed(op: Long, error: Throwable?, peerClosed: Boolean = false) {
         if (op != generation) return
+        val endedByPeer = peerClosed || connection?.closedByPeer == true
         closeTransportOnly()
+        if (endedByPeer) {
+            endSession("Temporary session ended by Mac.")
+            return
+        }
         if (ephemeralStore.current == null || draining) {
             endSession("Guest session ended.")
+            return
+        }
+        if (ephemeralStore.evaluateExpiry(elapsedRealtime(), isTransferBusy()) == GuestExpiryState.EXPIRED) {
+            endSession("Guest session time expired.")
             return
         }
         phase = GuestPhase.RECONNECTING
@@ -713,13 +740,18 @@ class GuestLanController(
             reconnectJob?.cancel()
             reconnectJob = scope.launch {
                 delay(delayMillis)
-                if (op == generation && phase == GuestPhase.RECONNECTING && ephemeralStore.current != null && !draining) {
-                    reconnect()
+                if (op == generation && phase == GuestPhase.RECONNECTING) {
+                    if (ephemeralStore.current == null || draining ||
+                        ephemeralStore.evaluateExpiry(elapsedRealtime(), isTransferBusy()) == GuestExpiryState.EXPIRED
+                    ) {
+                        endSession("Guest session time expired.")
+                    } else {
+                        reconnect(automatic = true)
+                    }
                 }
             }
         } else {
-            status = error?.message?.let { "Guest disconnected: $it" } ?: "Guest disconnected. Tap Reconnect."
-            onStatusChanged()
+            endSession(error?.message?.let { "Temporary session disconnected: $it" } ?: "Temporary session disconnected.")
         }
     }
 
@@ -732,6 +764,8 @@ class GuestLanController(
             activeInstance = null
             dispatch.retired(TRANSPORT_NAME)
         }
+        val shouldFlush = activeCloseFlush?.get() == true
+        activeCloseFlush = null
         val oldConn = connection
         connection = null
         val oldTransport = transport
@@ -739,6 +773,7 @@ class GuestLanController(
         if (oldConn != null || oldTransport != null) {
             scope.launch(Dispatchers.IO) {
                 runCatching { oldConn?.close() }
+                if (shouldFlush) delay(120L)
                 runCatching { oldTransport?.close() }
             }
         }
@@ -753,6 +788,7 @@ class GuestLanController(
         remainingSeconds = ((delta + 999L) / 1000L).toInt()
     }
 
+    @Suppress("DEPRECATION") // allNetworks is required to bind local-only Wi-Fi LANs while another network is active.
     private fun resolveWifiNetwork(): Network? {
         wifiNetworkProvider?.invoke()?.let { return it }
         val cm = connectivity ?: return null

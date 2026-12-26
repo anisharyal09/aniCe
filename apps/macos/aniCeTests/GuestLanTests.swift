@@ -634,4 +634,148 @@ final class GuestLanTests: XCTestCase {
     XCTAssertTrue(store.activePeers(localFingerprint: macIdent.fingerprint, nowMillis: nowMs.withLock { $0 }).isEmpty)
     _ = handshake
   }
+
+  func testGuestInvitationEndsImmediatelyAfterFiveFailedAttempts() async throws {
+    let macIdentity = IdentityService(
+      storage: PairingMemoryIdentity(), deviceName: "Host Mac", tagPrefix: "guest.lan.attempts.")
+    let store = EphemeralPeerStore()
+    let model = GuestLanModel(
+      identity: macIdentity,
+      ephemeralStore: store,
+      advertiseBonjour: false,
+      nowMillis: { 10_000 },
+      localIPv4sProvider: { [Data([192, 168, 1, 10])] })
+    defer { model.endSession() }
+
+    await model.startInvitation(method: .pin, ttlMinutes: 30)
+    XCTAssertEqual(model.phase, .inviting)
+    let port = model.bootstrapPort
+    XCTAssertGreaterThan(port, 0)
+
+    let bogusHello = PairingCodec.message(3, [Data([2]), Data(repeating: 0xAA, count: 16), Data(repeating: 0xBB, count: 32), Data()])
+    for _ in 0..<5 {
+      try await sendOneFailedAttempt(port: port, frame: bogusHello)
+    }
+
+    let deadline = Date().addingTimeInterval(3)
+    while model.phase != .idle && Date() < deadline {
+      try await Task.sleep(for: .milliseconds(25))
+    }
+    XCTAssertEqual(model.phase, .idle)
+    XCTAssertEqual(model.bootstrapPort, 0)
+    XCTAssertTrue(model.status.contains("Too many failed"))
+  }
+
+  private func sendOneFailedAttempt(port: UInt16, frame: Data) async throws {
+    let endpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
+    let conn = NWConnection(to: endpoint, using: .tcp)
+    let queue = DispatchQueue(label: "guest.lan.attempt.client")
+    let framed = try GuestBootstrapFramer.encode(frame)
+
+    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+      let done = OSAllocatedUnfairLock(initialState: false)
+      let finish: @Sendable (Result<Void, Error>) -> Void = { result in
+        guard done.withLock({ if $0 { return false }; $0 = true; return true }) else { return }
+        conn.cancel()
+        cont.resume(with: result)
+      }
+      @Sendable func waitForClose() {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { _, _, isComplete, recvErr in
+          if isComplete || recvErr != nil {
+            finish(.success(()))
+          } else {
+            waitForClose()
+          }
+        }
+      }
+      conn.stateUpdateHandler = { state in
+        switch state {
+        case .ready:
+          conn.send(content: framed, completion: .contentProcessed { error in
+            if let error { finish(.failure(error)); return }
+            waitForClose()
+          })
+        case .failed(let error):
+          finish(.failure(error))
+        case .cancelled:
+          finish(.success(()))
+        default:
+          break
+        }
+      }
+      conn.start(queue: queue)
+    }
+  }
+
+  func testPeerExplicitCloseImmediatelyEndsMacGuestSession() async throws {
+    let macIdentity = IdentityService(
+      storage: PairingMemoryIdentity(), deviceName: "Host Mac", tagPrefix: "guest.lan.close.")
+    let macIdent = try await macIdentity.publicIdentity()
+    let androidIdentity = IdentityService(
+      storage: PairingMemoryIdentity(), deviceName: "Guest Phone", tagPrefix: "guest.lan.close.peer.")
+    let rawAndroid = try await androidIdentity.publicIdentity()
+    let androidIdent = try makeIdentity(
+      id: rawAndroid.deviceId,
+      name: rawAndroid.deviceName,
+      platform: "android",
+      publicKey: Data(base64Encoded: rawAndroid.publicKey)!,
+      fingerprint: rawAndroid.fingerprint)
+
+    let store = EphemeralPeerStore()
+    let nowUptime = OSAllocatedUnfairLock(initialState: TimeInterval(100))
+    let model = GuestLanModel(
+      identity: macIdentity,
+      ephemeralStore: store,
+      advertiseBonjour: false,
+      nowMillis: { 10_000 },
+      nowUptime: { nowUptime.withLock { $0 } },
+      localIPv4sProvider: { [Data([192, 168, 1, 10])] })
+    defer { model.endSession() }
+
+    await model.startInvitation(method: .pin, ttlMinutes: 30)
+    let sessionPort = model.sessionPort
+    XCTAssertGreaterThan(sessionPort, 0)
+
+    XCTAssertTrue(
+      store.commit(
+        expectedGeneration: store.wipeGeneration,
+        record: GuestPeerRecord(
+          peer: androidIdent,
+          localFingerprint: macIdent.fingerprint,
+          ttlMinutes: 30,
+          committedAtMillis: 1_000,
+          expiresAtMillis: 1_801_000,
+          sessionPort: sessionPort,
+          ipv4Hints: ["192.168.1.10"])))
+
+    // Transient disconnect enters .reconnecting while preserving ephemeral RAM trust,
+    // then ends automatically once the 10-second reconnect grace expires.
+    model.simulateSessionDisconnectForTesting(peerClosed: false)
+    XCTAssertEqual(model.phase, .reconnecting)
+    XCTAssertNotNil(store.current)
+    let grace = GuestLanModel.reconnectGraceSeconds
+    nowUptime.withLock { $0 += grace }
+    model.evaluateTickForTesting()
+    XCTAssertEqual(model.phase, .idle)
+    XCTAssertNil(store.current)
+
+    // Re-commit and verify explicit peer close immediately ends the session and wipes RAM trust.
+    await model.startInvitation(method: .pin, ttlMinutes: 30)
+    XCTAssertTrue(
+      store.commit(
+        expectedGeneration: store.wipeGeneration,
+        record: GuestPeerRecord(
+          peer: androidIdent,
+          localFingerprint: macIdent.fingerprint,
+          ttlMinutes: 30,
+          committedAtMillis: 1_000,
+          expiresAtMillis: 1_801_000,
+          sessionPort: model.sessionPort,
+          ipv4Hints: ["192.168.1.10"])))
+    model.simulateSessionDisconnectForTesting(peerClosed: true)
+    XCTAssertEqual(model.phase, .idle)
+    XCTAssertEqual(model.state, "Disconnected")
+    XCTAssertEqual(model.sessionPort, 0)
+    XCTAssertNil(store.current)
+  }
 }
