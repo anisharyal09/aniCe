@@ -21,6 +21,9 @@ struct MainWindowView: View {
   let transfer: MacTransferModel
   let edgeDrop: MacEdgeDropController
   let clipboard: MacClipboardModel
+  var guestLan: GuestLanModel? = nil
+  var guestTransfer: MacTransferModel? = nil
+  var guestClipboard: MacClipboardModel? = nil
   let findDevice: MacFindDeviceModel
   let findNotifier: MacFindDeviceNotifier?
   let sms: MacSmsModel
@@ -43,6 +46,7 @@ struct MainWindowView: View {
   @State var showingLocalIdentity = false
   @State var editingLocalName = false
   @State var nicknamePeer: DeviceIdentity?
+  @State var showingGuestSetup = false
   @State var updates = MacUpdateModel.shared
   @State var showingWhatsNew = false
   @State var notificationPermissionStatus: UNAuthorizationStatus?
@@ -321,6 +325,13 @@ struct MainWindowView: View {
       let count = offer.files.count
       PendingRequestRow(title: "Incoming files", detail: "\(count) \(count == 1 ? "file" : "files") from \(offer.peerName)") {
         navigation.openFeature(.files)
+      }
+    }
+    if let offer = guestTransfer?.pendingOffer,
+      navigation.destination != .home && navigation.destination != .devices {
+      let count = offer.files.count
+      PendingRequestRow(title: "Incoming temporary files", detail: "\(count) \(count == 1 ? "file" : "files") from \(offer.peerName)") {
+        navigation.show(.devices)
       }
     }
   }

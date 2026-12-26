@@ -123,10 +123,14 @@ class ShareFilesActivity : ComponentActivity() {
                 if (share.isActive(app.transfer)) moveTaskToBack(true) else finish()
             }
         })
+        val primaryReady = app.transfer.peerConnected && app.transfer.peerCompatible
+        val guestReady = app.guestTransfer.peerConnected && app.guestTransfer.peerCompatible && !app.guestLan.draining
         setContent { AniCeTheme {
-            val owner = app.transfer
-            LaunchedEffect(Unit) {
-                if (!share.attempted) {
+            var targetOwner by remember { mutableStateOf<TransferController?>(null) }
+            val owner = targetOwner ?: if (!primaryReady && guestReady) app.guestTransfer else app.transfer
+            val needsChoice = targetOwner == null && primaryReady && guestReady && !share.started
+            LaunchedEffect(needsChoice, owner) {
+                if (!needsChoice && !share.attempted) {
                     share.attempted = true
                     share.send(owner)
                 }
@@ -154,6 +158,18 @@ class ShareFilesActivity : ComponentActivity() {
                     }
                     HorizontalDivider()
                     when {
+                        needsChoice -> {
+                            val primaryName = app.transfer.activeChannel?.descriptor?.peer?.displayName ?: "Primary"
+                            val guestName = app.guestTransfer.activeChannel?.descriptor?.peer?.displayName ?: "Guest"
+                            Text("Choose a connected Mac to receive these files.", style = MaterialTheme.typography.bodyMedium)
+                            TransferActionButton(onClick = { targetOwner = app.transfer; share.attempted = false }, prominent = true) {
+                                Text("$primaryName (Primary)")
+                            }
+                            TransferActionButton(onClick = { targetOwner = app.guestTransfer; share.attempted = false }) {
+                                Text("$guestName (Temporary)")
+                            }
+                            TransferActionButton(onClick = { finish() }) { Text("Cancel") }
+                        }
                         active -> ShareTransferProgress(owner) {
                             if (share.isActive(owner)) owner.resumeOverBluetooth()
                         }

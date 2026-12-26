@@ -84,6 +84,7 @@ internal class SelectionSendState(private val owner: ClipboardController) : View
 }
 open class SendToMacActivity : ComponentActivity() {
     private lateinit var state: SelectionSendState
+    private var selectedOwner: ClipboardController? = null
     private val app get() = application as AniCeApplication
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,7 +96,11 @@ open class SendToMacActivity : ComponentActivity() {
             return
         }
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        val factory = viewModelFactory { initializer { SelectionSendState(app.clipboard) } }
+        val primaryReady = app.clipboard.sharePeer != null
+        val guestReady = app.guestClipboard.sharePeer != null && !app.guestLan.draining
+        val owner = if (!primaryReady && guestReady) app.guestClipboard else app.clipboard
+        selectedOwner = owner
+        val factory = viewModelFactory { initializer { SelectionSendState(owner) } }
         state = ViewModelProvider(this, factory)[SelectionSendState::class.java]
         // Configuration changes retain the ViewModel; process loss never restores text or replays a send.
         when {
@@ -138,8 +143,9 @@ open class SendToMacActivity : ComponentActivity() {
             ) {
                 Text(if (state.openingLink) "Open Link in Mac" else "Send to Mac", style = MaterialTheme.typography.titleLarge)
                 if (state.sharedLink != null && operation == null) {
+                    val activeOwner = selectedOwner ?: app.clipboard
                     Text("Open this link in your Mac’s default browser, or send it to the Mac clipboard.")
-                    Text(app.clipboard.sharePeer?.displayName?.let { "To $it" } ?: "Connect your Mac first")
+                    Text(activeOwner.sharePeer?.displayName?.let { "To $it" } ?: "Connect your Mac first")
                     FilledTonalButton(
                         onClick = state::chooseOpenLink,
                         enabled = state.canOpenLink,
@@ -148,7 +154,7 @@ open class SendToMacActivity : ComponentActivity() {
                     ) {
                         Text("Open in Mac")
                     }
-                    OutlinedButton(onClick = state::chooseClipboardSend, enabled = app.clipboard.sharePeer != null,
+                    OutlinedButton(onClick = state::chooseClipboardSend, enabled = activeOwner.sharePeer != null,
                         shape = MaterialTheme.shapes.small) { Text("Send as clipboard") }
                     if (!state.canOpenLink) Text("Connect to a Mac with Open Link support to enable this option.")
                 } else if (state.clipboardMode && operation == null) {
@@ -156,9 +162,10 @@ open class SendToMacActivity : ComponentActivity() {
                     if (!state.sampled) Text("Waiting for clipboard access…")
                     else if (captured == null) Text("Copy plain text, then open this tile again.")
                     else {
+                        val activeOwner = selectedOwner ?: app.clipboard
                         Text("${captured.text.toByteArray(Charsets.UTF_8).size} bytes · ${if (captured.sensitive) "Sensitive text" else "Plain text"}")
-                        Text(app.clipboard.sharePeer?.displayName?.let { "To $it" } ?: "Connect your Mac first")
-                        OutlinedButton(onClick = state::send, enabled = app.clipboard.sharePeer != null,
+                        Text(activeOwner.sharePeer?.displayName?.let { "To $it" } ?: "Connect your Mac first")
+                        OutlinedButton(onClick = state::send, enabled = activeOwner.sharePeer != null,
                             shape = MaterialTheme.shapes.small) {
                             Icon(painterResource(R.drawable.ic_clipboard), contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -166,7 +173,11 @@ open class SendToMacActivity : ComponentActivity() {
                         }
                     }
                 } else when (result) {
-                    null -> { Text(if (state.openingLink) "Opening on ${app.clipboard.sharePeer?.displayName ?: "Mac"}…" else "Sending to ${app.clipboard.sharePeer?.displayName ?: "Mac"}…"); LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    null -> {
+                        val peerLabel = (selectedOwner ?: app.clipboard).sharePeer?.displayName ?: "Mac"
+                        Text(if (state.openingLink) "Opening on $peerLabel…" else "Sending to $peerLabel…")
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
                     ClipboardSendResult.APPLIED -> Text(if (state.openingLink) "Opened in Mac" else "Sent to Mac")
                     ClipboardSendResult.UNAVAILABLE -> Text("Connect your Mac in aniCe, then try again.")
                     ClipboardSendResult.BUSY -> Text("Another send is in progress")
@@ -190,7 +201,7 @@ open class SendToMacActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         // Share/selection never reads the clipboard; only the tile's explicit mode receives read focus.
         if (::state.isInitialized && state.clipboardMode) {
-            app.clipboard.focus(hasFocus, this, observe = false)
+            (selectedOwner ?: app.clipboard).focus(hasFocus, this, observe = false)
             if (hasFocus) state.focused()
         }
     }
@@ -198,6 +209,7 @@ open class SendToMacActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         app.clipboard.focus(false, this, observe = false)
+        app.guestClipboard.focus(false, this, observe = false)
         if (!isChangingConfigurations && ::state.isInitialized) state.cancel()
         app.sessionController.background(this, isChangingConfigurations)
         app.lanSessionController.background(this, isChangingConfigurations)

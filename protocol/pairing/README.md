@@ -5,6 +5,7 @@ Provisional pairing and mutual trust establishment protocol for **aniCe**. This 
 - **Peripheral / Server:** macOS (owns pairing invitation and GATT service).
 - **Central / Client:** Android (scans, connects, initiates authentication).
 - **Bluetooth Bonding:** None. Devices authenticate at the application layer.
+- **Temporary Guest Sessions:** Ephemeral LAN guest sessions use separate cryptographic domains, omit type-13 storage receipts, and do not write `PeerTrustStore`; see [Guest LAN Sessions v1](../lan/GUEST_LAN.md).
 
 ---
 

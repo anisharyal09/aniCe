@@ -44,6 +44,7 @@ enum EdgeDropGeometry {
   static let edgeBand: CGFloat = 48
   static let shelfSize = NSSize(width: 360, height: 152)
   static let feedbackSize = NSSize(width: 320, height: 112)
+  static let choiceSize = NSSize(width: 336, height: 124)
 
   static func qualifies(
     point: NSPoint, edge: EdgeDropEdge, screenFrame: NSRect, visibleFrame: NSRect,
@@ -100,14 +101,23 @@ enum EdgeDropFeedbackPhase: Equatable {
 }
 
 @Observable @MainActor final class MacEdgeDropController {
+  struct PendingTargetChoice {
+    let urls: [URL]
+    let primaryName: String
+    let guestName: String
+    let point: NSPoint
+  }
+
   let model: MacTransferModel
   let preferences: EdgeDropPreferences
+  weak var guestTransfer: MacTransferModel?
   var monitorError: String?
   private(set) var draggedFileCount = 0
   private(set) var hasFileURLs = false
   private(set) var hasPromisedFiles = false
   private(set) var sentFeedback: TransferBatch?
   private(set) var acceptedDrop: (count: Int, peerName: String)?
+  private(set) var pendingTargetChoice: PendingTargetChoice?
 
   @ObservationIgnored private var started = false
   @ObservationIgnored private var sleeping = false
@@ -126,6 +136,7 @@ enum EdgeDropFeedbackPhase: Equatable {
   @ObservationIgnored private var shelfFrame: NSRect?
   @ObservationIgnored private(set) var pendingDropID: UUID?
   @ObservationIgnored private var feedbackPoint: NSPoint?
+  @ObservationIgnored private weak var activeDropModel: MacTransferModel?
 
   init(model: MacTransferModel, preferences: EdgeDropPreferences = EdgeDropPreferences()) {
     self.model = model
@@ -180,12 +191,17 @@ enum EdgeDropFeedbackPhase: Equatable {
   }
 
   var canAcceptCurrentDrag: Bool {
-    candidateIsFresh && hasFileURLs && !hasPromisedFiles && !selectionHasUnsupportedItems &&
+    let primaryReady = model.connectedAndroidRecipient != nil && !model.isBusy
+    let guestReady = guestTransfer?.connectedAndroidRecipient != nil && guestTransfer?.isBusy == false
+    return candidateIsFresh && hasFileURLs && !hasPromisedFiles && !selectionHasUnsupportedItems &&
       (1...128).contains(draggedFileCount) &&
-      model.connectedAndroidRecipient != nil && !model.isBusy
+      (primaryReady || guestReady)
   }
 
   var shelfTitle: String {
+    if let choice = pendingTargetChoice {
+      return "Send \(choice.urls.count) file\(choice.urls.count == 1 ? "" : "s") to"
+    }
     if let sentFeedback {
       return "Sent \(sentFeedback.files.count) file\(sentFeedback.files.count == 1 ? "" : "s") to"
     }
@@ -204,19 +220,22 @@ enum EdgeDropFeedbackPhase: Equatable {
     if selectionHasUnsupportedItems { return "Drop files only" }
     if !hasFileURLs { return "Drop a file to send" }
     if draggedFileCount > 128 { return "Choose 1–128 files" }
-    if model.preparing { return "Preparing transfer…" }
-    if model.isBusy { return "A transfer is already in progress" }
-    guard model.connectedAndroidRecipient != nil else {
-      return model.peerConnected ? "File transfer is unavailable" : "Connect an Android phone"
+    let primaryReady = model.connectedAndroidRecipient != nil && !model.isBusy && !model.preparing
+    let guestReady = guestTransfer?.connectedAndroidRecipient != nil && guestTransfer?.isBusy == false && guestTransfer?.preparing == false
+    if !primaryReady && !guestReady {
+      if model.preparing || guestTransfer?.preparing == true { return "Preparing transfer…" }
+      if model.isBusy || guestTransfer?.isBusy == true { return "A transfer is already in progress" }
+      return (model.peerConnected || guestTransfer?.peerConnected == true) ? "File transfer is unavailable" : "Connect an Android phone"
     }
     return "Send \(draggedFileCount) file\(draggedFileCount == 1 ? "" : "s") to"
   }
 
   var acceptedDropPhase: EdgeDropFeedbackPhase {
     // Presentation follows only the reservation that created this shelf, never another batch.
-    guard pendingDropID != nil, model.dropSourceID == pendingDropID, !model.receiving else { return .ended }
-    if model.preparing { return .preparing }
-    switch model.state {
+    let dropModel = activeDropModel ?? model
+    guard pendingDropID != nil, dropModel.dropSourceID == pendingDropID, !dropModel.receiving else { return .ended }
+    if dropModel.preparing { return .preparing }
+    switch dropModel.state {
     case .idle: return .preparing
     case .waitingForPeerApproval: return .waiting
     case .transferring(let batch, _, _, _, _, let bytes, _):
@@ -227,22 +246,43 @@ enum EdgeDropFeedbackPhase: Equatable {
   }
 
   var edgeHint: String {
-    sentFeedback == nil && acceptedDrop == nil ? "\(preferences.edge.title.uppercased()) EDGE · DROP HERE" : "Edge Drop"
+    sentFeedback == nil && acceptedDrop == nil && pendingTargetChoice == nil
+      ? "\(preferences.edge.title.uppercased()) EDGE · DROP HERE"
+      : "Edge Drop"
   }
 
   var shelfDetail: String {
+    if let choice = pendingTargetChoice {
+      return "\(choice.primaryName) or \(choice.guestName)"
+    }
     if let sentFeedback { return sentFeedback.peerName }
     if let acceptedDrop { return "\(acceptedDrop.peerName) · Follow progress in aniCe" }
     if hasPromisedFiles { return "Promised files aren’t supported." }
     if selectionHasUnsupportedItems { return "Every item in the drop must be a local file." }
     if !hasFileURLs { return "Drag saved files from Finder." }
     if draggedFileCount > 128 { return "Send at most 128 files in one batch." }
+    let primaryRecipient = model.connectedAndroidRecipient
+    let guestRecipient = guestTransfer?.connectedAndroidRecipient
+    if let primaryRecipient, !model.isBusy, !model.preparing {
+      if let guestRecipient, guestTransfer?.isBusy == false, guestTransfer?.preparing == false {
+        return "\(primaryRecipient.displayName) or \(guestRecipient.displayName)"
+      }
+      return primaryRecipient.displayName
+    }
+    if let guestRecipient, guestTransfer?.isBusy == false, guestTransfer?.preparing == false {
+      return "\(guestRecipient.displayName) (Temporary)"
+    }
     if model.preparing || model.isBusy { return model.activeChannel?.descriptor.peer.displayName ?? "Wait for the current transfer to finish." }
-    if let recipient = model.connectedAndroidRecipient { return recipient.displayName }
-    return model.activeChannel?.descriptor.peer.displayName ?? "Connect a compatible phone to aniCe."
+    if guestTransfer?.preparing == true || guestTransfer?.isBusy == true {
+      return guestTransfer?.activeChannel?.descriptor.peer.displayName ?? "Wait for the current transfer to finish."
+    }
+    return model.activeChannel?.descriptor.peer.displayName
+      ?? guestTransfer?.activeChannel?.descriptor.peer.displayName
+      ?? "Connect a compatible phone to aniCe."
   }
 
   var shelfSymbol: String {
+    if pendingTargetChoice != nil { return "arrow.up.doc.fill" }
     if sentFeedback != nil { return "checkmark.circle" }
     if acceptedDrop != nil {
       switch acceptedDropPhase {
@@ -254,18 +294,26 @@ enum EdgeDropFeedbackPhase: Equatable {
       }
     }
     if hasPromisedFiles || draggedFileCount > 128 { return "doc.badge.ellipsis" }
-    if model.preparing { return "arrow.triangle.2.circlepath" }
-    if model.isBusy { return "hourglass" }
-    if model.connectedAndroidRecipient == nil { return "iphone.slash" }
+    let primaryReady = model.connectedAndroidRecipient != nil && !model.isBusy && !model.preparing
+    let guestReady = guestTransfer?.connectedAndroidRecipient != nil && guestTransfer?.isBusy == false && guestTransfer?.preparing == false
+    if !primaryReady && !guestReady {
+      if model.preparing || guestTransfer?.preparing == true { return "arrow.triangle.2.circlepath" }
+      if model.isBusy || guestTransfer?.isBusy == true { return "hourglass" }
+      return "iphone.slash"
+    }
     return "arrow.down.doc.fill"
   }
 
   var shelfColorScheme: ColorScheme { selectedColorScheme }
-  var presentationSize: NSSize { sentFeedback == nil && acceptedDrop == nil ? EdgeDropGeometry.shelfSize : EdgeDropGeometry.feedbackSize }
+  var presentationSize: NSSize {
+    if pendingTargetChoice != nil { return EdgeDropGeometry.choiceSize }
+    return sentFeedback == nil && acceptedDrop == nil ? EdgeDropGeometry.shelfSize : EdgeDropGeometry.feedbackSize
+  }
 
   func updateNativeDrag(_ pasteboard: NSPasteboard) -> NSDragOperation {
     sentFeedback = nil
     acceptedDrop = nil
+    pendingTargetChoice = nil
     refreshCandidate(from: pasteboard)
     return canAcceptCurrentDrag ? .copy : []
   }
@@ -277,11 +325,45 @@ enum EdgeDropFeedbackPhase: Equatable {
 
   func finishDrop(_ urls: [URL]) -> Bool {
     let point = shelfFrame.map { NSPoint(x: $0.midX, y: $0.midY) } ?? NSEvent.mouseLocation
-    let recipient = model.connectedAndroidRecipient
-    let previousReservation = model.dropReservation
-    let accepted = TransferDropSubmission.receive(urls: urls, model: model)
-    let reserved = accepted && model.dropReservation != nil && model.dropReservation != previousReservation
-    if reserved, let reservation = model.dropReservation {
+    let primaryReady = model.connectedAndroidRecipient != nil && !model.isBusy
+    let guestReady = guestTransfer?.connectedAndroidRecipient != nil && guestTransfer?.isBusy == false
+    if primaryReady && guestReady, let guest = guestTransfer {
+      let pName = model.connectedAndroidRecipient?.displayName ?? "Primary"
+      let gName = guest.connectedAndroidRecipient?.displayName ?? "Temporary"
+      resetCandidate()
+      sentFeedback = nil
+      acceptedDrop = nil
+      pendingTargetChoice = PendingTargetChoice(urls: urls, primaryName: pName, guestName: gName, point: point)
+      if started, preferences.enabled, !sleeping,
+         let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main {
+        showShelf(on: screen, near: point)
+      }
+      return true
+    }
+    let targetModel = (!primaryReady && guestReady) ? (guestTransfer ?? model) : model
+    return submitDrop(urls: urls, to: targetModel, point: point)
+  }
+
+  func selectPendingTarget(useGuest: Bool) {
+    guard let choice = pendingTargetChoice else { return }
+    pendingTargetChoice = nil
+    let targetModel = (useGuest ? guestTransfer : nil) ?? model
+    _ = submitDrop(urls: choice.urls, to: targetModel, point: choice.point)
+  }
+
+  func cancelPendingTarget() {
+    guard pendingTargetChoice != nil else { return }
+    pendingTargetChoice = nil
+    dismissShelf()
+  }
+
+  private func submitDrop(urls: [URL], to targetModel: MacTransferModel, point: NSPoint) -> Bool {
+    let recipient = targetModel.connectedAndroidRecipient
+    let previousReservation = targetModel.dropReservation
+    let accepted = TransferDropSubmission.receive(urls: urls, model: targetModel)
+    let reserved = accepted && targetModel.dropReservation != nil && targetModel.dropReservation != previousReservation
+    if reserved, let reservation = targetModel.dropReservation {
+      activeDropModel = targetModel
       pendingDropID = reservation
       feedbackPoint = point
     }
@@ -296,10 +378,12 @@ enum EdgeDropFeedbackPhase: Equatable {
     return accepted
   }
 
-  func handle(_ event: TransferEvent) {
+  func handle(_ event: TransferEvent, from sourceModel: MacTransferModel? = nil) {
+    let dropModel = sourceModel ?? activeDropModel ?? model
+    guard dropModel === (activeDropModel ?? model) else { return }
     guard case .sentFromDrop(let reservation, let batch) = event,
-      pendingDropID == reservation, !model.receiving,
-      case .completed(let batchId, let count, let bytes) = model.state,
+      pendingDropID == reservation, !dropModel.receiving,
+      case .completed(let batchId, let count, let bytes) = dropModel.state,
       batchId == batch.id, count == batch.files.count, bytes == batch.totalBytes else { return }
     pendingDropID = nil
     guard preferences.enabled, !sleeping else { return }
@@ -368,6 +452,12 @@ enum EdgeDropFeedbackPhase: Equatable {
 
   private func observe(_ event: NSEvent) {
     if event.type == .leftMouseDown {
+      if pendingTargetChoice != nil {
+        if shelfFrame?.contains(NSEvent.mouseLocation) != true {
+          cancelPendingTarget()
+        }
+        return
+      }
       if sentFeedback != nil { dismissShelf() }
       // A drag pasteboard can retain its previous contents; snapshot it before the new gesture.
       pasteboardBaseline = NSPasteboard(name: .drag).changeCount
@@ -489,13 +579,14 @@ enum EdgeDropFeedbackPhase: Equatable {
 
   private func scheduleExpiry() {
     expiryTimer?.invalidate()
-    expiryTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
+    let timeout: TimeInterval = pendingTargetChoice != nil ? 12 : 5
+    expiryTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
       MainActor.assumeIsolated { self?.dismissShelf() }
     }
   }
 
   private func scheduleDismiss(after interval: TimeInterval) {
-    guard sentFeedback == nil, acceptedDrop == nil else { return }
+    guard sentFeedback == nil, acceptedDrop == nil, pendingTargetChoice == nil else { return }
     dismissTimer?.invalidate()
     dismissTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
       MainActor.assumeIsolated { self?.dismissShelf() }
@@ -511,6 +602,7 @@ enum EdgeDropFeedbackPhase: Equatable {
     shelfFrame = nil
     sentFeedback = nil
     acceptedDrop = nil
+    pendingTargetChoice = nil
   }
 
   private func resetCandidate() {
@@ -581,37 +673,78 @@ private struct EdgeDropShelfView: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    HStack(spacing: 14) {
-      Image(systemName: controller.shelfSymbol)
-        .font(.system(size: 28, weight: .medium))
-        .foregroundStyle(controller.sentFeedback != nil ? AniCePalette.success(scheme) :
-          controller.canAcceptCurrentDrag || controller.acceptedDrop != nil
-            ? AniCePalette.accent(scheme) : AniCePalette.warning(scheme))
-        .frame(width: 38)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 6) {
-        Text(controller.edgeHint)
-          .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(AniCePalette.accent(scheme))
-          .lineLimit(1)
-        Text(controller.shelfTitle)
-          .font(.system(size: 15, weight: .semibold))
-          .foregroundStyle(AniCePalette.primaryText(scheme))
-          .lineLimit(2)
-        Text(controller.shelfDetail)
-          .font(.system(size: 13))
-          .foregroundStyle(AniCePalette.secondaryText(scheme))
-          .lineLimit(2)
+    Group {
+      if let choice = controller.pendingTargetChoice {
+        VStack(alignment: .leading, spacing: 10) {
+          HStack(spacing: 8) {
+            Image(systemName: "arrow.up.doc.fill")
+              .font(.system(size: 16, weight: .medium))
+              .foregroundStyle(AniCePalette.accent(scheme))
+              .accessibilityHidden(true)
+            Text("Send \(choice.urls.count) file\(choice.urls.count == 1 ? "" : "s") to")
+              .font(.system(size: 14, weight: .semibold))
+              .foregroundStyle(AniCePalette.primaryText(scheme))
+              .lineLimit(1)
+            Spacer(minLength: 4)
+            Button { controller.cancelPendingTarget() } label: {
+              Image(systemName: "xmark")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(AniCePalette.secondaryText(scheme))
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(AniCeHoverButtonStyle())
+            .accessibilityLabel("Cancel Edge Drop")
+          }
+          HStack(spacing: 8) {
+            Button(choice.primaryName) {
+              controller.selectPendingTarget(useGuest: false)
+            }
+            .buttonStyle(AniCeButtonStyle(prominent: true, compact: true))
+            .frame(maxWidth: .infinity)
+
+            Button("\(choice.guestName) (Temp)") {
+              controller.selectPendingTarget(useGuest: true)
+            }
+            .buttonStyle(AniCeButtonStyle(compact: true))
+            .frame(maxWidth: .infinity)
+          }
+        }
+        .padding(.horizontal, 18)
+      } else {
+        HStack(spacing: 14) {
+          Image(systemName: controller.shelfSymbol)
+            .font(.system(size: 28, weight: .medium))
+            .foregroundStyle(controller.sentFeedback != nil ? AniCePalette.success(scheme) :
+              controller.canAcceptCurrentDrag || controller.acceptedDrop != nil
+                ? AniCePalette.accent(scheme) : AniCePalette.warning(scheme))
+            .frame(width: 38)
+            .accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: 6) {
+            Text(controller.edgeHint)
+              .font(.system(size: 11, weight: .semibold))
+              .foregroundStyle(AniCePalette.accent(scheme))
+              .lineLimit(1)
+            Text(controller.shelfTitle)
+              .font(.system(size: 15, weight: .semibold))
+              .foregroundStyle(AniCePalette.primaryText(scheme))
+              .lineLimit(2)
+            Text(controller.shelfDetail)
+              .font(.system(size: 13))
+              .foregroundStyle(AniCePalette.secondaryText(scheme))
+              .lineLimit(2)
+          }
+          Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .accessibilityElement(children: .combine)
       }
-      Spacer(minLength: 0)
     }
-    .padding(.horizontal, 20)
     .frame(width: controller.presentationSize.width, height: controller.presentationSize.height)
     .aniCeSurface(cornerRadius: 16)
     .overlay {
       RoundedRectangle(cornerRadius: 16).stroke(AniCePalette.separator(scheme), lineWidth: 1)
     }
-    .accessibilityElement(children: .combine)
   }
 }
 

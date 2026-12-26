@@ -103,6 +103,9 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
   }
   private let native: any NativeClipboard
   private let openURL: @MainActor (URL) -> Bool
+  private let allowAutomatic: Bool
+  private let allowOpenLink: Bool
+  private let acceptingNewSends: @MainActor () -> Bool
   let preferences: ClipboardPreferences
   let history: ClipboardHistory
   private var historyToken: String?
@@ -187,9 +190,12 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     updateObservation()
   }
 
-  init(native: any NativeClipboard, history: ClipboardHistory = ClipboardHistory(), preferences: ClipboardPreferences = ClipboardPreferences(), now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, wait: @escaping @MainActor (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }, openURL: @escaping @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+  init(native: any NativeClipboard, history: ClipboardHistory = ClipboardHistory(), preferences: ClipboardPreferences = ClipboardPreferences(), now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }, wait: @escaping @MainActor (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }, openURL: @escaping @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) }, allowAutomatic: Bool = true, allowOpenLink: Bool = true, acceptingNewSends: @escaping @MainActor () -> Bool = { true }) {
     self.history = history
     self.native = native; self.preferences = preferences; self.now = now; self.wait = wait; self.openURL = openURL
+    self.allowAutomatic = allowAutomatic
+    self.allowOpenLink = allowOpenLink
+    self.acceptingNewSends = acceptingNewSends
     history.onChanged = { [weak self] in
       guard let self else { return }
       if self.historyWasPaused && !self.history.collectionPaused { self.historyToken = self.native.token() }
@@ -215,11 +221,11 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
   private func candidates(_ peer: DeviceIdentity) -> [Link] { [links["lan"], links["ble"]].compactMap { $0 }.filter { $0.epoch != nil && $0.announced && key($0.channel.descriptor.peer) == key(peer) } }
   func select(_ peer: DeviceIdentity?) {
     guard selected.map(key) != peer.map(key) else { return }
-    cancel(); selected = peer; automatic = peer.map(preferences.enabled) ?? false
+    cancel(); selected = peer; automatic = allowAutomatic ? (peer.map(preferences.enabled) ?? false) : false
     preview = nil; observedToken = nil; updateObservation()
   }
   func setAutomatic(_ value: Bool) {
-    guard let peer = selected else { return }
+    guard allowAutomatic, let peer = selected else { return }
     preferences.set(peer, value); automatic = value
     let k = key(peer); settingRevisions[k] = (settingRevisions[k] ?? 1) + 1
     for link in links.values where key(link.channel.descriptor.peer) == k { settings(link) }
@@ -233,7 +239,7 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
   }
   func refreshAccess() { updateObservation() }
   private func updateObservation() {
-    let canSend = !isPaused && automatic && selected.map(supports) == true
+    let canSend = allowAutomatic && !isPaused && automatic && selected.map(supports) == true
     native.observe(!sleeping && (history.collecting || canSend) && native.automaticAccessAllowed) { [weak self] in
       guard let self, !self.applying else { return }; self.sampleAutomatic()
     }
@@ -292,6 +298,11 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     submit(sample, auto: false)
   }
   private func submit(_ sample: ClipboardSample, auto: Bool) {
+    guard allowAutomatic || !auto else { return }
+    guard acceptingNewSends() else {
+      if !auto { status = "Guest session is ending. New sends are disabled." }
+      return
+    }
     guard !auto || !isPaused else { return }
     guard let peer = selected else { return }
     guard candidates(peer).contains(where: { !auto || $0.remoteAutomatic }) else { status = "Connect first, or enable automatic sharing on both devices"; return }
@@ -322,14 +333,14 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     if let old = links[d.transport] { retired(old.channel.descriptor) }
     let link = Link(channel); links[d.transport] = link
     enqueue(link, ClipboardMessage(kind: 1, fields: [.text(epoch), .integer(65536), .integer(3072)])); settings(link)
-    enqueue(link, ClipboardMessage(kind: 8, fields: []))
+    if allowOpenLink { enqueue(link, ClipboardMessage(kind: 8, fields: [])) }
     if selected == nil { select(d.peer) }
   }
   private func settings(_ link: Link) {
     let peer = link.channel.descriptor.peer; let k = key(peer)
     if settingRevisions[k] == nil { settingRevisions[k] = 1 }
     link.queue.removeAll { $0.kind == 2 }
-    enqueue(link, ClipboardMessage(kind: 2, fields: [.integer(settingRevisions[k]!), .bool(preferences.enabled(peer))]))
+    enqueue(link, ClipboardMessage(kind: 2, fields: [.integer(settingRevisions[k]!), .bool(allowAutomatic && preferences.enabled(peer))]))
   }
   func retired(_ d: ChannelDescriptor) {
     guard live(d), let link = links.removeValue(forKey: d.transport) else { return }
@@ -446,7 +457,7 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
         guard existing.begin == m else { enqueue(link, .result(id, 6)); return .discarded }
         return .handled
       }
-      let code: Int64? = m.text(0) != h.epoch || m.number(1) <= h.floor ? 3 : m.number(3) == 1 && !preferences.enabled(d.peer) ? 1 : h.incoming != nil || h.terminal.count >= 32 ? 2 : nil
+      let code: Int64? = m.text(0) != h.epoch || m.number(1) <= h.floor ? 3 : m.number(3) == 1 && (!allowAutomatic || !preferences.enabled(d.peer)) ? 1 : m.number(3) == 2 && !allowOpenLink ? 6 : h.incoming != nil || h.terminal.count >= 32 ? 2 : nil
       if let code { enqueue(link, .result(id, code)); return .handled }
       h.floor = m.number(1); h.incoming = Incoming(m, baseline: m.number(3) == 2 ? nil : native.token(), deadline: now() + 30); schedule(); return .handled
     }
@@ -473,9 +484,9 @@ enum ClipboardPauseDuration: String, CaseIterable, Identifiable, Sendable {
     let current = incoming.begin.number(3) == 2 ? nil : native.token()
     let code: Int64
     if text == nil { code = 6 }
-    else if incoming.begin.number(3) == 1 && !preferences.enabled(d.peer) { code = 1 }
+    else if incoming.begin.number(3) == 1 && (!allowAutomatic || !preferences.enabled(d.peer)) { code = 1 }
     else if incoming.begin.number(3) == 2 {
-      if incoming.begin.flag(4) { code = 6 }
+      if !allowOpenLink || incoming.begin.flag(4) { code = 6 }
       else if let url = ClipboardLink.url(text!) { code = openURL(url) ? 0 : 5 }
       else { code = 6 }
     }

@@ -302,15 +302,34 @@ extension MainWindowView {
               Button("Add device") { navigation.show(.devices, route: .pairing) }.buttonStyle(AniCeButtonStyle())
             }
           }
+          if let guestLan, let guestTransfer, let guestClipboard, guestLan.phase != .idle {
+            MacGuestSessionRow(guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard, workspaceHeader: true)
+          }
           if transfer.pendingOffer != nil {
             TransferView(model: transfer, peers: pairing.peers, overview: true, open: { navigation.openFeature(.files) })
           }
           if pairing.hasTrustedAndroid {
             HStack(spacing: 8) {
-              Button { promptAndSendTransferFiles(model: transfer) } label: {
+              let primaryReady = transfer.peerConnected && transfer.peerCompatible && !transfer.preparing && transfer.state == .idle
+              let guestReady = guestTransfer.map { $0.peerConnected && $0.peerCompatible && !$0.preparing && $0.state == .idle && guestLan?.draining != true } ?? false
+              Button {
+                if primaryReady && guestReady, let guestTransfer {
+                  let pName = session.authenticatedPeer?.displayName ?? lan.authenticatedPeer?.displayName ?? "Primary"
+                  let gName = guestLan?.authenticatedPeer?.deviceName ?? "Guest"
+                  switch MacSendTargetChoice.choose(actionTitle: "Send files", primaryName: pName, guestName: gName) {
+                  case .primary: promptAndSendTransferFiles(model: transfer)
+                  case .guest: promptAndSendTransferFiles(model: guestTransfer)
+                  case nil: break
+                  }
+                } else if primaryReady {
+                  promptAndSendTransferFiles(model: transfer)
+                } else if let guestTransfer, guestReady {
+                  promptAndSendTransferFiles(model: guestTransfer)
+                }
+              } label: {
                 Label("Send files…", systemImage: "arrow.up.doc")
               }.buttonStyle(AniCeButtonStyle()).controlSize(.small)
-                .disabled(!transfer.peerConnected || !transfer.peerCompatible || transfer.preparing || transfer.state != .idle)
+                .disabled(!primaryReady && !guestReady)
               ClipboardSendButton(model: clipboard)
             }
             if clipboard.status != "Ready to share text" && clipboard.status != "Confirm sending sensitive text" {
@@ -467,15 +486,44 @@ extension MainWindowView {
   @ViewBuilder var devicesContent: some View {
     AniCeScrollView {
       VStack(alignment: .leading, spacing: 4) {
-        HStack(alignment: .top) {
-          VStack(alignment: .leading, spacing: 8) {
-            Text("Devices").font(.system(size: 20 * fontScale, weight: .medium))
-            Text("Connection and trust.").font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+              Text("Devices").font(.system(size: 20 * fontScale, weight: .medium))
+              Text("Connection and trust.").font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            }
+            Spacer()
+            HStack(spacing: 8) {
+              if let guestLan, guestLan.phase == .idle {
+                Button { showingGuestSetup = true } label: {
+                  Label("Temporary device", systemImage: "clock")
+                }
+                .buttonStyle(AniCeButtonStyle())
+              }
+              Button { navigation.show(.devices, route: .pairing) } label: { Label("Add device", systemImage: "plus") }
+                .buttonStyle(AniCeButtonStyle())
+            }
           }
-          Spacer()
-          Button { navigation.show(.devices, route: .pairing) } label: { Label("Add device", systemImage: "plus") }
-            .buttonStyle(AniCeButtonStyle())
+          VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+              Text("Devices").font(.system(size: 20 * fontScale, weight: .medium))
+              Text("Connection and trust.").font(.callout).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+            }
+            HStack(spacing: 8) {
+              if let guestLan, guestLan.phase == .idle {
+                Button { showingGuestSetup = true } label: {
+                  Label("Temporary device", systemImage: "clock")
+                }
+                .buttonStyle(AniCeButtonStyle())
+              }
+              Button { navigation.show(.devices, route: .pairing) } label: { Label("Add device", systemImage: "plus") }
+                .buttonStyle(AniCeButtonStyle())
+            }
+          }
         }
+          if let guestLan, let guestTransfer, let guestClipboard, guestLan.phase != .idle {
+            MacGuestSessionRow(guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard)
+          }
           let phones = pairing.peers.filter { $0.peer.platform == "android" }
           let primary = ConnectionPresentation.primaryPeers(phones) { record in
             let bluetooth = session.authenticatedPeer ?? session.selectedPeer
@@ -512,6 +560,11 @@ extension MainWindowView {
            .highPriorityGesture(LongPressGesture().onEnded { _ in editingLocalName = true })
            .accessibilityAction(named: "Edit device name") { editingLocalName = true }
       }.padding(28).frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .sheet(isPresented: $showingGuestSetup) {
+      if let guestLan {
+        MacGuestSetupSheet(guestLan: guestLan)
+      }
     }
     .sheet(isPresented: Binding(get: { navigation.deviceRoute == .pairing }, set: { if !$0 { navigation.show(.devices) } })) {
       AniCeScrollView {

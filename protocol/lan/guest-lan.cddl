@@ -1,0 +1,56 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+; Defines TCP bootstrap framing, QR payload, and outer/inner message bounds for temporary LAN guest sessions.
+
+guest-lan-frame = [
+  version: 16,
+  length: uint .ge 2 .le 4096,
+  payload: bstr .size (2..4096)
+]
+
+guest-qr-payload = [
+  version: 1,
+  ttlMinutes: uint .le 1440,
+  bootstrapPort: uint .ge 1 .le 65535,
+  sessionPort: uint .ge 1 .le 65535,
+  rendezvous: bstr .size 16,
+  secret: bstr .size 32,
+  macFingerprint: bstr .size 32,
+  ipv4s: [* bstr .size 4] .size (0..3)
+]
+
+guest-outer-message = guest-query / guest-invitation / guest-client-hello /
+                      guest-server-hello / guest-client-finish /
+                      guest-server-finish / guest-encrypted
+
+guest-query = [type: 1]
+guest-invitation = [
+  type: 2,
+  method: 1 / 2,
+  rendezvous: bstr .size 16,
+  serverNonce: bstr .size 32,
+  ttlMinutes: uint .le 1440,
+  sessionPort: uint .ge 1 .le 65535
+]
+guest-client-hello = [
+  type: 3,
+  method: 1 / 2,
+  rendezvous: bstr .size 16,
+  clientNonce: bstr .size 32,
+  clientPayload: bstr
+]
+guest-server-hello = [
+  type: 4,
+  serverNonce: bstr .size 32,
+  serverPayload: bstr,
+  serverMac: bstr .size 32
+]
+guest-client-finish = [type: 5, clientPayload: bstr]
+guest-server-finish = [type: 6, confirmation: bstr .size 32]
+guest-encrypted = [type: 7, counter: bstr .size 8, ciphertext: bstr .ge 16]
+
+; Type 13 (receipt) is intentionally excluded from guest sessions.
+guest-inner-message = guest-identity / guest-proof / guest-approve / guest-cancel
+guest-identity = [type: 10, identityJSON: bstr .size (1..2048)]
+guest-proof = [type: 11, signatureDER: bstr .size (1..128)]
+guest-approve = [type: 12]
+guest-cancel = [type: 14]

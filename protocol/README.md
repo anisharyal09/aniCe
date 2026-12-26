@@ -23,6 +23,7 @@ Contracts define required behavior.
 | **Device Power** | `1` | Implemented | [`device-power/README.md`](device-power/README.md) | Peer battery and charging status on existing device surfaces over authenticated DATA, with no new connection lease |
 | **Device Names** | `1` | Capability gated | [`device-names/README.md`](device-names/README.md) | Revisioned device-owned display names over existing authenticated DATA; private aliases remain local |
 | **LAN Binding** | `3` (legacy `1`/`2`) | Implemented | [`lan/README.md`](lan/README.md) | Anonymous DNS-SD discovery and bounded TCP stream framing |
+| **Guest LAN Sessions** | `1` | Provisional | [`lan/GUEST_LAN.md`](lan/GUEST_LAN.md) | Isolated Mac–Android temporary guest bootstrap (`0x10`), domain-separated auth, and bounded LAN Profile 4 sessions |
 | **Automatic LAN rendezvous** | `2` (legacy `1`) | Implemented | [`lan/AUTOMATIC.md`](lan/AUTOMATIC.md) | Authenticated BLE direct locators and event/demand-triggered LAN admission |
 | **In-flight LAN renewal** | `1` | Implemented | [`lan/RENEWAL.md`](lan/RENEWAL.md) | Authenticated drain barriers and fresh EDHOC over a retained socket |
 | **Audio Sharing (Mac → Android)** | `1` | Native integration | [Mac-to-Android audio contract](audio-sharing/README.md) | Bounded PCM over secured LAN with stream-bound readiness and maintenance |
@@ -124,6 +125,10 @@ Full specification, DNS-SD locator rules, and TCP stream framing are documented 
 - **Renewal:** Mutually capable peers exchange authenticated directional drain barriers before fresh EDHOC/readiness on the same TCP socket; feature descriptors and work ownership remain intact.
 - **Coexistence:** Shared peer reservation permits concurrent BLE and LAN sessions only to the same pinned peer.
 
+### Guest LAN Sessions (`v1`)
+
+[Guest LAN Sessions v1](lan/GUEST_LAN.md) isolates temporary Mac–Android guest connections from primary BLE/LAN state and persistent `PeerTrustStore` records. It separates invitation-scoped `0x10` bootstrap (`bootstrapPort` + `_anice-guest._tcp` `v=1`) from TTL-scoped `0x04` EDHOC/Profile-4 sessions (`sessionPort`), binds `ttlMinutes` and `sessionPort` into six guest-only cryptographic domains without type-13 storage receipts, enforces a symmetric `+300 s / 15 s-stall` drain cap on TTL expiry, and admits only File Transfer v1 (without auto-receive or disk checkpoints) and manual Clipboard v1 text delivery.
+
 ---
 
 ## 6. Directory Layout & Shared Fixtures
@@ -147,6 +152,8 @@ protocol/
 │   └── identity/                  # Sample valid JSON records (android.json, macos.json)
 ├── lan/
 │   ├── README.md                  # Local network framing, direct locators and mDNS fallback
+│   ├── GUEST_LAN.md               # Temporary guest two-port bootstrap, domain separation, and TTL drain
+│   ├── guest-lan.cddl             # Guest LAN QR payload, 0x10 frame, and bootstrap message bounds
 │   ├── AUTOMATIC.md               # Authenticated BLE rendezvous v2 and bounded admission
 │   ├── automatic.cddl             # Rendezvous v1/v2 state and endpoint envelopes
 │   ├── RENEWAL.md                 # Directional drain barriers and consecutive fresh sessions
@@ -191,6 +198,8 @@ protocol/
     │   ├── generate_bulk_probe_vectors.py # Bulk probe fixture generator
     │   ├── lan-vectors.json       # Positive & negative TCP stream envelope framing vectors
     │   ├── generate_lan_vectors.py # Independent Python oracle and fixture generator
+    │   ├── guest-lan-vectors.json # Guest QR, 0x10 frame, and six-domain pairing fixtures
+    │   ├── generate_guest_lan_vectors.py # Independent Guest LAN oracle and fixture generator
     │   ├── automatic-vectors.json # Rendezvous v1/v2 and invalid routing hints
     │   ├── renewal-vectors.json   # LAN support/begin/drained controls and invalid encodings
     │   └── generate_lan_control_vectors.py # Independent CBOR and numeric-IP control oracle

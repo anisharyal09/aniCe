@@ -6,6 +6,12 @@ Shared product changes, repository structure, documentation and development conv
 - [macOS](apps/macos/CHANGELOG.md)
 - [Protocol](protocol/CHANGELOG.md)
 
+## [Unreleased]
+
+### Added
+
+- Add LAN-only **Temporary Guest Sessions** (`1 Primary + 1 Guest`) between macOS and Android with RAM-only `EphemeralPeerStore`, two-port `0x10` bootstrap / `0x04` Profile 4 EDHOC separation, selectable TTL (`15 min`, `30 min`, `1 hour`, `Until ended`) with bounded symmetric drain (`+5 min` / `15 s` stall), and explicit **File Transfer** + manual text **Clipboard** sharing without affecting primary device connections.
+
 ## [v1.2.0]
 
 Application release v1.2.0, build 1020099.

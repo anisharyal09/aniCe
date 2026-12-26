@@ -5,8 +5,12 @@ import Foundation
 
 enum LanLocalAddress {
   static func ipv4(interfaceIndices: [Int]) -> String? {
+    ipv4s(interfaceIndices: interfaceIndices, limit: 1).first
+  }
+
+  static func ipv4s(interfaceIndices: [Int], limit: Int = 4) -> [String] {
     var first: UnsafeMutablePointer<ifaddrs>?
-    guard getifaddrs(&first) == 0 else { return nil }
+    guard getifaddrs(&first) == 0 else { return [] }
     defer { freeifaddrs(first) }
     var addresses = [Int: String]()
     var cursor = first
@@ -23,6 +27,12 @@ enum LanLocalAddress {
       let ip = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
       if addresses[index] == nil { addresses[index] = ip }
     }
-    return interfaceIndices.compactMap { addresses[$0] }.first
+    var result = [String]()
+    for index in interfaceIndices {
+      guard let ip = addresses[index], !result.contains(ip) else { continue }
+      result.append(ip)
+      if result.count >= limit { break }
+    }
+    return result
   }
 }

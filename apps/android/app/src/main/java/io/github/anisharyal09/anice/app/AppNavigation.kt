@@ -17,6 +17,7 @@ enum class GuideCategory(val label: String) {
 
 enum class GuideTopic(val category: GuideCategory) {
     PairingAndConnection(GuideCategory.Connect),
+    TemporaryDevices(GuideCategory.Connect),
     Permissions(GuideCategory.Connect),
     OpenLinkInMac(GuideCategory.ShareAndFiles),
     FilesAndEdgeDrop(GuideCategory.ShareAndFiles),

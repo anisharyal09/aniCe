@@ -18,6 +18,36 @@ enum class PairingMethod(val wire: Int) {
 
 class PairingException : Exception("Pairing operation failed")
 
+data class PairingDomain(
+    val transcriptPrefix: String,
+    val qrBootstrapInfo: String,
+    val pinBootstrapContext: String,
+    val derivePrefix: String,
+    val encryptedAadPrefix: String,
+    val proofPrefix: String,
+) {
+    companion object {
+        val STANDARD =
+            PairingDomain(
+                transcriptPrefix = "aniCe pairing v1",
+                qrBootstrapInfo = "aniCe qr bootstrap v1",
+                pinBootstrapContext = "aniCe pin bootstrap v1",
+                derivePrefix = "aniCe pairing v1 ",
+                encryptedAadPrefix = "aniCe pairing encrypted v1",
+                proofPrefix = "aniCe identity proof v1",
+            )
+        val GUEST =
+            PairingDomain(
+                transcriptPrefix = "aniCe guest pairing v1",
+                qrBootstrapInfo = "aniCe guest qr bootstrap v1",
+                pinBootstrapContext = "aniCe guest pin bootstrap v1",
+                derivePrefix = "aniCe guest pairing v1 ",
+                encryptedAadPrefix = "aniCe guest pairing encrypted v1",
+                proofPrefix = "aniCe guest proof v1",
+            )
+    }
+}
+
 data class PairingQR(val rendezvous: ByteArray, val secret: ByteArray, val fingerprint: ByteArray) {
     fun text() =
         "anice:pair:1:" +
@@ -87,8 +117,8 @@ object PairingCodec {
     fun hkdf(ikm: ByteArray, salt: ByteArray, info: ByteArray): ByteArray =
         mac(mac(salt, ikm), info + byteArrayOf(1))
 
-    fun derive(key: ByteArray, label: String, hash: ByteArray) =
-        hkdf(key, hash, ("aniCe pairing v1 " + label).toByteArray())
+    fun derive(key: ByteArray, label: String, hash: ByteArray, domain: PairingDomain = PairingDomain.STANDARD) =
+        hkdf(key, hash, (domain.derivePrefix + label).toByteArray())
 
     fun equal(a: ByteArray, b: ByteArray) = MessageDigest.isEqual(a, b)
 
@@ -97,6 +127,24 @@ object PairingCodec {
             *listOf("aniCe identity proof v1".toByteArray(), hash, client, server)
                 .let { if (role == null) it else it + listOf(byteArrayOf(role.toByte())) }
                 .toTypedArray()
+        )
+
+    fun guestProof(
+        hash: ByteArray,
+        client: ByteArray,
+        server: ByteArray,
+        ttlMinutes: Int,
+        sessionPort: Int,
+        role: Int,
+    ) =
+        fields(
+            PairingDomain.GUEST.proofPrefix.toByteArray(),
+            hash,
+            client,
+            server,
+            number(ttlMinutes.toLong(), 2),
+            number(sessionPort.toLong(), 2),
+            byteArrayOf(role.toByte()),
         )
 
     fun receipt(transcript: ByteArray, role: Int) =
@@ -139,12 +187,13 @@ class PairingChannel(
     private val key: ByteArray,
     val transcript: ByteArray,
     private val server: Boolean,
+    private val domain: PairingDomain = PairingDomain.STANDARD,
 ) {
     val hash = PairingCodec.hash(transcript)
     private var sent = 0L
     private var received = 0L
 
-    fun confirm() = PairingCodec.mac(PairingCodec.derive(key, "channel-confirm", hash), transcript)
+    fun confirm() = PairingCodec.mac(PairingCodec.derive(key, "channel-confirm", hash, domain), transcript)
 
     fun seal(bytes: ByteArray): ByteArray {
         check(sent >= 0 && sent < Long.MAX_VALUE)
@@ -173,12 +222,12 @@ class PairingChannel(
         return Cipher.getInstance("AES/GCM/NoPadding").run {
             init(
                 mode,
-                SecretKeySpec(PairingCodec.derive(key, label, hash), "AES"),
+                SecretKeySpec(PairingCodec.derive(key, label, hash, domain), "AES"),
                 GCMParameterSpec(128, ByteArray(4) + counter),
             )
             updateAAD(
                 PairingCodec.fields(
-                    "aniCe pairing encrypted v1".toByteArray(),
+                    domain.encryptedAadPrefix.toByteArray(),
                     hash,
                     byteArrayOf(direction.toByte()),
                     counter,

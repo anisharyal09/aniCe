@@ -30,6 +30,10 @@ internal fun TransferController.sendUrisFlow(
     batchId: String = UUID.randomUUID().toString(),
 ) {
         if (isBusy) return
+        if (!acceptingNewOffers()) {
+            failTransfer("Guest session is ending. New transfers are disabled.")
+            return
+        }
         val resolver = context?.contentResolver ?: run {
             updateState(TransferState.Failed("No context available to resolve files"))
             return
@@ -90,6 +94,10 @@ internal fun <T> TransferController.prepareSources(
         if (failedRecovery != null) cleanupTransfer()
         if (state !is TransferState.Connecting) selectPreferredChannel()
         pendingOutgoingBatchId = batchId
+        if (!acceptingNewOffers()) {
+            failTransfer("Guest session is ending. New transfers are disabled.")
+            return
+        }
         if (sources.isEmpty() || sources.size > 128) {
             failTransfer("Transfer batch must contain 1 to 128 files")
             return
@@ -520,6 +528,7 @@ internal fun TransferController.handleAck(message: TransferMessage) {
         if (written > acknowledgedBytes) {
             pauseExpiresAt = null; pauseDeadline = null
             sendWindow?.acknowledged(clock(), fullyConfirmed = written == sentBytes)
+            onAuthenticatedProgress()
         }
         acknowledgedBytes = written
         lastAckAtMillis = clock()

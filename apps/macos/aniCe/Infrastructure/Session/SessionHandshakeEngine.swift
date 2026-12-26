@@ -337,6 +337,25 @@ actor SessionHandshakeEngine {
       currentIdentity: { try await identity.publicIdentity() },
       signer: { try await identity.sign(message: $0) }, selectedPeer: selectedPeer)
   }
+
+  static func guestResponder(
+    identity: IdentityService,
+    ephemeralStore: EphemeralPeerStore,
+    nowMillis: @escaping @Sendable () -> Int64 = { Int64(ProcessInfo.processInfo.systemUptime * 1000) }
+  ) async throws -> SessionHandshakeEngine {
+    let local = try await identity.publicIdentity()
+    return try SessionHandshakeEngine(
+      local: local,
+      responder: true,
+      trusted: {
+        ephemeralStore.activePeers(
+          localFingerprint: local.fingerprint,
+          nowMillis: nowMillis())
+      },
+      currentIdentity: { try await identity.publicIdentity() },
+      signer: { try await identity.sign(message: $0) },
+      selectedPeer: nil)
+  }
 }
 
 enum SessionError {

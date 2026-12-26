@@ -32,12 +32,21 @@ class AniCeApplication : Application() {
     private val mediaNotification by lazy { io.github.anisharyal09.anice.features.nowplaying.MediaNotification(this,nowPlaying) }
     private var startedActivities = 0
     private var resumedActivities = 0
+    private var guestServiceRunning = false
     override fun onCreate() {
         startupMark("application_on_create")
         super.onCreate()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: android.app.Activity) { startedActivities++; updates.foregroundStarted() }
-            override fun onActivityStopped(activity: android.app.Activity) { startedActivities = maxOf(0, startedActivities - 1); updates.foregroundStopped() }
+            override fun onActivityStarted(activity: android.app.Activity) {
+                startedActivities++
+                updates.foregroundStarted()
+                if (guestLanOwner.isInitialized()) guestLanOwner.value.foregroundChanged(true)
+            }
+            override fun onActivityStopped(activity: android.app.Activity) {
+                startedActivities = maxOf(0, startedActivities - 1)
+                updates.foregroundStopped()
+                if (guestLanOwner.isInitialized() && startedActivities == 0) guestLanOwner.value.foregroundChanged(false)
+            }
             // Transport owners update foreground eligibility inside the activity callbacks.
             override fun onActivityPostStarted(activity: android.app.Activity) { transferNotification.updateOffer() }
             override fun onActivityCreated(activity: android.app.Activity, state: android.os.Bundle?) = Unit
@@ -423,6 +432,104 @@ class AniCeApplication : Application() {
         }
     }
     val sessionPeers = io.github.anisharyal09.anice.infrastructure.session.SessionPeerReservation()
+    val guestStore = io.github.anisharyal09.anice.infrastructure.pairing.EphemeralPeerStore()
+    private val guestTransferOwner: Lazy<TransferController> = lazy {
+        TransferController(
+            context = this,
+            recoveryFile = null,
+            allowAutoReceive = false,
+            acceptingNewOffers = { !guestLan.draining },
+            onAuthenticatedProgress = { guestLan.noteTransferProgress() },
+            useCustomDestinationPreferences = false,
+            customAutoReceivePreferences = io.github.anisharyal09.anice.features.transfer.TransferAutoReceivePreferences(
+                storage = null,
+                defaultEnabled = false,
+            ),
+        )
+    }
+    val guestTransfer: TransferController get() = guestTransferOwner.value
+    private val guestClipboardOwner: Lazy<io.github.anisharyal09.anice.features.clipboard.ClipboardController> = lazy {
+        io.github.anisharyal09.anice.features.clipboard.ClipboardController(
+            native = io.github.anisharyal09.anice.features.clipboard.AndroidClipboard(this),
+            preferences = io.github.anisharyal09.anice.features.clipboard.ClipboardPreferences(storage = null),
+            history = io.github.anisharyal09.anice.features.clipboard.ClipboardHistory(),
+            allowAutomatic = false,
+            allowOpenLink = false,
+            acceptingNewSends = { !guestLan.draining },
+        )
+    }
+    val guestClipboard: io.github.anisharyal09.anice.features.clipboard.ClipboardController get() = guestClipboardOwner.value
+    val guestFeatures: io.github.anisharyal09.anice.infrastructure.connections.FeatureDispatch by lazy {
+        io.github.anisharyal09.anice.infrastructure.connections.FeatureDispatch().also {
+            it.register(guestTransfer)
+            it.register(guestClipboard)
+        }
+    }
+    private val guestLanOwner: Lazy<io.github.anisharyal09.anice.infrastructure.connections.GuestLanController> = lazy {
+        io.github.anisharyal09.anice.infrastructure.connections.GuestLanController(
+            context = this,
+            identity = identityService,
+            ephemeralStore = guestStore,
+            dispatch = guestFeatures,
+            isConflictingPeer = { peer ->
+                val trusted = runCatching {
+                    val localFp = identityService.getOrCreateIdentity().identity.fingerprint
+                    trustStore.list(localFp).map { it.peer }
+                }.getOrDefault(emptyList())
+                val primary = (if (bleOwner.isInitialized() && bleOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) bleOwner.value.selected else null)
+                    ?: (if (lanOwner.isInitialized() && lanOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) lanOwner.value.selected else null)
+                io.github.anisharyal09.anice.infrastructure.pairing.EphemeralPeerStore.isConflictingPeer(
+                    peer,
+                    trustedPeers = trusted,
+                    primaryPeer = primary,
+                )
+            },
+            isConflictingFingerprint = { fpHex ->
+                val trusted = runCatching {
+                    val localFp = identityService.getOrCreateIdentity().identity.fingerprint
+                    trustStore.list(localFp).map { it.peer }
+                }.getOrDefault(emptyList())
+                val primary = (if (bleOwner.isInitialized() && bleOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) bleOwner.value.selected else null)
+                    ?: (if (lanOwner.isInitialized() && lanOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) lanOwner.value.selected else null)
+                trusted.any { it.fingerprint.equals(fpHex, ignoreCase = true) } ||
+                    primary?.fingerprint?.equals(fpHex, ignoreCase = true) == true
+            },
+            isTransferBusy = { guestTransferOwner.isInitialized() && guestTransferOwner.value.isBusy },
+            onPeerCommitted = { startGuestSessionService() },
+            onStatusChanged = {
+                if (guestServiceRunning) {
+                    io.github.anisharyal09.anice.app.GuestSessionService.updateNotification(this, guestLan)
+                }
+            },
+            onSessionEnded = {
+                stopGuestSessionService()
+                if (guestTransferOwner.isInitialized()) guestTransferOwner.value.invalidate()
+                if (guestClipboardOwner.isInitialized()) {
+                    guestClipboardOwner.value.invalidate()
+                    guestClipboardOwner.value.select(null)
+                }
+            },
+        )
+    }
+    private fun startGuestSessionService() {
+        guestServiceRunning = true
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(
+                this,
+                android.content.Intent(this, io.github.anisharyal09.anice.app.GuestSessionService::class.java),
+            )
+        } catch (_: IllegalStateException) {
+            guestServiceRunning = false
+        } catch (_: SecurityException) {
+            guestServiceRunning = false
+        }
+    }
+    private fun stopGuestSessionService() {
+        guestServiceRunning = false
+        stopService(android.content.Intent(this, io.github.anisharyal09.anice.app.GuestSessionService::class.java))
+        io.github.anisharyal09.anice.app.GuestSessionService.cancelNotification(this)
+    }
+    val guestLan: io.github.anisharyal09.anice.infrastructure.connections.GuestLanController get() = guestLanOwner.value
     private val lanOwner = lazy { io.github.anisharyal09.anice.infrastructure.connections.LanSessionController(this) }
     val lanSessionController get() = lanOwner.value
     // UI and system-bound probe share one transport/operation owner; sessions never enter durable storage.
@@ -496,6 +603,9 @@ class AniCeApplication : Application() {
                 }
                 it.onInvalidated = {
                     if (dndSyncOwner.isInitialized()) android.os.Handler(android.os.Looper.getMainLooper()).post { dndSync.setSendingEnabled(false) }
+                    if (guestLanOwner.isInitialized()) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        guestLanOwner.value.endSession("Guest session ended because identity changed.")
+                    }
                     invalidateSessions()
                 }
             }

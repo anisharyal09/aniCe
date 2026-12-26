@@ -12,6 +12,7 @@ Decisions affecting the whole app or shared infrastructure live at this level, e
 - [0006 — Independent LAN sessions](0006-independent-lan-sessions.md)
 - [0007 — Mac app process boundary and signing](0007-macos-unsandboxed-playback-prototype.md)
 - [0008 — Application DATA feature boundaries](0008-application-data-feature-boundaries.md)
+- [0009 — Temporary guest sessions (LAN-only)](0009-temporary-guest-sessions.md)
 
 ## Features
 

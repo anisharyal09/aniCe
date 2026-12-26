@@ -59,7 +59,9 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
             })
     }
     val context = LocalContext.current
-    val sendFiles = rememberSendFilesAction(session.transfer)
+    val app = context.applicationContext as io.github.anisharyal09.anice.AniCeApplication
+    val sendFiles = rememberSendFilesAction(session.transfer, key = "primary")
+    val sendGuestFiles = rememberSendFilesAction(app.guestTransfer, key = "guest")
     val companionSetup = rememberCompanionSetup()
     CompanionSetupEffects(companionSetup)
     val fontScale = LocalDensity.current.fontScale
@@ -349,6 +351,10 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
                         AppDestination.Home, AppDestination.Devices -> pageState.SaveableStateProvider("devices-" + navigation.route.name) {
                             DevicesScreen(pairing, discovery, session, navigation, nearbyOwner, automaticAfterPairing, { automaticAfterPairing=it }, identity = identity,
                                 onChooseFiles = sendFiles::chooseFiles,
+                                guestLan = app.guestLan,
+                                guestTransfer = app.guestTransfer,
+                                guestClipboard = app.guestClipboard,
+                                onChooseGuestFiles = sendGuestFiles::chooseFiles,
                                 nearbySetup = {
                                     if (nearbyEligible && nearbyDiscovery != null)
                                         io.github.anisharyal09.anice.features.pairing.NearbySetupStatus(
@@ -366,7 +372,8 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
                                                     android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                                     android.net.Uri.fromParts("package", context.packageName, null)))
                                             },
-                                            onRetry = nearbyDiscovery::retry)
+                                            onRetry = nearbyDiscovery::retry,
+                                            onPause = nearbyDiscovery::pause)
                                 })
                         }
                         AppDestination.Features -> FeaturesScreen(session, pairing.peers, navigation,
@@ -378,6 +385,7 @@ fun AppRoot(identity: DeviceIdentityViewModel, discovery: DiscoveryViewModel,
         }
     }
     sendFiles.ReviewDialog(session, pairing.peers)
+    sendGuestFiles.ReviewDialog(session = null, peers = emptyList())
 }
 
 private fun currentGuideTopic(navigation: AppNavigation): GuideTopic? {

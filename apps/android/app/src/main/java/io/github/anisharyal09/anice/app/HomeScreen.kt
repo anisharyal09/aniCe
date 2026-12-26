@@ -27,6 +27,8 @@ fun HomeScreen(
   recentActivity: @Composable () -> Unit = {},
   showRecentHeading: Boolean = true,
   nearbySetup: @Composable () -> Unit = {},
+  guestContent: @Composable () -> Unit = {},
+  onConnectGuest: (() -> Unit)? = null,
 ) {
   Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
@@ -58,11 +60,19 @@ fun HomeScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           nearbySetup()
-          OutlinedButton(shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp), onClick = onPair, modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
-            Text("Manual pair")
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp), onClick = onPair, modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
+              Text("Manual pair")
+            }
+            if (onConnectGuest != null) {
+              OutlinedButton(shape = MaterialTheme.shapes.small, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp), onClick = onConnectGuest, modifier = Modifier.defaultMinSize(minHeight = 32.dp)) {
+                Text("Connect temporary Mac")
+              }
+            }
           }
         }
       }
+      guestContent()
       attention()
       quickActions()
       activities()

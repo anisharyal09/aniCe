@@ -8,6 +8,33 @@ enum PairingFailure: Error {
   case malformed, authentication, expired, transport, storage, cancelled
 }
 
+struct PairingDomain: Sendable, Equatable {
+  let transcriptPrefix: String
+  let qrBootstrapInfo: String
+  let pinBootstrapContext: String
+  let derivePrefix: String
+  let encryptedAadPrefix: String
+  let proofPrefix: String
+
+  static let standard = PairingDomain(
+    transcriptPrefix: "aniCe pairing v1",
+    qrBootstrapInfo: "aniCe qr bootstrap v1",
+    pinBootstrapContext: "aniCe pin bootstrap v1",
+    derivePrefix: "aniCe pairing v1 ",
+    encryptedAadPrefix: "aniCe pairing encrypted v1",
+    proofPrefix: "aniCe identity proof v1"
+  )
+
+  static let guest = PairingDomain(
+    transcriptPrefix: "aniCe guest pairing v1",
+    qrBootstrapInfo: "aniCe guest qr bootstrap v1",
+    pinBootstrapContext: "aniCe guest pin bootstrap v1",
+    derivePrefix: "aniCe guest pairing v1 ",
+    encryptedAadPrefix: "aniCe guest pairing encrypted v1",
+    proofPrefix: "aniCe guest proof v1"
+  )
+}
+
 enum PairingMethod: UInt8, Codable {
   case qr = 1
   case pin = 2
@@ -116,10 +143,12 @@ enum PairingCodec {
   static func hash(_ bytes: Data) -> Data { Data(SHA256.hash(data: bytes)) }
 
   /// Derives labeled symmetric sub-key via HKDF-SHA256: `derive(K, label, H)`.
-  static func derive(_ key: Data, _ label: String, _ hash: Data) -> SymmetricKey {
+  static func derive(
+    _ key: Data, _ label: String, _ hash: Data, domain: PairingDomain = .standard
+  ) -> SymmetricKey {
     HKDF<SHA256>.deriveKey(
       inputKeyMaterial: SymmetricKey(data: key), salt: hash,
-      info: Data(("aniCe pairing v1 " + label).utf8), outputByteCount: 32)
+      info: Data((domain.derivePrefix + label).utf8), outputByteCount: 32)
   }
 
   /// Computes HMAC-SHA256 authentication code.
@@ -144,6 +173,22 @@ enum PairingCodec {
     fields(
       [Data("aniCe identity proof v1".utf8), hash, client, server]
         + (role.map { [Data([$0])] } ?? []))
+  }
+
+  /// Encodes domain-separated guest proof bytes binding ephemeral TTL and session port.
+  static func guestProof(
+    _ hash: Data, _ client: Data, _ server: Data, ttlMinutes: UInt16, sessionPort: UInt16,
+    role: UInt8
+  ) -> Data {
+    fields([
+      Data(PairingDomain.guest.proofPrefix.utf8),
+      hash,
+      client,
+      server,
+      number(UInt64(ttlMinutes), bytes: 2),
+      number(UInt64(sessionPort), bytes: 2),
+      Data([role]),
+    ])
   }
 
   /// Encodes canonical storage receipt bytes for P-256 ECDSA signing.
@@ -184,18 +229,20 @@ final class PairingChannel {
   let hash: Data
   let transcript: Data
   let server: Bool
+  let domain: PairingDomain
   private var sent: UInt64 = 0
   private var received: UInt64 = 0
 
-  init(key: Data, transcript: Data, server: Bool) {
+  init(key: Data, transcript: Data, server: Bool, domain: PairingDomain = .standard) {
     self.key = key
     self.transcript = transcript
     hash = PairingCodec.hash(transcript)
     self.server = server
+    self.domain = domain
   }
 
   func confirm() -> Data {
-    PairingCodec.mac(PairingCodec.derive(key, "channel-confirm", hash), transcript)
+    PairingCodec.mac(PairingCodec.derive(key, "channel-confirm", hash, domain: domain), transcript)
   }
 
   /// Encrypts an inner message with AES-256-GCM, wrapping it in outer Message 7 format.
@@ -204,9 +251,10 @@ final class PairingChannel {
     let counter = PairingCodec.number(sent, bytes: 8)
     let direction: UInt8 = server ? 2 : 1
     let aad = PairingCodec.fields([
-      Data("aniCe pairing encrypted v1".utf8), hash, Data([direction]), counter,
+      Data(domain.encryptedAadPrefix.utf8), hash, Data([direction]), counter,
     ])
-    let k = PairingCodec.derive(key, server ? "server-to-client" : "client-to-server", hash)
+    let k = PairingCodec.derive(
+      key, server ? "server-to-client" : "client-to-server", hash, domain: domain)
     let box = try AES.GCM.seal(
       bytes, using: k, nonce: AES.GCM.Nonce(data: Data(repeating: 0, count: 4) + counter),
       authenticating: aad)
@@ -222,9 +270,10 @@ final class PairingChannel {
     else { throw PairingFailure.authentication }
     let direction: UInt8 = server ? 1 : 2
     let aad = PairingCodec.fields([
-      Data("aniCe pairing encrypted v1".utf8), hash, Data([direction]), f[0],
+      Data(domain.encryptedAadPrefix.utf8), hash, Data([direction]), f[0],
     ])
-    let k = PairingCodec.derive(key, server ? "client-to-server" : "server-to-client", hash)
+    let k = PairingCodec.derive(
+      key, server ? "client-to-server" : "server-to-client", hash, domain: domain)
     let box = try AES.GCM.SealedBox(
       nonce: AES.GCM.Nonce(data: Data(repeating: 0, count: 4) + f[0]),
       ciphertext: f[1].dropLast(16), tag: f[1].suffix(16))

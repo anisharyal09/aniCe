@@ -19,6 +19,7 @@ Security boundaries:
 - **Nearby comparison:** Provisional [method-3 SAS](protocol/pairing/SAS.md) uses committed P-256 exchange and deferred salted-identity openings. Users must compare all six digits and confirm on both screens. RSSI is only a UX filter; the application profile is not independently audited.
 - **Session Transport:** RFC 9528 EDHOC (method 0, cipher suite 5: P-256, SHA-256, ChaCha20-Poly1305) authenticated record channels with directional AES-256-GCM encryption, monotonic sequence counters, and explicit rekeying schedules.
 - **LAN Discovery & Transfer:** Authenticated BLE IPv4 locators with anonymous DNS-SD fallback (`_anice._tcp`); independent pinned EDHOC authentication and fresh directional record keys on every initial/renewed cryptographic session.
+- **Temporary Guest Sessions:** Ephemeral LAN-only guest sessions (`_anice-guest._tcp`) isolate trust in RAM-only `EphemeralPeerStore` with distinct pairing/proof domains (`"aniCe guest pairing v1"` / `"aniCe guest proof v1"`), omit type-13 storage receipts, reject peers matching any active `PeerTrustStore` or primary session identity, and restrict features to explicit File Transfer (auto-receive and disk checkpoints disabled) and manual text Clipboard (automatic sync, pasteboard observers, history writes, and `open-link` disabled). See [Guest LAN Sessions v1](protocol/lan/GUEST_LAN.md).
 
 ### In Scope
 
