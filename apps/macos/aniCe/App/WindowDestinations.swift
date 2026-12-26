@@ -284,16 +284,31 @@ extension MainWindowView {
         VStack(alignment: .leading, spacing: 20) {
           Text("Overview").font(.system(size: 20 * fontScale, weight: .medium))
           if pairing.hasTrustedAndroid {
-            MacSessionView(peers: pairing.peers, model: session, lan: lan,
-              connectionPause: connectionPause, phonePower: phonePower,
-              details: $navigation.details, diagnostics: $navigation.diagnostics, workspaceHeader: true,
-              focusedPeer: navigation.focusedPeer, discovery: discovery,
-              canDiscover: !pairing.active && !session.allowing, automaticEnabled: !pairing.active,
-              onManageDevices: { navigation.show(.devices) },
-              onOpenDevice: { navigation.show(.devices, peer: $0) })
-            HomeFeatureAccess(
-              onOpen: { navigation.openFeature($0) },
-              onBrowse: { navigation.show(.features) })
+            VStack(alignment: .leading, spacing: 10) {
+              MacSessionView(peers: pairing.peers, model: session, lan: lan,
+                connectionPause: connectionPause, phonePower: phonePower,
+                details: $navigation.details, diagnostics: $navigation.diagnostics,
+                workspaceHeader: true, showWorkspaceDivider: false,
+                focusedPeer: navigation.focusedPeer, discovery: discovery,
+                canDiscover: !pairing.active && !session.allowing, automaticEnabled: !pairing.active,
+                onManageDevices: { navigation.show(.devices) },
+                onOpenDevice: { navigation.show(.devices, peer: $0) })
+              HStack(spacing: 8) {
+                let primaryReady = transfer.peerConnected && transfer.peerCompatible && !transfer.preparing && transfer.state == .idle
+                Button {
+                  promptAndSendTransferFiles(model: transfer)
+                } label: {
+                  Label("Send files…", systemImage: "arrow.up.doc")
+                }.buttonStyle(AniCeButtonStyle()).controlSize(.small)
+                  .disabled(!primaryReady)
+                ClipboardSendButton(model: clipboard)
+              }
+              if clipboard.status != "Ready to share text" && clipboard.status != "Confirm sending sensitive text" {
+                Text(clipboard.status).font(.caption).foregroundStyle(AniCePalette.secondaryText(colorScheme))
+              }
+            }
+            .padding(.bottom, 16)
+            .overlay(alignment: .bottom) { Divider() }
           } else {
             VStack(alignment: .leading, spacing: 12) {
               Text("Connect your Android phone").font(.title3.weight(.semibold))
@@ -303,38 +318,18 @@ extension MainWindowView {
             }
           }
           if let guestLan, let guestTransfer, let guestClipboard, guestLan.phase != .idle {
+            if !pairing.hasTrustedAndroid {
+              Divider()
+            }
             MacGuestSessionRow(guestLan: guestLan, guestTransfer: guestTransfer, guestClipboard: guestClipboard, workspaceHeader: true)
+          }
+          if pairing.hasTrustedAndroid {
+            HomeFeatureAccess(
+              onOpen: { navigation.openFeature($0) },
+              onBrowse: { navigation.show(.features) })
           }
           if transfer.pendingOffer != nil {
             TransferView(model: transfer, peers: pairing.peers, overview: true, open: { navigation.openFeature(.files) })
-          }
-          if pairing.hasTrustedAndroid {
-            HStack(spacing: 8) {
-              let primaryReady = transfer.peerConnected && transfer.peerCompatible && !transfer.preparing && transfer.state == .idle
-              let guestReady = guestTransfer.map { $0.peerConnected && $0.peerCompatible && !$0.preparing && $0.state == .idle && guestLan?.draining != true } ?? false
-              Button {
-                if primaryReady && guestReady, let guestTransfer {
-                  let pName = session.authenticatedPeer?.displayName ?? lan.authenticatedPeer?.displayName ?? "Primary"
-                  let gName = guestLan?.authenticatedPeer?.deviceName ?? "Guest"
-                  switch MacSendTargetChoice.choose(actionTitle: "Send files", primaryName: pName, guestName: gName) {
-                  case .primary: promptAndSendTransferFiles(model: transfer)
-                  case .guest: promptAndSendTransferFiles(model: guestTransfer)
-                  case nil: break
-                  }
-                } else if primaryReady {
-                  promptAndSendTransferFiles(model: transfer)
-                } else if let guestTransfer, guestReady {
-                  promptAndSendTransferFiles(model: guestTransfer)
-                }
-              } label: {
-                Label("Send files…", systemImage: "arrow.up.doc")
-              }.buttonStyle(AniCeButtonStyle()).controlSize(.small)
-                .disabled(!primaryReady && !guestReady)
-              ClipboardSendButton(model: clipboard)
-            }
-            if clipboard.status != "Ready to share text" && clipboard.status != "Confirm sending sensitive text" {
-              Text(clipboard.status).font(.caption).foregroundStyle(AniCePalette.secondaryText(colorScheme))
-            }
           }
           let isResult: Bool = switch transfer.state {
           case .completed, .rejected, .failed, .cancelled: true

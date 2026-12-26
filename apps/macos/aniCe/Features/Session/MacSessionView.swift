@@ -169,6 +169,7 @@ struct MacSessionView: View {
   @Binding var details: Bool
   @Binding var diagnostics: Bool
   var workspaceHeader = false
+  var showWorkspaceDivider = true
   var companion = false
   var compact = false
   var keyboardTrackpad: MacKeyboardTrackpadModel?
@@ -471,7 +472,10 @@ struct MacSessionView: View {
         workspaceName
         HStack(spacing: 12) { workspaceActions }
       }
-    }.padding(.bottom, 16).overlay(alignment: .bottom) { Divider() }
+    }.padding(.bottom, showWorkspaceDivider ? 16 : 0)
+      .overlay(alignment: .bottom) {
+        if showWorkspaceDivider { Divider() }
+      }
   }
 
   private var workspaceName: some View {

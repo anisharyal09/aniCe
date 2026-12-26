@@ -44,7 +44,7 @@ enum EdgeDropGeometry {
   static let edgeBand: CGFloat = 48
   static let shelfSize = NSSize(width: 360, height: 152)
   static let feedbackSize = NSSize(width: 320, height: 112)
-  static let choiceSize = NSSize(width: 336, height: 124)
+  static let choiceSize = NSSize(width: 344, height: 112)
 
   static func qualifies(
     point: NSPoint, edge: EdgeDropEdge, screenFrame: NSRect, visibleFrame: NSRect,
@@ -697,17 +697,23 @@ private struct EdgeDropShelfView: View {
             .accessibilityLabel("Cancel Edge Drop")
           }
           HStack(spacing: 8) {
-            Button(choice.primaryName) {
+            Button {
               controller.selectPendingTarget(useGuest: false)
+            } label: {
+              Label(choice.primaryName, systemImage: "iphone")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(AniCeButtonStyle(prominent: true, compact: true))
-            .frame(maxWidth: .infinity)
 
-            Button("\(choice.guestName) (Temp)") {
+            Button {
               controller.selectPendingTarget(useGuest: true)
+            } label: {
+              Label("\(choice.guestName) (Temp)", systemImage: "clock")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(AniCeButtonStyle(compact: true))
-            .frame(maxWidth: .infinity)
           }
         }
         .padding(.horizontal, 18)
@@ -742,6 +748,7 @@ private struct EdgeDropShelfView: View {
     }
     .frame(width: controller.presentationSize.width, height: controller.presentationSize.height)
     .aniCeSurface(cornerRadius: 16)
+    .environment(\.aniCeGlassButtons, true)
     .overlay {
       RoundedRectangle(cornerRadius: 16).stroke(AniCePalette.separator(scheme), lineWidth: 1)
     }

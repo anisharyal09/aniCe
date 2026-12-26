@@ -6,8 +6,8 @@ Changes to the aniCe Android app. Repository-wide changes are recorded in the [r
 
 ### Added
 
-- Add **Connect temporary Mac** in **Devices** and unpaired **Home** with QR scanning / URI paste, 6-digit PIN + `_anice-guest._tcp` discovery, Mac-selected TTL approval, and an isolated RAM-only Guest LAN lane (`GuestLanController`) supporting in-app File Transfer and manual text Clipboard sharing.
-- Surface active temporary guest controls on **Home** and **Devices** only while active, and prompt **Primary or Guest?** on Home Send files, `ShareFilesActivity`, and `SendToMacActivity` when both Macs are connected.
+- Add **Connect temporary Mac** in **Devices** and unpaired **Home** with QR scanning / URI paste, 6-digit PIN + `_anice-guest._tcp` discovery, Mac-selected TTL approval, an ongoing silent **Temporary session** foreground service (`GuestSessionService`) with a **Disconnect** action, and an isolated RAM-only Guest LAN lane (`GuestLanController`) supporting in-app File Transfer (with `Downloads/aniCe` receive fallback) and manual text Clipboard sharing.
+- Surface active temporary guest controls on **Home** and **Devices** only while active, prompt **Primary or Guest?** on Home Send files, `ShareFilesActivity`, and `SendToMacActivity` when both Macs are connected, and add an offline **Temporary devices** Guide topic.
 
 ## [v1.2.0]
 
