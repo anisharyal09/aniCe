@@ -472,12 +472,7 @@ class AniCeApplication : Application() {
             ephemeralStore = guestStore,
             dispatch = guestFeatures,
             isConflictingPeer = { peer ->
-                val trusted = runCatching {
-                    val localFp = identityService.getOrCreateIdentity().identity.fingerprint
-                    trustStore.list(localFp).map { it.peer }
-                }.getOrDefault(emptyList())
-                val primary = (if (bleOwner.isInitialized() && bleOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) bleOwner.value.selected else null)
-                    ?: (if (lanOwner.isInitialized() && lanOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) lanOwner.value.selected else null)
+                val (trusted, primary) = guestConflictScope()
                 io.github.anisharyal09.anice.infrastructure.pairing.EphemeralPeerStore.isConflictingPeer(
                     peer,
                     trustedPeers = trusted,
@@ -485,14 +480,12 @@ class AniCeApplication : Application() {
                 )
             },
             isConflictingFingerprint = { fpHex ->
-                val trusted = runCatching {
-                    val localFp = identityService.getOrCreateIdentity().identity.fingerprint
-                    trustStore.list(localFp).map { it.peer }
-                }.getOrDefault(emptyList())
-                val primary = (if (bleOwner.isInitialized() && bleOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) bleOwner.value.selected else null)
-                    ?: (if (lanOwner.isInitialized() && lanOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) lanOwner.value.selected else null)
-                trusted.any { it.fingerprint.equals(fpHex, ignoreCase = true) } ||
-                    primary?.fingerprint?.equals(fpHex, ignoreCase = true) == true
+                val (trusted, primary) = guestConflictScope()
+                io.github.anisharyal09.anice.infrastructure.pairing.EphemeralPeerStore.isConflictingFingerprint(
+                    fpHex,
+                    trustedPeers = trusted,
+                    primaryPeer = primary,
+                )
             },
             isTransferBusy = { guestTransferOwner.isInitialized() && guestTransferOwner.value.isBusy },
             onPeerCommitted = { startGuestSessionService() },
@@ -528,6 +521,18 @@ class AniCeApplication : Application() {
         guestServiceRunning = false
         stopService(android.content.Intent(this, io.github.anisharyal09.anice.app.GuestSessionService::class.java))
         io.github.anisharyal09.anice.app.GuestSessionService.cancelNotification(this)
+    }
+    internal fun guestSessionServiceStopped() {
+        guestServiceRunning = false
+    }
+    private fun guestConflictScope(): Pair<List<io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity>, io.github.anisharyal09.anice.infrastructure.identity.DeviceIdentity?> {
+        val trusted = runCatching {
+            val localFp = identityService.getOrCreateIdentity().identity.fingerprint
+            trustStore.list(localFp).map { it.peer }
+        }.getOrDefault(emptyList())
+        val primary = (if (bleOwner.isInitialized() && bleOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) bleOwner.value.selected else null)
+            ?: (if (lanOwner.isInitialized() && lanOwner.value.state == io.github.anisharyal09.anice.infrastructure.connections.ConnectionState.SECURED) lanOwner.value.selected else null)
+        return trusted to primary
     }
     val guestLan: io.github.anisharyal09.anice.infrastructure.connections.GuestLanController get() = guestLanOwner.value
     private val lanOwner = lazy { io.github.anisharyal09.anice.infrastructure.connections.LanSessionController(this) }

@@ -687,7 +687,7 @@ internal fun TransferController.acceptSavedIncomingOfferFlow() {
     pendingAutomaticReceive = null
     automaticReceiveNeedsApp = false
     val selection = destinationPreferences?.selection()
-        ?: run { destinationMessage = "Receive settings are unavailable."; return }
+        ?: TransferReceiveDestinationSelection(tree = null, modes = 0)
     destinationMessage = "Preparing receive folder…"
     val operation = epoch
     onLeaseChanged?.invoke(true)
@@ -697,8 +697,7 @@ internal fun TransferController.acceptSavedIncomingOfferFlow() {
             receiveCleanup?.join()
             if (operation != epoch) return@launch
             destination = withContext(receiveDispatcher) {
-                val preferences = destinationPreferences ?: throw java.io.IOException("Receive settings are unavailable.")
-                val target = preferences.create(selection)
+                val target = destinationPreferences?.create(selection) ?: MediaStoreTransferDestination(ctx)
                 try { target.preflight(current.batch.totalBytes); target }
                 catch (error: Exception) { target.close(); throw error }
             }

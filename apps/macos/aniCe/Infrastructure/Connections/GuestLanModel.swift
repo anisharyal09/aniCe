@@ -4,7 +4,6 @@ import Foundation
 import Network
 import Observation
 import os
-import OSLog
 
 @Observable @MainActor final class GuestLanModel {
   enum Phase: Equatable {
@@ -21,6 +20,7 @@ import OSLog
   static let invitationTimeoutSeconds: TimeInterval = 120
   static let bootstrapAuthTimeoutSeconds: TimeInterval = 30
   static let handshakeTimeoutSeconds: TimeInterval = 15
+  static let reconnectGraceSeconds: TimeInterval = 10
 
   var phase: Phase = .idle
   var state: String = "Disconnected" {
@@ -83,6 +83,8 @@ import OSLog
   private var invitationDeadline: TimeInterval?
   private var bootstrapDeadline: TimeInterval?
   private var handshakeDeadline: TimeInterval?
+  private var reconnectDeadline: TimeInterval?
+  private var activeCloseFlush: OSAllocatedUnfairLock<Bool>?
   private let deadlineWait = SessionDeadlineWait()
   private var work: Task<Void, Never>?
   private let listenerQueue = DispatchQueue(label: "io.github.anisharyal09.anice.guestlan")
@@ -207,6 +209,10 @@ import OSLog
     tick(op: generation, currentAttempt: attempt)
   }
 
+  func simulateSessionDisconnectForTesting(peerClosed: Bool) {
+    handleSessionDisconnect(nil, peerClosed: peerClosed, op: generation, attempt: attempt)
+  }
+
   func handleSleep() {
     if phase != .idle || ephemeralStore.current != nil {
       endSession(reason: "Guest session ended when Mac went to sleep.")
@@ -228,6 +234,10 @@ import OSLog
   }
 
   func endSession(reason: String = "Guest session ended.") {
+    let closeFlush = activeCloseFlush
+    activeCloseFlush = nil
+    closeFlush?.withLock { $0 = true }
+
     generation &+= 1
     let nextGen = generation
     activeGeneration.withLock { $0 = nextGen }
@@ -258,6 +268,7 @@ import OSLog
     transport = nil
     Task {
       await oldConnection?.close()
+      try? await Task.sleep(for: .milliseconds(120))
       await oldTransport?.close()
     }
 
@@ -271,6 +282,7 @@ import OSLog
     invitationDeadline = nil
     bootstrapDeadline = nil
     handshakeDeadline = nil
+    reconnectDeadline = nil
     qrText = nil
     pin = nil
     pendingPeer = nil
@@ -416,18 +428,6 @@ import OSLog
     }
   }
 
-  private func stopBootstrapListener() {
-    try? bootstrapFramer?.end()
-    bootstrapFramer = nil
-    bootstrapConnection?.cancel()
-    bootstrapConnection = nil
-    bootstrapListener?.service = nil
-    bootstrapListener?.cancel()
-    bootstrapListener = nil
-    bootstrapDeadline = nil
-    invitationDeadline = nil
-  }
-
   // MARK: - Bootstrap Port (0x10)
 
   private func acceptBootstrapConnection(_ incoming: NWConnection, op: UInt64) {
@@ -560,7 +560,16 @@ import OSLog
     bootstrapConnection = nil
     bootstrapDeadline = nil
     let engine = pairingEngine
-    Task { await engine?.abortAttempt() }
+    Task { [weak self] in
+      if let engine, await engine.isExhausted {
+        await MainActor.run {
+          guard let self, op == self.generation, self.ephemeralStore.current == nil else { return }
+          self.endSession(reason: "Too many failed guest pairing attempts.")
+        }
+        return
+      }
+      await engine?.abortAttempt()
+    }
     if phase == .authenticating || phase == .awaitingApproval {
       phase = .inviting
       localApproved = false
@@ -584,6 +593,8 @@ import OSLog
     let currentAttempt = attempt
     let newTransport = LanTcpTransport(incoming, profile: .lanTransfer512)
     transport = newTransport
+    let allowCloseFlush = OSAllocatedUnfairLock(initialState: false)
+    activeCloseFlush = allowCloseFlush
     handshakeDeadline = nowUptime() + Self.handshakeTimeoutSeconds
     state = "Connecting"
     maintain()
@@ -612,7 +623,7 @@ import OSLog
             let active = await MainActor.run {
               op == self.generation && currentAttempt == self.attempt
             }
-            guard active else { throw SessionFailure.cancelled }
+            guard active || allowCloseFlush.withLock({ $0 }) else { throw SessionFailure.cancelled }
             try await newTransport.submit(bytes)
           },
           data: { [weak self] bytes in
@@ -623,6 +634,7 @@ import OSLog
             await MainActor.run {
               guard let self, op == self.generation, currentAttempt == self.attempt else { return }
               self.handshakeDeadline = nil
+              self.reconnectDeadline = nil
               self.authenticatedPeer = self.ephemeralStore.current?.peer
               self.phase = self.draining ? .draining : .connected
               self.state = self.draining ? "Draining" : "Secured"
@@ -665,16 +677,19 @@ import OSLog
         await newTransport.start(
           deliver: { [weak self] bytes in
             try await conn.receive(bytes)
-            if await conn.isClosed {
+            let peerClosed = await conn.closedByPeer
+            let isClosed = await conn.isClosed
+            if peerClosed || isClosed {
               await MainActor.run {
-                self?.handleSessionDisconnect(nil, op: op, attempt: currentAttempt)
+                self?.handleSessionDisconnect(nil, peerClosed: peerClosed, op: op, attempt: currentAttempt)
               }
             }
           },
           ended: { [weak self] error in
             Task { @MainActor in
               guard let self, op == self.generation, currentAttempt == self.attempt else { return }
-              self.handleSessionDisconnect(error, op: op, attempt: currentAttempt)
+              let peerClosed = await conn.closedByPeer
+              self.handleSessionDisconnect(error, peerClosed: peerClosed, op: op, attempt: currentAttempt)
             }
           },
           drained: { [weak self] in
@@ -714,10 +729,11 @@ import OSLog
     channelMaintenanceChanged(snapshot)
   }
 
-  private func handleSessionDisconnect(_ error: Error?, op: UInt64, attempt currentAttempt: UInt64) {
+  private func handleSessionDisconnect(_ error: Error?, peerClosed: Bool = false, op: UInt64, attempt currentAttempt: UInt64) {
     guard op == generation, currentAttempt == attempt else { return }
     attempt &+= 1
     handshakeDeadline = nil
+    activeCloseFlush = nil
     checking = false
     let oldConn = connection
     connection = nil
@@ -727,13 +743,14 @@ import OSLog
       await oldConn?.close()
       await oldTransport?.close()
     }
-    if ephemeralStore.current == nil || draining {
-      endSession(reason: "Guest session ended.")
+    if peerClosed || ephemeralStore.current == nil || draining {
+      endSession(reason: peerClosed ? "Temporary device disconnected." : "Guest session ended.")
       return
     }
     phase = .reconnecting
     state = "Disconnected"
-    status = error.map { "Guest disconnected: \($0.localizedDescription)" } ?? "Guest disconnected. Waiting for reconnect…"
+    reconnectDeadline = nowUptime() + Self.reconnectGraceSeconds
+    status = "Reconnecting…"
     maintain()
   }
 
@@ -756,6 +773,7 @@ import OSLog
           self.invitationDeadline,
           self.bootstrapDeadline,
           self.handshakeDeadline,
+          self.reconnectDeadline,
           sessionDeadline.map { Double($0) / 1000.0 },
           ttlTick,
         ].compactMap { $0 }.min()
@@ -780,6 +798,10 @@ import OSLog
     }
     if let handshakeDeadline, now >= handshakeDeadline, currentAttempt == attempt {
       handleSessionDisconnect(SessionFailure.expired, op: op, attempt: currentAttempt)
+      return
+    }
+    if let reconnectDeadline, now >= reconnectDeadline, connection == nil {
+      endSession(reason: "Temporary device disconnected.")
       return
     }
 

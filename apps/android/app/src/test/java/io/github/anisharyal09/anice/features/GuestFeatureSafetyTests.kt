@@ -211,4 +211,85 @@ class GuestFeatureSafetyTests {
         controller.shutdown()
         assertNull(native.observer)
     }
+
+    @Test
+    fun selectionSendStatePromptsDualTargetsAndRoutesOpenLinkToPrimaryOnly() = runBlocking {
+        val dispatcher = coroutineContext[kotlin.coroutines.ContinuationInterceptor] as kotlinx.coroutines.CoroutineDispatcher
+        val primaryPeer = makeMacPeer("Primary Mac")
+        val guestPeer = makeMacPeer("Temporary Mac")
+        val primaryChannel = FakeChannel(ChannelDescriptor(UUID.randomUUID().toString(), "lan", primaryPeer, maximumDataBytes = 524416))
+        val guestChannel = FakeChannel(ChannelDescriptor(UUID.randomUUID().toString(), "lan", guestPeer, maximumDataBytes = 524416))
+
+        val primary = ClipboardController(
+            native = FakeNativeClipboard(),
+            preferences = ClipboardPreferences(storage = null),
+            dispatcher = dispatcher,
+            history = ClipboardHistory(dispatcher = dispatcher),
+            now = { System.currentTimeMillis() },
+        )
+        val guest = ClipboardController(
+            native = FakeNativeClipboard(),
+            preferences = ClipboardPreferences(storage = null),
+            dispatcher = dispatcher,
+            history = ClipboardHistory(dispatcher = dispatcher),
+            now = { System.currentTimeMillis() },
+            allowAutomatic = false,
+            allowOpenLink = false,
+        )
+        suspend fun pumpUntil(predicate: () -> Boolean) {
+            repeat(40) {
+                if (predicate()) return
+                kotlinx.coroutines.delay(5)
+            }
+            assertTrue(predicate())
+        }
+        primary.available(primaryChannel)
+        guest.available(guestChannel)
+        val pEpoch = UUID.randomUUID().toString()
+        val gEpoch = UUID.randomUUID().toString()
+        primary.handle(primaryChannel.descriptor, ClipboardMessage.of(1, Cbor.Text(pEpoch), Cbor.Integer(65536), Cbor.Integer(3072)).encode())
+        primary.handle(primaryChannel.descriptor, ClipboardMessage.of(2, Cbor.Integer(1), Cbor.Bool(false)).encode())
+        primary.handle(primaryChannel.descriptor, ClipboardMessage.of(8).encode())
+        guest.handle(guestChannel.descriptor, ClipboardMessage.of(1, Cbor.Text(gEpoch), Cbor.Integer(65536), Cbor.Integer(3072)).encode())
+        guest.handle(guestChannel.descriptor, ClipboardMessage.of(2, Cbor.Integer(1), Cbor.Bool(false)).encode())
+        pumpUntil { primary.supportsOpenLink(primaryPeer) && guest.supports(guestPeer) }
+
+        val primarySentBefore = primaryChannel.sent.size
+        val guestSentBefore = guestChannel.sent.size
+
+        // Plain text waits in pendingText until user selects Guest.
+        val textState = SelectionSendState(primary, guest)
+        textState.start("hello guest")
+        assertEquals("hello guest", textState.pendingText)
+        assertNull(textState.operation)
+        assertEquals(primarySentBefore, primaryChannel.sent.size)
+        textState.choosePendingTarget(useGuest = true)
+        assertNull(textState.pendingText)
+        assertNotNull(textState.operation)
+        pumpUntil { guestChannel.sent.size > guestSentBefore }
+        assertEquals(primarySentBefore, primaryChannel.sent.size)
+        textState.cancel()
+
+        // Shared URL keeps Open Link on Primary while Send as clipboard can target Guest.
+        val guestSentAfterText = guestChannel.sent.size
+        val urlState = SelectionSendState(primary, guest)
+        urlState.start("https://example.com/guest")
+        assertEquals("https://example.com/guest", urlState.sharedLink)
+        assertTrue(urlState.canOpenLink)
+        urlState.chooseClipboardSend(useGuest = true)
+        assertNull(urlState.sharedLink)
+        pumpUntil { guestChannel.sent.size > guestSentAfterText }
+        assertEquals(primarySentBefore, primaryChannel.sent.size)
+        urlState.cancel()
+
+        val openLinkState = SelectionSendState(primary, guest)
+        openLinkState.start("https://example.com/primary")
+        openLinkState.chooseOpenLink()
+        assertTrue(openLinkState.openingLink)
+        pumpUntil { primaryChannel.sent.size > primarySentBefore }
+        openLinkState.cancel()
+
+        primary.invalidate()
+        guest.invalidate()
+    }
 }

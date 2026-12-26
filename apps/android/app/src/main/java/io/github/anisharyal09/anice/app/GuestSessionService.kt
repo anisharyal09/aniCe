@@ -28,10 +28,6 @@ class GuestSessionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val guestLan = app.guestLan
-        if (guestLan.ephemeralStore.current == null || guestLan.phase == GuestPhase.IDLE) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
         ensureChannel(this)
         val notification = buildNotification(this, guestLan)
         try {
@@ -42,13 +38,26 @@ class GuestSessionService : Service() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
             )
         } catch (_: SecurityException) {
+            app.guestSessionServiceStopped()
             stopSelf(startId)
             return START_NOT_STICKY
         } catch (_: IllegalStateException) {
+            app.guestSessionServiceStopped()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (guestLan.ephemeralStore.current == null || guestLan.phase == GuestPhase.IDLE) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            app.guestSessionServiceStopped()
             stopSelf(startId)
             return START_NOT_STICKY
         }
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        app.guestSessionServiceStopped()
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -100,7 +109,7 @@ class GuestSessionService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             return NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_wifi)
+                .setSmallIcon(R.drawable.ic_notification_small)
                 .setContentTitle("Temporary session")
                 .setContentText(text)
                 .setContentIntent(openIntent)
